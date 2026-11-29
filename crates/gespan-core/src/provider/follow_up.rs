@@ -68,9 +68,10 @@ impl Protocol {
                 } else {
                     request.prompt.clone()
                 };
+                let uuid = uuid::Uuid::new_v4().to_string();
                 write_json(
                     stdin,
-                    json!({"type":"user","session_id":"","parent_tool_use_id":null,"message":{"role":"user","content":request.claude_content(&prompt)?}}),
+                    json!({"type":"user","uuid":uuid,"session_id":"","parent_tool_use_id":null,"message":{"role":"user","content":request.claude_content(&prompt)?}}),
                 )?;
                 // After Claude yielded, the next turn answers this message. Mid-turn,
                 // Claude folds it into the current turn instead.
@@ -79,7 +80,7 @@ impl Protocol {
                 } else {
                     self.activities.steered_in_turn = true;
                 }
-                self.claude.unechoed.push_back(!self.claude.result_seen);
+                self.claude.unechoed.push(uuid);
                 self.text_key = None;
                 return Ok(vec![Event::FollowUp(message)]);
             }
@@ -266,7 +267,7 @@ mod tests {
     }
 
     /// A Claude turn whose prompt was written and echoed back, then a steer.
-    fn claude_steered() -> (Protocol, Message) {
+    fn claude_steered() -> (Protocol, Message, String) {
         let mut p = protocol(Kind::Claude);
         p.follow_up_ready = false;
         let mut out = Vec::new();
@@ -276,7 +277,7 @@ mod tests {
             &mut out,
         )
         .unwrap();
-        p.frame(replay("hello"), &mut out).unwrap();
+        p.frame(replay("prompt", "hello"), &mut out).unwrap();
         let message = Message {
             id: "late".into(),
             text: "also mention BBR".into(),
@@ -286,12 +287,31 @@ mod tests {
             p.steer(message.clone(), &mut out).unwrap(),
             vec![Event::FollowUp(message.clone())]
         );
-        (p, message)
+        (p, message, written_uuid(&out))
+    }
+
+    /// The `uuid` on the last user message written to Claude.
+    fn written_uuid(out: &[u8]) -> String {
+        let last = std::str::from_utf8(out).unwrap().lines().last().unwrap();
+        let frame: Value = serde_json::from_str(last).unwrap();
+        assert_eq!(frame["type"], "user");
+        frame["uuid"].as_str().expect("a steer's uuid").to_owned()
+    }
+
+    fn steer(p: &mut Protocol, id: &str, text: &str) -> String {
+        let mut out = Vec::new();
+        let message = Message {
+            id: id.into(),
+            text: text.into(),
+            ..Default::default()
+        };
+        p.steer(message, &mut out).unwrap();
+        written_uuid(&out)
     }
 
     /// What `--replay-user-messages` prints when Claude takes up a message.
-    fn replay(text: &str) -> Value {
-        json!({"type":"user","isReplay":true,"session_id":"s","parent_tool_use_id":null,
+    fn replay(uuid: &str, text: &str) -> Value {
+        json!({"type":"user","isReplay":true,"uuid":uuid,"session_id":"s","parent_tool_use_id":null,
             "message":{"role":"user","content":text}})
     }
 
@@ -315,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_steer_claude_takes_up_after_its_result_is_answered_in_the_same_turn() {
-        let (mut p, _) = claude_steered();
+        let (mut p, _, uuid) = claude_steered();
         let mut out = Vec::new();
         p.frame(reply("m1", "TCP backs off on loss."), &mut out)
             .unwrap();
@@ -330,7 +350,8 @@ mod tests {
             &mut out,
         )
         .unwrap();
-        p.frame(replay("also mention BBR"), &mut out).unwrap();
+        p.frame(replay(&uuid, "also mention BBR"), &mut out)
+            .unwrap();
         let events = p
             .frame(reply("m2", "BBR models the path."), &mut out)
             .unwrap();
@@ -352,11 +373,72 @@ mod tests {
     }
 
     #[test]
+    fn a_message_sent_while_a_late_steer_waits_is_answered_in_the_same_turn() {
+        let (mut p, _, first) = claude_steered();
+        let mut out = Vec::new();
+        p.frame(reply("m1", "TCP."), &mut out).unwrap();
+        p.frame(result("TCP."), &mut out).unwrap();
+        // Between Claude's result and its next turn.
+        let second = steer(&mut p, "later", "and QUIC");
+        assert_ne!(first, second);
+        let init = json!({"type":"system","subtype":"init","session_id":"s"});
+        p.frame(init.clone(), &mut out).unwrap();
+        p.frame(replay(&first, "also mention BBR"), &mut out)
+            .unwrap();
+        p.frame(reply("m2", "BBR."), &mut out).unwrap();
+        let events = p.frame(result("BBR."), &mut out).unwrap();
+        assert!(!events.contains(&Event::Done), "{events:?}");
+        // Claude gives each its own turn.
+        p.frame(init, &mut out).unwrap();
+        p.frame(replay(&second, "and QUIC"), &mut out).unwrap();
+        let events = p.frame(reply("m3", "QUIC."), &mut out).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::Text(text) if text.contains("QUIC"))),
+            "{events:?}"
+        );
+        assert!(p
+            .frame(result("QUIC."), &mut out)
+            .unwrap()
+            .contains(&Event::Done));
+    }
+
+    #[test]
+    fn another_replayed_frame_is_not_taken_for_the_steer() {
+        let (mut p, _, uuid) = claude_steered();
+        let mut out = Vec::new();
+        // Claude marks a local command's output as a replay, too.
+        p.frame(
+            replay(
+                "cli-made",
+                "<local-command-stdout>Compacted</local-command-stdout>",
+            ),
+            &mut out,
+        )
+        .unwrap();
+        let events = p.frame(result("Answer."), &mut out).unwrap();
+        assert!(!events.contains(&Event::Done), "{events:?}");
+        p.frame(
+            json!({"type":"system","subtype":"init","session_id":"s"}),
+            &mut out,
+        )
+        .unwrap();
+        p.frame(replay(&uuid, "also mention BBR"), &mut out)
+            .unwrap();
+        assert!(p
+            .frame(result("BBR."), &mut out)
+            .unwrap()
+            .contains(&Event::Done));
+    }
+
+    #[test]
     fn a_steer_claude_folds_into_the_turn_ends_it_at_its_result() {
-        let (mut p, _) = claude_steered();
+        let (mut p, _, uuid) = claude_steered();
         let mut out = Vec::new();
         // Taken up at a tool boundary, before the turn's result.
-        p.frame(replay("also mention BBR"), &mut out).unwrap();
+        p.frame(replay(&uuid, "also mention BBR"), &mut out)
+            .unwrap();
         p.frame(reply("m1", "Done, with BBR."), &mut out).unwrap();
         let events = p.frame(result("Done, with BBR."), &mut out).unwrap();
         assert!(events.contains(&Event::Done), "{events:?}");
@@ -368,7 +450,7 @@ mod tests {
         let mut p = protocol(Kind::Claude);
         let mut out = Vec::new();
         p.claude_prompt(&mut out).unwrap();
-        p.frame(replay("hello"), &mut out).unwrap();
+        p.frame(replay("prompt", "hello"), &mut out).unwrap();
         p.frame(reply("m1", "Hi."), &mut out).unwrap();
         let events = p.frame(result("Hi."), &mut out).unwrap();
         assert!(events.contains(&Event::Done), "{events:?}");
@@ -376,7 +458,7 @@ mod tests {
 
     #[test]
     fn a_steer_claude_never_takes_up_ends_the_turn_after_the_grace() {
-        let (mut p, _) = claude_steered();
+        let (mut p, _, _) = claude_steered();
         let mut out = Vec::new();
         let events = p.frame(result("Partial answer."), &mut out).unwrap();
         assert!(!p.done, "{events:?}");
