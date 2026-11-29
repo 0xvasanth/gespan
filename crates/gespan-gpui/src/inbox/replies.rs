@@ -114,9 +114,12 @@ impl Replies {
 pub(super) fn target(item: &Item, comment: &model::Comment) -> ReplyTarget {
     let threaded = match item.provider.as_str() {
         "linear" => return ReplyTarget::Thread(comment.id.clone()),
-        "github" | "gitlab" => !comment.thread_id.is_empty(),
-        "azuredevops" => item.kind == "pr" && !comment.thread_id.is_empty(),
-        _ => false,
+        provider => {
+            let host = features(provider);
+            host.git_host
+                && (item.kind == "pr" || host.issue_threads)
+                && !comment.thread_id.is_empty()
+        }
     };
     if threaded {
         ReplyTarget::Thread(comment.thread_id.clone())
@@ -568,7 +571,7 @@ impl Inbox {
         let quote = matches!(target(item, comment), ReplyTarget::Quote { .. });
         let resolvable = comment.resolvable
             && !comment.thread_id.is_empty()
-            && matches!(item.provider.as_str(), "github" | "gitlab" | "azuredevops");
+            && features(&item.provider).git_host;
         let resolving = self.replies.resolving.contains(&root);
         let mut footer = div()
             .debug_selector({
@@ -888,7 +891,7 @@ impl Inbox {
             .find(|l| !l.trim().is_empty())
             .unwrap_or("");
         let count = 1 + comment.replies.len();
-        let resolvable = matches!(item.provider.as_str(), "github" | "gitlab" | "azuredevops");
+        let resolvable = features(&item.provider).git_host;
         let (show_key, reopen_key) = (root.clone(), root.clone());
         div()
             .debug_selector({

@@ -1,5 +1,5 @@
 //! Azure DevOps over HTTPS with the token saved in Settings.
-use super::PullRequestHost;
+use super::{HostFeatures, PullRequestHost};
 use crate::inbox::{
     self, azure_devops as ado, Details, Diff, Filters, Item, LineComment, Status, Thread, Verdict,
 };
@@ -29,6 +29,13 @@ fn with_provider(mut items: Vec<Item>) -> Vec<Item> {
 impl PullRequestHost for AzureDevOps {
     fn provider(&self) -> &'static str {
         "azuredevops"
+    }
+
+    fn features(&self) -> HostFeatures {
+        HostFeatures {
+            git_host: true,
+            ..Default::default()
+        }
     }
 
     fn status(&self) -> Result<Status, String> {
@@ -161,7 +168,8 @@ impl PullRequestHost for AzureDevOps {
         )
     }
 
-    fn rerun_failed(&self, item: &Item) -> Result<String, String> {
+    /// The failed builds behind the pull request.
+    fn rerun_failed(&self, item: &Item, _runs: &[String]) -> Result<String, String> {
         ado::azure_devops_rerun_failed(self.dir(), &item.repo, item.number)
     }
 }

@@ -1,4 +1,12 @@
-use crate::inbox::{Checks, Details, Diff, Filters, Item, LineComment, Status, Thread, Verdict};
+use super::HostFeatures;
+use crate::inbox::{
+    ci_repair::CheckDetails, Checks, Details, Diff, Filters, Item, LineComment, Status, Thread,
+    Verdict,
+};
+use crate::review_draft::{DraftReview, Findings};
+use crate::review_policy::ReviewTarget;
+use crate::scm::Pr;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// An open pull request with its head commit's checks.
@@ -6,12 +14,40 @@ pub type OpenPullRequest = (Item, Checks);
 /// A merged pull request, when it merged and who merged it.
 pub type MergedPullRequest = (Item, String, String);
 
+/// A pull request as a reviewer reads it: its text and its changes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReviewContext {
+    pub title: String,
+    pub author: String,
+    pub base: String,
+    pub head: String,
+    pub body: String,
+    pub patch: String,
+    /// The patch leaves something out.
+    pub truncated: bool,
+}
+
+/// What a pull request card in a Pilot shows, as the host words it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PullRequestCard {
+    pub title: String,
+    pub state: String,
+    pub url: String,
+    pub is_draft: bool,
+    pub additions: i64,
+    pub deletions: i64,
+}
+
 /// One git host's pull requests and issues. Rows come back with their
 /// `provider` set; a call a host can't make fails with a sentence the app can
 /// show.
 pub trait PullRequestHost {
     /// `github`, `gitlab` or `azuredevops`.
     fn provider(&self) -> &'static str;
+
+    /// What the host can do from Gespan.
+    fn features(&self) -> HostFeatures;
 
     /// Whether the host is set up and signed in.
     fn status(&self) -> Result<Status, String>;
@@ -78,10 +114,82 @@ pub trait PullRequestHost {
         body: &str,
         comments: &[LineComment],
     ) -> Result<(), String>;
-    /// Reruns a pull request's failed pipeline jobs, and says what started.
-    fn rerun_failed(&self, item: &Item) -> Result<String, String> {
-        let _ = item;
-        Err("Rerun GitHub checks with their workflow runs".into())
+    /// Reruns a pull request's failed jobs, and says what started. `runs` are
+    /// the workflow runs its checks name, on a host that reruns by run.
+    fn rerun_failed(&self, item: &Item, runs: &[String]) -> Result<String, String>;
+    /// What the job `job_id` behind a check reported: its steps and errors.
+    fn check_details(&self, item: &Item, job_id: &str) -> Result<CheckDetails, String> {
+        let _ = (item, job_id);
+        Err("Check details are not available for this host".into())
+    }
+
+    /// The repository `cwd`'s checkout belongs to.
+    fn checkout_repository(&self, cwd: &Path) -> Result<String, String> {
+        self.repositories(cwd)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| "This folder has no repository on this host".into())
+    }
+    /// The latest pull request of `cwd`'s branch, an open one first.
+    fn branch_pull_request(&self, cwd: &Path) -> Result<Option<Pr>, String> {
+        let _ = cwd;
+        Err("This host's pull requests can't be found by branch yet".into())
+    }
+    /// Opens a pull request from `cwd`'s checkout and returns its URL.
+    fn create_pull_request(
+        &self,
+        cwd: &Path,
+        title: &str,
+        body: &str,
+        base: &str,
+        head: &str,
+    ) -> Result<String, String> {
+        let _ = (cwd, title, body, base, head);
+        Err("This host's pull requests can't be opened from Gespan yet".into())
+    }
+    /// What a Pilot's card shows for a pull request: of `repo`, or of `cwd`'s
+    /// repository.
+    fn pull_request_card(
+        &self,
+        cwd: &Path,
+        repo: Option<&str>,
+        number: u64,
+    ) -> Result<PullRequestCard, String> {
+        let _ = (cwd, repo, number);
+        Err("This host's pull requests have no cards yet".into())
+    }
+
+    /// What a reviewer reads before reviewing `target`.
+    fn review_context(&self, target: &ReviewTarget) -> Result<ReviewContext, String> {
+        let pr = target.item()?;
+        let details = self.details(&pr)?;
+        let diff = self.diff(&pr, false)?;
+        Ok(ReviewContext {
+            title: String::new(),
+            author: details.author,
+            base: details.base_ref_name,
+            head: details.head_ref_name,
+            body: details.body,
+            patch: diff.patch,
+            truncated: diff.truncated,
+        })
+    }
+    /// Leaves `findings` on `target`, each on its line, as a draft only you
+    /// see. With `submit`, a host that can submits it as it is made; the
+    /// draft says whether it did.
+    fn create_draft_review(
+        &self,
+        target: &ReviewTarget,
+        findings: Findings,
+        submit: bool,
+    ) -> Result<DraftReview, String> {
+        let _ = (target, findings, submit);
+        Err("This host can't hold a draft review yet".into())
+    }
+    /// Submits a draft [`Self::create_draft_review`] left.
+    fn submit_draft_review(&self, draft: &DraftReview) -> Result<(), String> {
+        let _ = draft;
+        Err("This host can't hold a draft review yet".into())
     }
 
     /// The issue or pull request a link in a session points at, read from
@@ -122,5 +230,10 @@ pub trait PullRequestHost {
     ) -> Result<Vec<MergedPullRequest>, String> {
         let _ = (project, repo, limit);
         Err("This host's pull requests can't start automations yet".into())
+    }
+    /// Open issues of `repo` assigned to you, for automations.
+    fn assigned_issues(&self, project: &Path, repo: &str, limit: u32) -> Result<Vec<Item>, String> {
+        let _ = (project, repo, limit);
+        Err("This host's issues can't start automations yet".into())
     }
 }

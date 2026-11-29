@@ -14,7 +14,7 @@ use gespan_core::inbox::{
         ChecksView, Counts, RepairEvidence, RepairGroup, RepairItem, RepairPhase, RepairState,
         Repairs, TrackedRepair, build_repair_request, check_duration, check_groups,
         find_check_repair, fix_label, github_actions_job_id, headline, is_failed, repair_groups,
-        rerun_notice, rerun_run_ids, sort_checks, state_label,
+        rerun_run_ids, sort_checks, state_label,
     },
 };
 use gpui::{
@@ -23,12 +23,12 @@ use gpui::{
 };
 use std::collections::{HashMap, HashSet};
 
-/// The GitHub calls behind the tab, which tests answer from fixtures.
+/// The host calls behind the tab, which tests answer from fixtures.
 #[derive(Clone, Copy)]
 pub(super) struct Backend {
     checks: fn(&Service, &Item) -> Result<Checks, String>,
     details: fn(&Service, &Item, &str) -> Result<CheckDetails, String>,
-    rerun: fn(&Service, &Item, &[String]) -> Result<usize, String>,
+    rerun: fn(&Service, &Item, &[String]) -> Result<String, String>,
 }
 impl Default for Backend {
     fn default() -> Self {
@@ -430,8 +430,8 @@ impl Inbox {
                 }
                 this.ci.rerunning = false;
                 match result {
-                    Ok(runs) => {
-                        this.ci.rerun_notice = Some(rerun_notice(runs));
+                    Ok(notice) => {
+                        this.ci.rerun_notice = Some(notice);
                         this.refresh_checks(cx);
                     }
                     Err(error) => this.ci.rerun_error = Some(error),
@@ -1471,6 +1471,7 @@ fn step_row(step: &CheckStep) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gespan_core::inbox::ci_repair::rerun_notice;
     use gpui::{
         Bounds, TestAppContext, VisualTestContext, WindowBounds, WindowHandle, WindowOptions,
         point, size,
@@ -1528,7 +1529,7 @@ mod tests {
         Backend {
             checks: |_, _| Ok(fixture_checks()),
             details: job_details,
-            rerun: |_, _, runs| Ok(runs.len()),
+            rerun: |_, _, runs| Ok(rerun_notice(runs.len())),
         }
     }
     fn open(cx: &mut TestAppContext) -> WindowHandle<Inbox> {

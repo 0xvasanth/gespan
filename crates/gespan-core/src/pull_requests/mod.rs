@@ -9,16 +9,20 @@
 //! rest of the app never matches on a provider to reach one.
 mod azure_devops;
 mod factory;
+mod features;
 mod github;
+mod github_branch;
 mod gitlab;
 mod host;
 
 pub use factory::{HostFactory, GIT_HOSTS};
-#[cfg(test)]
-pub(crate) use github::search_for as github_search;
+pub use features::{features, HostFeatures};
 pub use github::REVIEW_REQUESTED_SEARCH;
-pub(crate) use github::{assigned_issues as github_assigned_issues, call as github_call};
-pub use host::{MergedPullRequest, OpenPullRequest, PullRequestHost};
+#[cfg(test)]
+pub(crate) use github::{review_context as github_review_context, search_for as github_search};
+pub use host::{
+    MergedPullRequest, OpenPullRequest, PullRequestCard, PullRequestHost, ReviewContext,
+};
 
 #[cfg(test)]
 mod tests;

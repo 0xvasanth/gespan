@@ -4,7 +4,7 @@
 use super::automation_runs::Running;
 use super::*;
 use gespan_core::automations::review_drafts::{KEPT, SUBMITTED};
-use gespan_core::review_draft::{self, DraftReview, GitlabHttp};
+use gespan_core::review_draft::{self, DraftReview};
 use gespan_core::review_policy::{ReviewResults, ReviewTarget};
 use std::path::{Path, PathBuf};
 
@@ -30,35 +30,29 @@ pub(crate) enum DraftJob {
     },
 }
 
-/// The real forges: this machine's `gh` and the saved GitLab token.
+/// The real forges, through their hosts.
 pub(crate) fn live_forge() -> DraftForge {
-    Arc::new(|job| {
-        let (cwd, data_dir) = match &job {
-            DraftJob::Create { cwd, data_dir, .. } | DraftJob::Submit { cwd, data_dir, .. } => {
-                (cwd.clone(), data_dir.clone())
-            }
-        };
-        let mut gh = |args: &[&str], input: Option<&str>| {
-            review_draft::run_gh_with_input(Path::new(&cwd), args, input)
-        };
-        let mut gitlab = || {
-            gespan_core::inbox::gitlab::GitlabApi::connect(&data_dir)
-                .map(|api| Box::new(api) as Box<dyn GitlabHttp>)
-        };
-        match job {
-            DraftJob::Create {
-                target,
-                reply,
-                submit,
-                ..
-            } => {
-                let findings = review_draft::parse_reply(&reply);
-                review_draft::create(&target, findings, submit, &mut gh, &mut gitlab).map(Some)
-            }
-            DraftJob::Submit { draft, .. } => {
-                review_draft::submit(&draft, &mut gh, &mut gitlab).map(|()| None)
-            }
-        }
+    Arc::new(|job| match job {
+        DraftJob::Create {
+            cwd,
+            data_dir,
+            target,
+            reply,
+            submit,
+        } => target
+            .forge
+            .host(&data_dir, Path::new(&cwd))?
+            .create_draft_review(&target, review_draft::parse_reply(&reply), submit)
+            .map(Some),
+        DraftJob::Submit {
+            cwd,
+            data_dir,
+            draft,
+        } => draft
+            .forge
+            .host(&data_dir, Path::new(&cwd))?
+            .submit_draft_review(&draft)
+            .map(|()| None),
     })
 }
 

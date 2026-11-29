@@ -110,30 +110,14 @@ pub fn ask(v: &Value) -> Result<Value, String> {
     }
     Ok(card)
 }
+/// The fields a pull request card shows, from GitHub: its links are the only
+/// ones a card takes.
 pub fn pull_request(cwd: &str, repo: Option<&str>, number: u64) -> Result<Value, String> {
-    let binary = crate::scm::shell::resolve_gui_binary("gh").ok_or("GitHub CLI not found")?;
-    let mut cmd = std::process::Command::new(binary);
-    cmd.current_dir(cwd).args([
-        "pr",
-        "view",
-        &number.to_string(),
-        "--json",
-        "title,state,url,isDraft,additions,deletions",
-    ]);
-    if let Some(repo) = repo {
-        cmd.args(["--repo", repo]);
-    }
-    cmd.env("GH_PROMPT_DISABLED", "1");
-    crate::scm::shell::apply_gui_env(&mut cmd);
-    crate::process::configure_child(&mut cmd);
-    let output = cmd.output().map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr)
-            .chars()
-            .take(1000)
-            .collect());
-    }
-    serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
+    let cwd = std::path::Path::new(cwd);
+    let card = crate::pull_requests::HostFactory::new(Default::default(), cwd.into())
+        .require("github")?
+        .pull_request_card(cwd, repo, number)?;
+    serde_json::to_value(card).map_err(|e| e.to_string())
 }
 #[cfg(test)]
 mod tests {

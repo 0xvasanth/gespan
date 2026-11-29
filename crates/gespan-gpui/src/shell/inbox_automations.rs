@@ -203,7 +203,9 @@ fn review_for(
     if let Some(own) = find_review_automation(&list, &item.project_path) {
         return Ok(Some(own.id.clone()));
     }
-    if item.project_path.is_empty() || !matches!(item.provider.as_str(), "github" | "gitlab") {
+    if item.project_path.is_empty()
+        || !gespan_core::pull_requests::features(&item.provider).agent_reviews
+    {
         return Ok(None);
     }
     let row = folders.iter().find(|row| row.repo == repo);

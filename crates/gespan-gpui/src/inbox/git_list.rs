@@ -28,7 +28,7 @@ pub(super) const LIST_DEFAULT: f32 = 420.;
 pub(super) const LIST_MAX: f32 = 520.;
 
 /// The hosts a pull request can come from, in the order they are offered.
-pub(super) const HOSTS: [&str; 3] = ["github", "gitlab", "azuredevops"];
+pub(super) use gespan_core::pull_requests::GIT_HOSTS as HOSTS;
 
 fn why_ink(tone: WhyTone) -> Hsla {
     match (tone, is_light()) {
