@@ -1,0 +1,27 @@
+CHANGELOG.md
+  s_017e87d2e70fe1::t_858c1ba57ed397 10-50,2621-2622
+README.md
+  s_017e87d2e70fe1::t_858c1ba57ed397 211,215-218
+Cargo.toml
+  s_017e87d2e70fe1::t_858c1ba57ed397 8
+package.json
+  s_017e87d2e70fe1::t_858c1ba57ed397 16
+Cargo.lock
+  s_017e87d2e70fe1::t_a64bd11c17bee9 2818,2839,2913,2921,2929,3055,3078
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49103ac925e242b70ee9c806015abc7a69f50699",
+  "prompts": {},
+  "sessions": {
+    "s_017e87d2e70fe1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "946dca12-f300-441b-8a8a-a334a98a91df",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
