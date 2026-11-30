@@ -7,8 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-11-30
+
+### Added
+
+- **Code review per repository:** Settings › Git › Code review lists each
+  GitHub and GitLab repository you have open. Turning one on makes a system
+  review automation: you choose when it reviews, the reviewer and where
+  findings go, and Gespan keeps its prompt, folder and read-only mode. The
+  pull request header has a Review button that runs it, once, without
+  turning it on.
+- **A reviewer Pilot that learns:** each reviewed repository gets a locked
+  reviewer Pilot with Learned and Reviews tabs. When you, or someone who can
+  push, comment on a pull request it reviewed, a separate run turns the
+  correction into a rule that later reviews carry. A pull request's author
+  can't teach it, unless the author is you, and its text is never learned.
+
+### Changed
+
+- **Review automations set to Post now comment on lines:** Gespan places
+  each finding on its file and line and submits the review at once, where
+  Post used to leave one comment. This applies to existing Post automations.
+  GitLab and Pi/Omp ones, which used to keep findings in Gespan, now post
+  too. If submitting fails, the draft waits in My tasks.
+- **The project switcher says which machine a project is on:** a chip beside
+  every project names this computer or the remote machine, and the project's
+  folder shows under its name.
+- **The tab tooltip hangs under its tab:** it shows the project, branch and
+  whether the tab is working, needs you or is idle.
+
 ### Fixed
 
+- **A message sent as Claude finishes gets its answer in the same turn:** the
+  answer streams with "Answering your follow-up…" instead of appearing on
+  the next send, every such message is waited for, and an agent that still
+  owes an answer isn't reused for your next message.
+- **A late answer no longer shows twice:** it isn't repeated under a "From
+  terminal" marker on the next send.
+- **A queued message on a remote project isn't marked "not accepted" after
+  it was delivered:** once the host confirms it, it stays delivered.
+- **Review agents can read the pull request:** they are told the exact reads
+  they're allowed, which were refused before.
 - **Long pull requests open in Files:** GitHub refuses a diff past 20,000
   lines, so Files showed an HTTP 406 error. The diff now loads file by
   file, and a file GitHub sends no patch for says it's too large.
@@ -2579,7 +2618,8 @@ First public release. macOS (Apple Silicon) only.
 - Updater endpoint and minisign public key are injected at release time rather than committed, so forks do not inherit the maintainer's update channel.
 - macOS release builds sign with `APPLE_SIGNING_IDENTITY` via a config overlay; the committed default remains ad-hoc `-` for community builds.
 
-[Unreleased]: https://github.com/0xvasanth/gespan/compare/v0.3.5...HEAD
+[Unreleased]: https://github.com/0xvasanth/gespan/compare/v0.3.6...HEAD
+[0.3.6]: https://github.com/0xvasanth/gespan/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/0xvasanth/gespan/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/0xvasanth/gespan/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/0xvasanth/gespan/compare/v0.3.2...v0.3.3
