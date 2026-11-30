@@ -1,17 +1,18 @@
 {
-  "version": "0.3.5",
-  "tag": "v0.3.5",
-  "date": "2026-11-28",
-  "url": "https://github.com/0xvasanth/gespan/releases/tag/v0.3.5",
+  "version": "0.3.6",
+  "tag": "v0.3.6",
+  "date": "2026-11-30",
+  "url": "https://github.com/0xvasanth/gespan/releases/tag/v0.3.6",
   "files": {
-    "macArm": "https://github.com/0xvasanth/gespan/releases/download/v0.3.5/Gespan_0.3.5_aarch64.dmg",
-    "macIntel": "https://github.com/0xvasanth/gespan/releases/download/v0.3.5/Gespan_0.3.5_x64.dmg",
-    "windows": "https://github.com/0xvasanth/gespan/releases/download/v0.3.5/Gespan_0.3.5_x64-setup.exe",
-    "appImage": "https://github.com/0xvasanth/gespan/releases/download/v0.3.5/Gespan_0.3.5_amd64.AppImage",
-    "deb": "https://github.com/0xvasanth/gespan/releases/download/v0.3.5/gespan_0.3.5_amd64.deb",
-    "rpm": "https://github.com/0xvasanth/gespan/releases/download/v0.3.5/gespan-0.3.5-1.el10.x86_64.rpm"
+    "macArm": "https://github.com/0xvasanth/gespan/releases/download/v0.3.6/Gespan_0.3.6_aarch64.dmg",
+    "macIntel": "https://github.com/0xvasanth/gespan/releases/download/v0.3.6/Gespan_0.3.6_x64.dmg",
+    "windows": "https://github.com/0xvasanth/gespan/releases/download/v0.3.6/Gespan_0.3.6_x64-setup.exe",
+    "appImage": "https://github.com/0xvasanth/gespan/releases/download/v0.3.6/Gespan_0.3.6_amd64.AppImage",
+    "deb": "https://github.com/0xvasanth/gespan/releases/download/v0.3.6/gespan_0.3.6_amd64.deb",
+    "rpm": "https://github.com/0xvasanth/gespan/releases/download/v0.3.6/gespan-0.3.6-1.el10.x86_64.rpm"
   },
   "published": [
+    "0.3.6",
     "0.3.5",
     "0.3.4",
     "0.3.2",
