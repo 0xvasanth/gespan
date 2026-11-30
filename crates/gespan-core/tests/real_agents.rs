@@ -617,3 +617,71 @@ fn opencode_v2_reaches_the_tools_and_takes_them_away_after_the_turn() {
         "{servers}"
     );
 }
+
+/// A message sent while Claude writes its final text, then another once its
+/// turn has ended, are each answered before the turn ends.
+#[test]
+#[ignore = "a real, billed Claude turn"]
+fn messages_sent_as_claude_finishes_are_answered_in_the_same_turn() {
+    use gespan_core::{
+        agent::{Control, Decision},
+        follow_up::Message,
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let (controls, receiver) = std::sync::mpsc::channel();
+    let send = |id: &str, text: &str| {
+        controls
+            .send(Control {
+                id: id.into(),
+                decision: Decision::Steer(Message {
+                    id: id.into(),
+                    text: text.into(),
+                    ..Default::default()
+                }),
+            })
+            .unwrap();
+    };
+    let request = Request {
+        kind: Kind::Claude,
+        binary: installed("claude"),
+        cwd: folder.path().to_owned(),
+        prompt: "Write about 150 words on TCP congestion control. No tools.".into(),
+        provider_id: None,
+        model: Some("claude-haiku-5-5".into()),
+        settings: Settings {
+            access: AccessMode::FullAccess,
+            ..Default::default()
+        },
+    };
+    let (mut text, mut sent, mut done) = (String::new(), 0, 0);
+    provider::run_with_controls(
+        request,
+        Arc::new(AtomicBool::new(false)),
+        Some(receiver),
+        |events| {
+            for event in events {
+                match event {
+                    Event::Text(more) => {
+                        text.push_str(&more);
+                        if sent == 0 && text.len() > 20 {
+                            sent = 1;
+                            send("first", "Reply with only the word ALPHA.");
+                        }
+                    }
+                    // Claude's result came before it took up the first message.
+                    Event::Status(status) if sent == 1 && status.contains("follow-up") => {
+                        sent = 2;
+                        send("second", "Reply with only the word BRAVO.");
+                    }
+                    Event::Done => done += 1,
+                    _ => {}
+                }
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(sent, 2, "Claude folded the first message in: {text}");
+    assert!(text.contains("ALPHA") && text.contains("BRAVO"), "{text}");
+    assert_eq!(done, 1);
+}

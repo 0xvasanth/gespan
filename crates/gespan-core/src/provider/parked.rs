@@ -466,6 +466,12 @@ pub(super) fn take(key: &str) -> Option<Parked> {
     Some(parked)
 }
 pub(super) fn put(wire: Wire, protocol: Protocol) {
+    // Claude still owes an answer to a message this turn stopped waiting for.
+    // The next turn would read that answer as its own and end before sending
+    // its prompt, so it starts a new process instead.
+    if !protocol.claude.unechoed.is_empty() {
+        return;
+    }
     park(wire, protocol, false);
 }
 /// A turn interrupted by Hold: its agent may still be running background
@@ -1212,6 +1218,63 @@ for line in sys.stdin:
         );
         unpin_idle_agents([731_201]);
         assert!(!idle_agent_pinned(731_201));
+    }
+
+    #[test]
+    fn claude_with_an_unanswered_message_is_not_reused() {
+        const CHILD: &str = "GESPAN_PARKED_UNANSWERED_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            // The idle limit and pool are process-wide; run alone.
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "provider::parked::tests::claude_with_an_unanswered_message_is_not_reused",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
+            );
+            return;
+        }
+        fn spawn(session: &str) -> (Wire, Protocol, String) {
+            let mut request = start_request(Kind::Claude, "/bin/cat");
+            request.provider_id = Some(session.into());
+            let mut command = Command::new(&request.binary);
+            command
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            process::isolate(&mut command);
+            let wire = Wire::spawn(&mut command, &request, false).unwrap();
+            let key = key(&request);
+            (wire, Protocol::new(request), key)
+        }
+        configure(1);
+        let (wire, protocol, key) = spawn("answered");
+        put(wire, protocol);
+        assert!(take(&key).is_some(), "a finished turn's agent is reused");
+
+        let (wire, mut protocol, key) = spawn("waiting");
+        protocol.claude.unechoed.push("steer".into());
+        put(wire, protocol);
+        assert!(
+            take(&key).is_none(),
+            "its late answer must not become the next turn's"
+        );
+
+        // Hold keeps its agent for the background work it may be running.
+        let (wire, mut protocol, key) = spawn("held");
+        protocol.claude.unechoed.push("steer".into());
+        put_held(wire, protocol);
+        assert!(take(&key).is_some());
+        configure(0);
+        idle_pool().lock().unwrap().clear();
     }
 
     #[test]

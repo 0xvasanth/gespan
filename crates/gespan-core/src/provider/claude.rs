@@ -14,10 +14,10 @@ pub(super) struct State {
     pub(super) result_seen: bool,
     pub(super) usage_limit: Option<crate::usage::Limit>,
     pub(super) resume_at: Option<Instant>,
-    /// User messages written to Claude that it hasn't echoed back yet, oldest
-    /// first: `true` for one written mid-turn. Claude echoes a message when it
-    /// takes it up, so one still here at `result` runs as Claude's next turn.
-    pub(super) unechoed: std::collections::VecDeque<bool>,
+    /// Uuids of the steers written to Claude that it hasn't echoed back yet.
+    /// Claude echoes a message when it takes it up, so one still here at
+    /// `result` runs as a turn of its own.
+    pub(super) unechoed: Vec<String>,
     pub(super) message: usize,
     /// Streaming tool id and its partial input JSON, by content block index.
     pub(super) tools: HashMap<u64, (String, String)>,
@@ -356,7 +356,12 @@ impl Protocol {
                 self.text(&self.claude.message.to_string(), &text, true, &mut events);
             }
             "user" if v["isReplay"] == true => {
-                self.claude.unechoed.pop_front();
+                // Claude replays a local command's output as well, so only a
+                // steer's own uuid counts.
+                let uuid = v["uuid"].as_str();
+                self.claude
+                    .unechoed
+                    .retain(|steer| uuid != Some(steer.as_str()));
             }
             "user" => {
                 for block in v["message"]["content"].as_array().into_iter().flatten() {
@@ -488,7 +493,7 @@ impl Protocol {
                 // A message written near the end of the turn came too late to
                 // join it: Claude answers it as its next turn, which this turn
                 // keeps reading. The window ends it should that never start.
-                let steer_waiting = self.claude.unechoed.iter().any(|mid_turn| *mid_turn);
+                let steer_waiting = !self.claude.unechoed.is_empty();
                 if steer_waiting {
                     self.activities.user_turn_pending = true;
                     self.claude.resume_at = Some(Instant::now() + STEER_GRACE);
