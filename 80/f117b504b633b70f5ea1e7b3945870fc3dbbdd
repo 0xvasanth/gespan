@@ -1,0 +1,35 @@
+loq.toml
+  s_ccdef1454d6646::t_23b73b9e2ec88e 1-821
+.github/workflows/ci.yml
+  s_ccdef1454d6646::t_3ac4410a024d61 46-47,54-55,60-62
+scripts/check-file-sizes.test.mjs
+  s_ccdef1454d6646::t_23b73b9e2ec88e 1-131
+.gitignore
+  s_ccdef1454d6646::t_3ac4410a024d61 63-65
+AGENTS.md
+  s_ccdef1454d6646::t_3ac4410a024d61 9
+CLAUDE.md
+  s_ccdef1454d6646::t_3ac4410a024d61 82,87-95
+scripts/check-file-sizes.sh
+  s_ccdef1454d6646::t_ba9d9e31082c3f 1-37
+package.json
+  s_ccdef1454d6646::t_3ac4410a024d61 29
+scripts/ci-impact.test.mjs
+  s_ccdef1454d6646::t_3ac4410a024d61 19,26,28-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80f117b504b633b70f5ea1e7b3945870fc3dbbdd",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
