@@ -121,7 +121,9 @@ impl Inbox {
                     .snapshot
                     .repos
                     .iter()
-                    .filter(|repo| matches!(repo.provider.as_str(), "github" | "gitlab"))
+                    .filter(|repo| {
+                        gespan_core::pull_requests::features(&repo.provider).agent_reviews
+                    })
                     .cloned()
                     .collect::<Vec<_>>(),
                 &prefs.review_folders,

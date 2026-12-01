@@ -35,6 +35,7 @@ pub trait EventSource {
     /// `review_requested` keeps only those awaiting the account's review.
     fn open_pull_requests(
         &mut self,
+        provider: &str,
         project: &str,
         repo: &str,
         review_requested: bool,
@@ -42,11 +43,17 @@ pub trait EventSource {
     /// Recently merged pull requests in `repo`, with when and by whom.
     fn merged_pull_requests(
         &mut self,
+        provider: &str,
         project: &str,
         repo: &str,
     ) -> Result<Vec<(Item, String, String)>, String>;
     /// Open issues in `repo` assigned to the account.
-    fn assigned_issues(&mut self, project: &str, repo: &str) -> Result<Vec<Item>, String>;
+    fn assigned_issues(
+        &mut self,
+        provider: &str,
+        project: &str,
+        repo: &str,
+    ) -> Result<Vec<Item>, String>;
 }
 
 /// What one watch produced: event items to claim, the pull requests whose
@@ -140,11 +147,11 @@ pub fn watch_events(
         }
     }
 
-    // The rest, per watched GitHub repository the Inbox lists.
+    // The rest, per watched repository the Inbox lists.
     let mut repos = Vec::new();
     let mut seen = HashSet::new();
     for item in listed {
-        if item.provider == "github"
+        if crate::pull_requests::features(&item.provider).repo_events
             && item.occurrence.is_none()
             && !item.repo.trim().is_empty()
             && seen.insert((
@@ -156,15 +163,16 @@ pub fn watch_events(
         }
     }
     for listed in repos {
+        let provider = listed.provider.as_str();
         let (project, repo) = (listed.project_path.as_str(), listed.repo.trim());
-        let wants = |event| watched("github", event, listed).is_some();
+        let wants = |event| watched(provider, event, listed).is_some();
         let here = |mut item: Item| {
-            item.provider = "github".into();
+            item.provider = provider.into();
             item.project_path = project.to_string();
             item
         };
         if wants(CHECK_FAILED_EVENT) {
-            match source.open_pull_requests(project, repo, false) {
+            match source.open_pull_requests(provider, project, repo, false) {
                 Ok(prs) => {
                     for (pr, checks) in prs {
                         out.items.extend(check_failed_items(&here(pr), &checks));
@@ -174,7 +182,7 @@ pub fn watch_events(
             }
         }
         if wants(REVIEW_REQUESTED_EVENT) {
-            match source.open_pull_requests(project, repo, true) {
+            match source.open_pull_requests(provider, project, repo, true) {
                 Ok(prs) => {
                     for (pr, checks) in prs {
                         out.items
@@ -185,7 +193,7 @@ pub fn watch_events(
             }
         }
         if wants(MERGED_EVENT) {
-            match source.merged_pull_requests(project, repo) {
+            match source.merged_pull_requests(provider, project, repo) {
                 Ok(prs) => {
                     for (pr, at, by) in prs {
                         out.items.push(merged_item(&here(pr), &at, &by));
@@ -195,8 +203,8 @@ pub fn watch_events(
             }
         }
         if wants(ISSUE_ASSIGNED_EVENT) {
-            match login(&mut || source.login("github", project), "github", project) {
-                Ok(me) => match source.assigned_issues(project, repo) {
+            match login(&mut || source.login(provider, project), provider, project) {
+                Ok(me) => match source.assigned_issues(provider, project, repo) {
                     Ok(issues) => {
                         for issue in issues {
                             out.items.push(assigned_item(&here(issue), &me));
@@ -452,14 +460,11 @@ impl LiveEvents {
             comment.permission = permission.clone();
             return;
         }
-        // A provider that isn't a git host is asked as GitHub, as before.
         let found = self
             .service
             .hosts()
-            .host(&item.provider)
-            .or_else(|| self.service.hosts().host("github"))
-            .expect("GitHub is a git host")
-            .permission(item, &author);
+            .require(&item.provider)
+            .and_then(|host| host.permission(item, &author));
         let permission = found.unwrap_or_else(|error| {
             tracing::warn!(%error, repo = %item.repo, "a comment author's permission was not found");
             String::new()
@@ -483,11 +488,10 @@ pub fn gitlab_permission(level: i64) -> String {
 
 impl EventSource for LiveEvents {
     fn login(&mut self, provider: &str, project: &str) -> Result<String, String> {
-        let host = match provider {
-            "gitlab" => self.service.hosts().require("gitlab")?,
-            _ => self.service.hosts().require("github")?,
-        };
-        host.current_user(Path::new(project))
+        self.service
+            .hosts()
+            .require(provider)?
+            .current_user(Path::new(project))
     }
     fn comments(&mut self, item: &Item) -> Result<Vec<Comment>, String> {
         let mut comments = self.service.thread(item)?.comments;
@@ -504,11 +508,12 @@ impl EventSource for LiveEvents {
     }
     fn open_pull_requests(
         &mut self,
+        provider: &str,
         project: &str,
         repo: &str,
         review_requested: bool,
     ) -> Result<Vec<(Item, Checks)>, String> {
-        self.service.hosts().require("github")?.open_pull_requests(
+        self.service.hosts().require(provider)?.open_pull_requests(
             Path::new(project),
             repo,
             review_requested,
@@ -517,16 +522,26 @@ impl EventSource for LiveEvents {
     }
     fn merged_pull_requests(
         &mut self,
+        provider: &str,
         project: &str,
         repo: &str,
     ) -> Result<Vec<(Item, String, String)>, String> {
         self.service
             .hosts()
-            .require("github")?
+            .require(provider)?
             .merged_pull_requests(Path::new(project), repo, MERGED_LIMIT)
     }
-    fn assigned_issues(&mut self, project: &str, repo: &str) -> Result<Vec<Item>, String> {
-        crate::pull_requests::github_assigned_issues(Path::new(project), repo, ASSIGNED_LIMIT)
+    fn assigned_issues(
+        &mut self,
+        provider: &str,
+        project: &str,
+        repo: &str,
+    ) -> Result<Vec<Item>, String> {
+        self.service.hosts().require(provider)?.assigned_issues(
+            Path::new(project),
+            repo,
+            ASSIGNED_LIMIT,
+        )
     }
 }
 
@@ -846,6 +861,7 @@ mod tests {
         }
         fn open_pull_requests(
             &mut self,
+            _provider: &str,
             project: &str,
             repo: &str,
             review_requested: bool,
@@ -860,13 +876,19 @@ mod tests {
         }
         fn merged_pull_requests(
             &mut self,
+            _provider: &str,
             project: &str,
             repo: &str,
         ) -> Result<Vec<(Item, String, String)>, String> {
             self.asked.push(format!("merged {project} {repo}"));
             Ok(self.merged.clone())
         }
-        fn assigned_issues(&mut self, project: &str, repo: &str) -> Result<Vec<Item>, String> {
+        fn assigned_issues(
+            &mut self,
+            _provider: &str,
+            project: &str,
+            repo: &str,
+        ) -> Result<Vec<Item>, String> {
             self.asked.push(format!("assigned {project} {repo}"));
             Ok(self.assigned.clone())
         }
@@ -1076,7 +1098,7 @@ mod tests {
             cwd: std::env::temp_dir(),
         });
         let error = live
-            .open_pull_requests("remote://box/work/app", "acme/app", false)
+            .open_pull_requests("github", "remote://box/work/app", "acme/app", false)
             .unwrap_err();
         assert!(error.contains("on another machine"), "{error}");
         assert!(live.login("github", "remote://box/work/app").is_err());

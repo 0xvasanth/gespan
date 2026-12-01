@@ -551,11 +551,7 @@ impl Inbox {
             &details.head_ref_name
         };
         let kind = if is_pr {
-            if item.provider == "gitlab" {
-                "Merge request"
-            } else {
-                "Pull request"
-            }
+            features(&item.provider).noun()
         } else {
             "Issue"
         };
@@ -612,7 +608,7 @@ impl Inbox {
             }))
         });
         // Review runs the repo's code review on this pull request at once.
-        let review = (is_pr && matches!(item.provider.as_str(), "github" | "gitlab")).then(|| {
+        let review = (is_pr && features(&item.provider).agent_reviews).then(|| {
             let reviewed = item.clone();
             glass::button("inbox-review", "Review", glass::Button::Glass)
                 .debug_selector(|| "inbox-review".into())
@@ -728,7 +724,7 @@ impl Inbox {
                             (Tab::Code, "Files"),
                         ]
                         .into_iter()
-                        .filter(|(tab, _)| *tab != Tab::Checks || item.provider == "github")
+                        .filter(|(tab, _)| *tab != Tab::Checks || features(&item.provider).checks)
                         .map(|(tab, label)| {
                             let count = match tab {
                                 Tab::Summary => None,
@@ -1034,7 +1030,7 @@ impl Inbox {
     /// them, failures first, for GitHub pull requests whose checks loaded.
     fn checks_card(&self, item: &Item, cx: &mut Context<Self>) -> Option<AnyElement> {
         const SHOWN: usize = 4;
-        if item.kind != "pr" || item.provider != "github" {
+        if item.kind != "pr" || !features(&item.provider).checks {
             return None;
         }
         let checks = self.checks.as_ref()?;
@@ -1401,7 +1397,7 @@ impl Inbox {
         };
         let timeline = self
             .item()
-            .is_some_and(|item| item.kind == "pr" && item.provider == "github");
+            .is_some_and(|item| item.kind == "pr" && features(&item.provider).timeline);
         if timeline {
             let mut entries = thread
                 .comments
@@ -1460,7 +1456,7 @@ impl Inbox {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let entry = self.activity[ix].clone();
-        let timeline = item.kind == "pr" && item.provider == "github";
+        let timeline = item.kind == "pr" && features(&item.provider).timeline;
         let width = self.summary_body_width();
         if let Activity::Bots(run) = &entry {
             let open = self.replies.open.contains(&run[0].id);
@@ -1711,7 +1707,7 @@ impl Inbox {
         if thread.comments.is_empty() && thread.commits.is_empty() && !thread.truncated {
             return None;
         }
-        let timeline = item.kind == "pr" && item.provider == "github";
+        let timeline = item.kind == "pr" && features(&item.provider).timeline;
         let count = thread
             .comments
             .iter()
@@ -2186,7 +2182,7 @@ impl Inbox {
                             .text_color(content(0.5))
                             .child(hint),
                     )
-                    .when(provider != "github" && provider != "linear", |d| {
+                    .when(!features(&provider).cli && provider != "linear", |d| {
                         d.child(
                             div()
                                 .px(px(10.))
@@ -2219,7 +2215,7 @@ impl Inbox {
                                 .child(self.connect_workspace.clone()),
                         )
                     })
-                    .when(provider != "github", |d| {
+                    .when(!features(&provider).cli, |d| {
                         d.child(
                             div()
                                 .px(px(10.))
@@ -2236,7 +2232,7 @@ impl Inbox {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .when(connected && provider != "github", |d| {
+                            .when(connected && !features(&provider).cli, |d| {
                                 d.child(
                                     action("inbox-disconnect", "Disconnect")
                                         .text_color(rgb(0xf87171))
@@ -2245,7 +2241,7 @@ impl Inbox {
                                         ),
                                 )
                             })
-                            .when(provider == "github", |d| {
+                            .when(features(&provider).cli, |d| {
                                 d.child(
                                     action("inbox-gh-guide", "Installation guide").on_click(
                                         |_, _, cx| cx.open_url("https://cli.github.com/"),
@@ -2259,7 +2255,7 @@ impl Inbox {
                                         "inbox-connect-submit",
                                         if self.connecting {
                                             "Connecting…"
-                                        } else if provider == "github" {
+                                        } else if features(&provider).cli {
                                             "Check again"
                                         } else {
                                             "Connect"

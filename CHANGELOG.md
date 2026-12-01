@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Review threads in Files look as designed:** a "Prompt for AI agents"
   block opens in one click and shows its code, cards run across the pane,
   Show more is a link, and review bots' pictures load.
+- **Reviewing a long pull request with Pi or omp:** Gespan reads its files
+  one by one when GitHub refuses the whole diff, where the review failed to
+  start.
 
 ## [0.3.5] - 2026-11-28
 

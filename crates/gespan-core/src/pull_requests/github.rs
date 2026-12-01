@@ -1,12 +1,21 @@
 //! GitHub through `gh`. A project on another machine is asked on that
 //! machine, with its account, through the remote host's `git_github_*`
 //! commands; everything else runs the local `gh`.
-use super::{MergedPullRequest, OpenPullRequest, PullRequestHost};
+use super::{
+    github_branch, HostFeatures, MergedPullRequest, OpenPullRequest, PullRequestCard,
+    PullRequestHost, ReviewContext,
+};
 use crate::files::remote as remote_workspace;
 use crate::inbox::{
-    self, github as gh, review::TtlCache, Checks, Details, Diff, Filters, Item, LineComment,
-    Status, Thread, Verdict,
+    self,
+    ci_repair::{self, CheckDetails},
+    github as gh,
+    review::TtlCache,
+    Checks, Details, Diff, Filters, Item, LineComment, Status, Thread, Verdict,
 };
+use crate::review_draft::{self, DraftReview, Findings};
+use crate::review_policy::ReviewTarget;
+use crate::scm::{expand_home, Pr};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -37,7 +46,7 @@ impl GitHub {
 
 /// Runs a GitHub operation with the project's own `gh`: a remote project's
 /// checkout and account are on its machine.
-pub(crate) fn call<T: DeserializeOwned, L: Serialize>(
+fn call<T: DeserializeOwned, L: Serialize>(
     project: &Path,
     command: &str,
     mut args: Value,
@@ -114,6 +123,23 @@ fn with_provider(mut items: Vec<Item>) -> Vec<Item> {
 impl PullRequestHost for GitHub {
     fn provider(&self) -> &'static str {
         "github"
+    }
+
+    fn features(&self) -> HostFeatures {
+        HostFeatures {
+            git_host: true,
+            merge_requests: false,
+            checks: true,
+            actions: true,
+            issue_threads: true,
+            timeline: true,
+            comment_sides: true,
+            comment_events: true,
+            repo_events: true,
+            agent_reviews: true,
+            cli: true,
+            machine_accounts: true,
+        }
     }
 
     fn status(&self) -> Result<Status, String> {
@@ -354,6 +380,105 @@ impl PullRequestHost for GitHub {
         .map(drop)
     }
 
+    /// Reruns the failed jobs of each workflow run, stopping at the first
+    /// one GitHub refuses.
+    fn rerun_failed(&self, item: &Item, runs: &[String]) -> Result<String, String> {
+        if runs.is_empty() {
+            return Err("None of these checks can be rerun from here.".into());
+        }
+        let project = self.project(item);
+        for run in runs {
+            let args = ci_repair::rerun_args(&item.repo, run)?;
+            let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
+            call::<(), _>(
+                project,
+                "git_github_run_rerun_failed",
+                json!({"repo": item.repo, "runId": run}),
+                || inbox::run_gh(project, &refs, true).map(drop),
+            )?;
+        }
+        Ok(ci_repair::rerun_notice(runs.len()))
+    }
+
+    fn check_details(&self, item: &Item, job_id: &str) -> Result<CheckDetails, String> {
+        let project = self.project(item);
+        call(
+            project,
+            "git_github_check_details",
+            json!({"repo": item.repo, "jobId": job_id}),
+            || {
+                ci_repair::check_details_with(&item.repo, job_id, |endpoint| {
+                    inbox::run_gh(
+                        project,
+                        &["api", "--hostname", "github.com", endpoint],
+                        false,
+                    )
+                })
+            },
+        )
+    }
+
+    fn checkout_repository(&self, cwd: &Path) -> Result<String, String> {
+        call(cwd, "git_github_repo", json!({}), || {
+            github_branch::repository(&expand_home(cwd))
+        })
+    }
+
+    fn branch_pull_request(&self, cwd: &Path) -> Result<Option<Pr>, String> {
+        call(cwd, "git_pr_status", json!({}), || {
+            Ok(github_branch::pull_request(&expand_home(cwd)))
+        })
+    }
+
+    fn create_pull_request(
+        &self,
+        cwd: &Path,
+        title: &str,
+        body: &str,
+        base: &str,
+        head: &str,
+    ) -> Result<String, String> {
+        call(
+            cwd,
+            "git_pr_create",
+            json!({"title": title, "body": body, "base": base, "head": head}),
+            || github_branch::create(&expand_home(cwd), title, body, base, head),
+        )
+    }
+
+    fn pull_request_card(
+        &self,
+        cwd: &Path,
+        repo: Option<&str>,
+        number: u64,
+    ) -> Result<PullRequestCard, String> {
+        github_branch::card(cwd, repo, number)
+    }
+
+    /// With the title, and through `gh` as the run's folder sees it.
+    fn review_context(&self, target: &ReviewTarget) -> Result<ReviewContext, String> {
+        review_context(target, |args, allow_empty| {
+            inbox::run_gh(&self.cwd, args, allow_empty)
+        })
+    }
+
+    fn create_draft_review(
+        &self,
+        target: &ReviewTarget,
+        findings: Findings,
+        submit: bool,
+    ) -> Result<DraftReview, String> {
+        review_draft::github_create(target, findings, submit, &mut |args, input| {
+            run_with_input(&self.cwd, args, input)
+        })
+    }
+
+    fn submit_draft_review(&self, draft: &DraftReview) -> Result<(), String> {
+        review_draft::github_submit(draft, &mut |args, input| {
+            run_with_input(&self.cwd, args, input)
+        })
+    }
+
     fn linked_item(&self, cwd: &Path, repo: &str, kind: &str, number: i64) -> Result<Item, String> {
         let mut item: Item = match remote_link(cwd, "git_github_work_item", repo, kind, number) {
             Some(item) => item,
@@ -425,12 +550,57 @@ impl PullRequestHost for GitHub {
             .map(|pr| Ok((inbox::convert(pr.item)?, pr.merged_at, pr.merged_by)))
             .collect()
     }
+
+    fn assigned_issues(&self, project: &Path, repo: &str, limit: u32) -> Result<Vec<Item>, String> {
+        let root = inbox::gh_root(local(project)?);
+        inbox::convert(gh::git_github_work_items_for(
+            &root, repo, "issue", true, "open", "", limit,
+        )?)
+    }
 }
 
-/// Issues assigned to you in `repo`, for automations.
-pub(crate) fn assigned_issues(project: &Path, repo: &str, limit: u32) -> Result<Vec<Item>, String> {
-    let root = inbox::gh_root(local(project)?);
-    inbox::convert(gh::git_github_work_items_for(
-        &root, repo, "issue", true, "open", "", limit,
-    )?)
+/// A pull request's text and diff, read through `gh`.
+pub(crate) fn review_context(
+    target: &ReviewTarget,
+    mut gh: impl FnMut(&[&str], bool) -> Result<String, String>,
+) -> Result<ReviewContext, String> {
+    let number = target.number.to_string();
+    let view = gh(
+        &[
+            "pr",
+            "view",
+            &number,
+            "--repo",
+            &target.repo,
+            "--json",
+            "title,body,author,baseRefName,headRefName",
+        ],
+        true,
+    )?;
+    let meta: Value =
+        serde_json::from_str(&view).map_err(|e| format!("Could not read the pull request: {e}"))?;
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let (patch, truncated) = gh::github_pr_patch(&target.repo, &number, gh)?;
+    Ok(ReviewContext {
+        title: text(&meta["title"]),
+        author: text(&meta["author"]["login"]),
+        base: text(&meta["baseRefName"]),
+        head: text(&meta["headRefName"]),
+        body: text(&meta["body"]),
+        patch,
+        truncated,
+    })
+}
+
+/// `gh` run in `root`, with a JSON body written to a temporary file.
+fn run_with_input(root: &Path, args: &[&str], input: Option<&str>) -> Result<String, String> {
+    let Some(body) = input else {
+        return inbox::run_gh(root, args, true);
+    };
+    let file = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
+    std::fs::write(file.path(), body).map_err(|e| e.to_string())?;
+    let path = file.path().to_string_lossy().into_owned();
+    let mut all: Vec<&str> = args.to_vec();
+    all.extend(["--input", &path]);
+    inbox::run_gh(root, &all, true)
 }

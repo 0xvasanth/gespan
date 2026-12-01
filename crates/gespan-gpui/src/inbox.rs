@@ -31,6 +31,7 @@ use crate::{
 };
 use gespan_core::{
     inbox::{self as model, Checks, Details, Diff, Item, Service, Snapshot, Thread, queue},
+    pull_requests::features,
     store::Session,
 };
 use gpui::{
@@ -43,13 +44,12 @@ use std::{
 };
 
 impl Inbox {
-    /// The GitHub and GitLab items in the current list, for automations that
-    /// wait for something to happen on them.
+    /// The items in the current list on hosts whose events start automations.
     pub(crate) fn watched_items(&self) -> Vec<Item> {
         self.snapshot
             .items
             .iter()
-            .filter(|item| matches!(item.provider.as_str(), "github" | "gitlab"))
+            .filter(|item| features(&item.provider).comment_events)
             .cloned()
             .collect()
     }
@@ -283,7 +283,7 @@ fn remote_threads(
 ) -> Vec<crate::diff_view::RemoteThread> {
     use crate::diff_view::{PendingReply, RemoteComment, RemoteThread};
     use gespan_core::inbox::Side;
-    let github = item.is_some_and(|i| i.provider == "github");
+    let names_sides = item.is_some_and(|i| features(&i.provider).comment_sides);
     thread
         .comments
         .iter()
@@ -295,7 +295,7 @@ fn remote_threads(
             let (side, outdated) = match first.side.as_str() {
                 "RIGHT" => (Side::New, false),
                 "LEFT" => (Side::Old, false),
-                _ => (Side::New, github),
+                _ => (Side::New, names_sides),
             };
             Some(RemoteThread {
                 root: first.id.clone(),
@@ -1086,7 +1086,7 @@ impl Inbox {
         self.reset_detail(cx);
         // Your pull request with failing checks opens on them.
         if let Some(item) = self.item()
-            && item.provider == "github"
+            && features(&item.provider).checks
             && item.kind == "pr"
             && item.check_summary.failed > 0
             && queue::is_mine(&item)
@@ -1540,7 +1540,7 @@ impl Inbox {
         } else {
             self.connect_token.read(cx).content.to_string()
         };
-        if provider != "github" && !disconnect && token.trim().is_empty() {
+        if !features(&provider).cli && !disconnect && token.trim().is_empty() {
             self.connect_error = Some(
                 if provider == "plane" {
                     "Enter a Plane API key"
