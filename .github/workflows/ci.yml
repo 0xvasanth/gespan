@@ -42,6 +42,25 @@ jobs:
           # A push is diffed against the commit main pointed at before it.
           BEFORE: ${{ github.event.before }}
 
+  # Runs on every change, so it can't be skipped by what a change touches.
+  file-sizes:
+    name: File sizes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A pull request is compared with its base, HEAD^1.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: cargo install loq --version 0.2.0 --locked
+      - run: node --test scripts/check-file-sizes.test.mjs
+      - run: scripts/check-file-sizes.sh ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+
   release-channel:
     name: Release channel isolation
     needs: impact

@@ -16,11 +16,21 @@ test("a file no rule names runs every piece", () => {
 test("CI keeps the job names main requires", async () => {
   // Protect main requires these by name, so a renamed job blocks every PR.
   const ci = await read(".github/workflows/ci.yml");
-  for (const name of ["name: Core (${{ matrix.os }})", "name: Gespan Native (${{ matrix.name }})", "name: Mobile checks", "name: Release channel isolation"])
+  for (const name of ["name: Core (${{ matrix.os }})", "name: Gespan Native (${{ matrix.name }})", "name: Mobile checks", "name: Release channel isolation", "name: File sizes"])
     assert.ok(ci.includes(name), name);
   assert.match(ci, /^  host:\n    needs: impact\n/m);
   assert.equal(ci.match(/os: \[ubuntu-latest, macos-latest, windows-latest\]/g).length, 2);
   for (const name of ["macOS", "Linux", "Windows"]) assert.match(ci, new RegExp(`- name: ${name}\\n`));
+});
+
+test("the file size check always runs, and a pull request against its base's limits", async () => {
+  const ci = await read(".github/workflows/ci.yml");
+  const job = ci.match(/^  file-sizes:\n(?:(?:    .*)?\n)+/m)?.[0] ?? "";
+  assert.match(job, /run: cargo install loq --version \d+\.\d+\.\d+ --locked\n/);
+  assert.match(job, /run: node --test scripts\/check-file-sizes\.test\.mjs\n/);
+  assert.match(job, /run: scripts\/check-file-sizes\.sh \$\{\{ github\.event_name == 'pull_request' && 'HEAD\^1' \|\| '' \}\}\n/);
+  assert.match(job, /fetch-depth: 2\n/);
+  assert.doesNotMatch(job, /^    (needs|if|continue-on-error):|^      - if:|continue-on-error/m);
 });
 
 test("no changed files, or an unreadable diff, runs every piece", () => {

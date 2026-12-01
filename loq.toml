@@ -1,0 +1,821 @@
+# File size limits, checked by loq (https://github.com/jakekaplan/loq). The files
+# listed below were already too long: their numbers only fall, which
+# scripts/check-file-sizes.sh checks against main. See CLAUDE.md, "Code structure".
+exclude = ["vendor/**", "**/fixture/**", "**/fixtures/**"]
+fix_guidance = "Split it by ownership, see CLAUDE.md, Code structure. Do not raise a limit."
+
+[[rules]]
+path = ["**/*.rs", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.swift", "**/*.kt", "**/*.sh", "**/*.py", "**/*.css"]
+max_lines = 1000
+
+[[rules]]
+path = "crates/board-store/src/ops.rs"
+max_lines = 1624
+
+[[rules]]
+path = "crates/board-store/tests/agent.rs"
+max_lines = 1133
+
+[[rules]]
+path = "crates/board-store/tests/manage.rs"
+max_lines = 1254
+
+[[rules]]
+path = "crates/board-store/tests/v3.rs"
+max_lines = 1811
+
+[[rules]]
+path = "crates/board-store/tests/v5.rs"
+max_lines = 1210
+
+[[rules]]
+path = "crates/board-store/tests/views.rs"
+max_lines = 1122
+
+[[rules]]
+path = "crates/gespan-browser/src/agent/tools.rs"
+max_lines = 1027
+
+[[rules]]
+path = "crates/gespan-browser/src/audit.rs"
+max_lines = 1169
+
+[[rules]]
+path = "crates/gespan-browser/src/diagnostics.rs"
+max_lines = 1102
+
+[[rules]]
+path = "crates/gespan-browser/src/lib.rs"
+max_lines = 6928
+
+[[rules]]
+path = "crates/gespan-browser/src/link.rs"
+max_lines = 2264
+
+[[rules]]
+path = "crates/gespan-browser/src/live.rs"
+max_lines = 1467
+
+[[rules]]
+path = "crates/gespan-browser/src/policy.rs"
+max_lines = 2025
+
+[[rules]]
+path = "crates/gespan-browser/src/protocol.rs"
+max_lines = 1704
+
+[[rules]]
+path = "crates/gespan-browser/src/resilience.rs"
+max_lines = 2067
+
+[[rules]]
+path = "crates/gespan-browser/src/semantic/snapshot.rs"
+max_lines = 1348
+
+[[rules]]
+path = "crates/gespan-browser/src/semantic/tests.rs"
+max_lines = 1867
+
+[[rules]]
+path = "crates/gespan-browser/src/targets.rs"
+max_lines = 2459
+
+[[rules]]
+path = "crates/gespan-core/src/automations.rs"
+max_lines = 5386
+
+[[rules]]
+path = "crates/gespan-core/src/board/extras.rs"
+max_lines = 1271
+
+[[rules]]
+path = "crates/gespan-core/src/browser/live_pane.rs"
+max_lines = 1076
+
+[[rules]]
+path = "crates/gespan-core/src/catalog.rs"
+max_lines = 1110
+
+[[rules]]
+path = "crates/gespan-core/src/checkpoint.rs"
+max_lines = 1302
+
+[[rules]]
+path = "crates/gespan-core/src/checkpoint/tests.rs"
+max_lines = 1266
+
+[[rules]]
+path = "crates/gespan-core/src/decisions/store.rs"
+max_lines = 1283
+
+[[rules]]
+path = "crates/gespan-core/src/decisions/tests/harness.rs"
+max_lines = 1185
+
+[[rules]]
+path = "crates/gespan-core/src/decisions/tests/toolkit.rs"
+max_lines = 1008
+
+[[rules]]
+path = "crates/gespan-core/src/diagnostics/collect.rs"
+max_lines = 1208
+
+[[rules]]
+path = "crates/gespan-core/src/files/editing.rs"
+max_lines = 1062
+
+[[rules]]
+path = "crates/gespan-core/src/flow/definition.rs"
+max_lines = 1719
+
+[[rules]]
+path = "crates/gespan-core/src/flow/diagram.rs"
+max_lines = 2603
+
+[[rules]]
+path = "crates/gespan-core/src/flow/runner.rs"
+max_lines = 1007
+
+[[rules]]
+path = "crates/gespan-core/src/flow/runner/tests.rs"
+max_lines = 1821
+
+[[rules]]
+path = "crates/gespan-core/src/flow/store.rs"
+max_lines = 1324
+
+[[rules]]
+path = "crates/gespan-core/src/git.rs"
+max_lines = 2216
+
+[[rules]]
+path = "crates/gespan-core/src/inbox.rs"
+max_lines = 2615
+
+[[rules]]
+path = "crates/gespan-core/src/inbox/azure_devops.rs"
+max_lines = 2867
+
+[[rules]]
+path = "crates/gespan-core/src/inbox/ci_repair.rs"
+max_lines = 1773
+
+[[rules]]
+path = "crates/gespan-core/src/inbox/events.rs"
+max_lines = 1106
+
+[[rules]]
+path = "crates/gespan-core/src/inbox/github.rs"
+max_lines = 2660
+
+[[rules]]
+path = "crates/gespan-core/src/inbox/gitlab.rs"
+max_lines = 1947
+
+[[rules]]
+path = "crates/gespan-core/src/inbox/queue.rs"
+max_lines = 1477
+
+[[rules]]
+path = "crates/gespan-core/src/inbox/review.rs"
+max_lines = 1055
+
+[[rules]]
+path = "crates/gespan-core/src/mcp.rs"
+max_lines = 1765
+
+[[rules]]
+path = "crates/gespan-core/src/mcp_catalog.rs"
+max_lines = 1255
+
+[[rules]]
+path = "crates/gespan-core/src/orchestration/run.rs"
+max_lines = 1188
+
+[[rules]]
+path = "crates/gespan-core/src/outside_turns.rs"
+max_lines = 1762
+
+[[rules]]
+path = "crates/gespan-core/src/provider.rs"
+max_lines = 3423
+
+[[rules]]
+path = "crates/gespan-core/src/provider/acp.rs"
+max_lines = 3336
+
+[[rules]]
+path = "crates/gespan-core/src/provider/opencode.rs"
+max_lines = 1845
+
+[[rules]]
+path = "crates/gespan-core/src/provider/opencode/events.rs"
+max_lines = 1006
+
+[[rules]]
+path = "crates/gespan-core/src/provider/parked.rs"
+max_lines = 1389
+
+[[rules]]
+path = "crates/gespan-core/src/provider/tasks.rs"
+max_lines = 1499
+
+[[rules]]
+path = "crates/gespan-core/src/remote.rs"
+max_lines = 1039
+
+[[rules]]
+path = "crates/gespan-core/src/remote/ssh.rs"
+max_lines = 1085
+
+[[rules]]
+path = "crates/gespan-core/src/review_policy.rs"
+max_lines = 1787
+
+[[rules]]
+path = "crates/gespan-core/src/scm.rs"
+max_lines = 1299
+
+[[rules]]
+path = "crates/gespan-core/src/scm/tests.rs"
+max_lines = 1204
+
+[[rules]]
+path = "crates/gespan-core/src/session_import/tests.rs"
+max_lines = 1972
+
+[[rules]]
+path = "crates/gespan-core/src/skills.rs"
+max_lines = 1548
+
+[[rules]]
+path = "crates/gespan-core/src/store.rs"
+max_lines = 1157
+
+[[rules]]
+path = "crates/gespan-core/src/store/shared.rs"
+max_lines = 2001
+
+[[rules]]
+path = "crates/gespan-core/src/store/shared/blocks.rs"
+max_lines = 1169
+
+[[rules]]
+path = "crates/gespan-core/src/store/shared/tests.rs"
+max_lines = 1421
+
+[[rules]]
+path = "crates/gespan-core/src/ticket_bridge.rs"
+max_lines = 1651
+
+[[rules]]
+path = "crates/gespan-core/src/tool/presentation.rs"
+max_lines = 1272
+
+[[rules]]
+path = "crates/gespan-core/src/tool/tasks.rs"
+max_lines = 1215
+
+[[rules]]
+path = "crates/gespan-gpui/src/accounts.rs"
+max_lines = 1139
+
+[[rules]]
+path = "crates/gespan-gpui/src/accounts/ui.rs"
+max_lines = 1109
+
+[[rules]]
+path = "crates/gespan-gpui/src/automations.rs"
+max_lines = 1571
+
+[[rules]]
+path = "crates/gespan-gpui/src/automations/editor.rs"
+max_lines = 1872
+
+[[rules]]
+path = "crates/gespan-gpui/src/automations/layout_tests.rs"
+max_lines = 1884
+
+[[rules]]
+path = "crates/gespan-gpui/src/board.rs"
+max_lines = 2156
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/column.rs"
+max_lines = 1140
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/detail.rs"
+max_lines = 1597
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/detail/view.rs"
+max_lines = 1636
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/header.rs"
+max_lines = 1152
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/swimlanes.rs"
+max_lines = 1253
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/tests.rs"
+max_lines = 8766
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/tests/link_run.rs"
+max_lines = 1227
+
+[[rules]]
+path = "crates/gespan-gpui/src/board/tests/scale.rs"
+max_lines = 1310
+
+[[rules]]
+path = "crates/gespan-gpui/src/browser_pane.rs"
+max_lines = 1372
+
+[[rules]]
+path = "crates/gespan-gpui/src/changes.rs"
+max_lines = 2200
+
+[[rules]]
+path = "crates/gespan-gpui/src/composer_completion.rs"
+max_lines = 1336
+
+[[rules]]
+path = "crates/gespan-gpui/src/conversation.rs"
+max_lines = 6033
+
+[[rules]]
+path = "crates/gespan-gpui/src/conversation/btw.rs"
+max_lines = 1973
+
+[[rules]]
+path = "crates/gespan-gpui/src/conversation/dictation.rs"
+max_lines = 1317
+
+[[rules]]
+path = "crates/gespan-gpui/src/conversation/follow_up.rs"
+max_lines = 1258
+
+[[rules]]
+path = "crates/gespan-gpui/src/conversation/pilot.rs"
+max_lines = 1535
+
+[[rules]]
+path = "crates/gespan-gpui/src/decision_log.rs"
+max_lines = 1187
+
+[[rules]]
+path = "crates/gespan-gpui/src/diff_view.rs"
+max_lines = 2800
+
+[[rules]]
+path = "crates/gespan-gpui/src/diff_view/review_threads.rs"
+max_lines = 1208
+
+[[rules]]
+path = "crates/gespan-gpui/src/editor_syntax.rs"
+max_lines = 1159
+
+[[rules]]
+path = "crates/gespan-gpui/src/explorer.rs"
+max_lines = 1872
+
+[[rules]]
+path = "crates/gespan-gpui/src/file_editor.rs"
+max_lines = 1568
+
+[[rules]]
+path = "crates/gespan-gpui/src/flows/run_view.rs"
+max_lines = 1091
+
+[[rules]]
+path = "crates/gespan-gpui/src/git_picker.rs"
+max_lines = 1201
+
+[[rules]]
+path = "crates/gespan-gpui/src/home.rs"
+max_lines = 1674
+
+[[rules]]
+path = "crates/gespan-gpui/src/import_dialog.rs"
+max_lines = 1425
+
+[[rules]]
+path = "crates/gespan-gpui/src/inbox.rs"
+max_lines = 1811
+
+[[rules]]
+path = "crates/gespan-gpui/src/inbox/checks.rs"
+max_lines = 1859
+
+[[rules]]
+path = "crates/gespan-gpui/src/inbox/git_list.rs"
+max_lines = 1855
+
+[[rules]]
+path = "crates/gespan-gpui/src/inbox/git_tests.rs"
+max_lines = 1031
+
+[[rules]]
+path = "crates/gespan-gpui/src/inbox/replies.rs"
+max_lines = 1089
+
+[[rules]]
+path = "crates/gespan-gpui/src/inbox/ui.rs"
+max_lines = 3591
+
+[[rules]]
+path = "crates/gespan-gpui/src/input.rs"
+max_lines = 2454
+
+[[rules]]
+path = "crates/gespan-gpui/src/input/code.rs"
+max_lines = 2542
+
+[[rules]]
+path = "crates/gespan-gpui/src/markdown.rs"
+max_lines = 1425
+
+[[rules]]
+path = "crates/gespan-gpui/src/mobile/project.rs"
+max_lines = 1077
+
+[[rules]]
+path = "crates/gespan-gpui/src/mobile/transcript.rs"
+max_lines = 1159
+
+[[rules]]
+path = "crates/gespan-gpui/src/notes.rs"
+max_lines = 1172
+
+[[rules]]
+path = "crates/gespan-gpui/src/pickers.rs"
+max_lines = 2467
+
+[[rules]]
+path = "crates/gespan-gpui/src/pilots/host.rs"
+max_lines = 1557
+
+[[rules]]
+path = "crates/gespan-gpui/src/pilots/mod.rs"
+max_lines = 2066
+
+[[rules]]
+path = "crates/gespan-gpui/src/pilots/panels.rs"
+max_lines = 1811
+
+[[rules]]
+path = "crates/gespan-gpui/src/pilots/roadmap.rs"
+max_lines = 1704
+
+[[rules]]
+path = "crates/gespan-gpui/src/pilots/schedule_ui.rs"
+max_lines = 1492
+
+[[rules]]
+path = "crates/gespan-gpui/src/pilots/tests.rs"
+max_lines = 7623
+
+[[rules]]
+path = "crates/gespan-gpui/src/popover.rs"
+max_lines = 2404
+
+[[rules]]
+path = "crates/gespan-gpui/src/project_settings.rs"
+max_lines = 1041
+
+[[rules]]
+path = "crates/gespan-gpui/src/quick_composer.rs"
+max_lines = 2287
+
+[[rules]]
+path = "crates/gespan-gpui/src/report.rs"
+max_lines = 1336
+
+[[rules]]
+path = "crates/gespan-gpui/src/review.rs"
+max_lines = 2707
+
+[[rules]]
+path = "crates/gespan-gpui/src/runtime.rs"
+max_lines = 2636
+
+[[rules]]
+path = "crates/gespan-gpui/src/search.rs"
+max_lines = 1098
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/glass_tests.rs"
+max_lines = 1189
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/mod.rs"
+max_lines = 1436
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/notification_preferences.rs"
+max_lines = 1399
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/pages/appearance.rs"
+max_lines = 1268
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/pages/connections.rs"
+max_lines = 1140
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/pages/herdr_machines.rs"
+max_lines = 1134
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/pages/mobile.rs"
+max_lines = 1479
+
+[[rules]]
+path = "crates/gespan-gpui/src/settings/widgets.rs"
+max_lines = 1300
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell.rs"
+max_lines = 13724
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/actions.rs"
+max_lines = 2461
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/app_views.rs"
+max_lines = 1290
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/automation_runs.rs"
+max_lines = 1529
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/automation_runs_tests.rs"
+max_lines = 2172
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/flow_runs.rs"
+max_lines = 1109
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/flow_view_tests.rs"
+max_lines = 1027
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/hold.rs"
+max_lines = 1863
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/layout.rs"
+max_lines = 1029
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/mobile_host.rs"
+max_lines = 1891
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/multi_window.rs"
+max_lines = 1085
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/my_tasks_tests.rs"
+max_lines = 1886
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/notifications.rs"
+max_lines = 1679
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/orchestration.rs"
+max_lines = 1661
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/quick_open.rs"
+max_lines = 1003
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/rail.rs"
+max_lines = 1342
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/session_groups.rs"
+max_lines = 3194
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/settings.rs"
+max_lines = 1680
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/sidebar_list.rs"
+max_lines = 4191
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/surface_tests.rs"
+max_lines = 1310
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/tab_groups_tests.rs"
+max_lines = 2231
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/terminal_dock.rs"
+max_lines = 1399
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/terminal_panes.rs"
+max_lines = 1118
+
+[[rules]]
+path = "crates/gespan-gpui/src/shell/title_tabs.rs"
+max_lines = 1400
+
+[[rules]]
+path = "crates/gespan-gpui/src/terminal.rs"
+max_lines = 2160
+
+[[rules]]
+path = "crates/gespan-gpui/src/theme.rs"
+max_lines = 1154
+
+[[rules]]
+path = "crates/gespan-gpui/src/transcript.rs"
+max_lines = 9283
+
+[[rules]]
+path = "crates/gespan-gpui/src/transcript/follow_tests.rs"
+max_lines = 2128
+
+[[rules]]
+path = "crates/gespan-gpui/src/transcript/tasks.rs"
+max_lines = 1721
+
+[[rules]]
+path = "crates/gespan-gpui/src/transcript/tools.rs"
+max_lines = 1347
+
+[[rules]]
+path = "crates/gespan-gpui/src/transcript/user_links.rs"
+max_lines = 1123
+
+[[rules]]
+path = "crates/gespan-gpui/src/usage_footer.rs"
+max_lines = 1245
+
+[[rules]]
+path = "crates/gespan-gpui/src/visuals.rs"
+max_lines = 1377
+
+[[rules]]
+path = "crates/gespan-gpui/src/visuals/charts.rs"
+max_lines = 1034
+
+[[rules]]
+path = "crates/gespan-gpui/src/workspace.rs"
+max_lines = 2429
+
+[[rules]]
+path = "crates/gespan-mcp-config/src/lib.rs"
+max_lines = 1029
+
+[[rules]]
+path = "crates/herdr-link/src/connection.rs"
+max_lines = 1110
+
+[[rules]]
+path = "crates/herdr-link/src/ssh.rs"
+max_lines = 1101
+
+[[rules]]
+path = "crates/mcp-hub/src/pool.rs"
+max_lines = 1257
+
+[[rules]]
+path = "crates/mcp-hub/src/upstream.rs"
+max_lines = 1714
+
+[[rules]]
+path = "crates/mcp-hub/tests/servers.rs"
+max_lines = 1641
+
+[[rules]]
+path = "crates/mobile-link/src/transcript.rs"
+max_lines = 1630
+
+[[rules]]
+path = "crates/tracker-client/src/provider_boards/format/html.rs"
+max_lines = 1216
+
+[[rules]]
+path = "crates/tracker-client/src/provider_boards/format/markdown.rs"
+max_lines = 1378
+
+[[rules]]
+path = "crates/tracker-client/src/provider_boards/jira.rs"
+max_lines = 1942
+
+[[rules]]
+path = "crates/tracker-client/src/provider_boards/linear.rs"
+max_lines = 1934
+
+[[rules]]
+path = "crates/tracker-client/src/provider_boards/plane.rs"
+max_lines = 1225
+
+[[rules]]
+path = "crates/tracker-client/src/tickets/service.rs"
+max_lines = 1059
+
+[[rules]]
+path = "host/core/features/inbox/model/githubTasks.ts"
+max_lines = 1301
+
+[[rules]]
+path = "host/core/features/sessions/model/models.ts"
+max_lines = 1081
+
+[[rules]]
+path = "host/core/features/sessions/model/transcriptActivity.test.ts"
+max_lines = 2023
+
+[[rules]]
+path = "host/core/features/sessions/model/transcriptActivity.ts"
+max_lines = 1363
+
+[[rules]]
+path = "host/core/features/settings/model/settings.ts"
+max_lines = 1705
+
+[[rules]]
+path = "host/core/features/workspace/model/layout.ts"
+max_lines = 1437
+
+[[rules]]
+path = "host/core/integrations/harness/core/apply.ts"
+max_lines = 1464
+
+[[rules]]
+path = "host/core/integrations/harness/core/preview.ts"
+max_lines = 1086
+
+[[rules]]
+path = "host/core/integrations/harness/providers/claude/claude.ts"
+max_lines = 2482
+
+[[rules]]
+path = "host/core/integrations/harness/providers/claude/claudeProtocol.test.ts"
+max_lines = 1063
+
+[[rules]]
+path = "host/core/integrations/harness/providers/claude/claudeProtocol.ts"
+max_lines = 1239
+
+[[rules]]
+path = "host/core/integrations/harness/providers/codex/codex.ts"
+max_lines = 1624
+
+[[rules]]
+path = "host/core/integrations/harness/providers/codex/codexProtocol.test.ts"
+max_lines = 1096
+
+[[rules]]
+path = "host/core/integrations/harness/providers/codex/codexProtocol.ts"
+max_lines = 1427
+
+[[rules]]
+path = "host/core/integrations/harness/providers/cursor/cursor.ts"
+max_lines = 1648
+
+[[rules]]
+path = "host/core/integrations/harness/providers/opencode/opencode.ts"
+max_lines = 1622
+
+[[rules]]
+path = "host/core/integrations/harness/providers/pi/piFamily.ts"
+max_lines = 1316
+
+[[rules]]
+path = "host/github-inbox.ts"
+max_lines = 1274
+
+[[rules]]
+path = "mobile/modules/gespan-link/ios/NativeTranscriptView.swift"
+max_lines = 1085
+
+[[rules]]
+path = "mobile/src/features/sessions/SessionScreen.tsx"
+max_lines = 1090
+
+[[rules]]
+path = "scripts/arcade-bundle/src/pacmanArcade.ts"
+max_lines = 1150
+
+[[rules]]
+path = "scripts/editor-bundle/src/editorGit.ts"
+max_lines = 1390
