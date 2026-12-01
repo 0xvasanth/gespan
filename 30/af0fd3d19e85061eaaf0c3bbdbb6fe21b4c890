@@ -1,0 +1,25 @@
+.github/workflows/ci.yml
+  s_ccdef1454d6646::t_b8c7a1eae65487 45-63
+scripts/check-lint-marks.sh
+  s_ccdef1454d6646::t_469e042a34f470 1-54
+scripts/check-lint-marks.test.mjs
+  s_ccdef1454d6646::t_a0020c0850aa0a 1-113
+scripts/ci-impact.test.mjs
+  s_ccdef1454d6646::t_b9be176d17397c 19,26-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30af0fd3d19e85061eaaf0c3bbdbb6fe21b4c890",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
