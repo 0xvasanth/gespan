@@ -79,13 +79,17 @@ Patterns:
   over implementations.
 - Stored and wire strings never change in a refactor.
 
-Before every commit, run `bun run test:architecture` and get a review from the
+Before every commit, run `bun run check:file-sizes` and get a review from the
 `technical-architect` agent (`.claude/agents/technical-architect.md`). It has no
 shell, so write the diff to a file git won't track and give it that path:
 `git diff --cached > "$(git rev-parse --git-path architect.diff)"`.
 
-`scripts/architecture/baseline.json` lists the files that were already too long.
-Its numbers only fall. After shrinking, renaming or deleting a listed file, run
-`node scripts/architecture/run.mjs --lower`. Never raise a number or add a file
-to make the check pass. An exception in `exceptions.json` needs the owner's
-approval and a written reason.
+File sizes are checked by [loq](https://github.com/jakekaplan/loq)
+(`cargo install loq --version 0.2.0 --locked`). `loq.toml` lists the files that
+were already too long, and their numbers only fall:
+
+- After shrinking or deleting a listed file: `loq tighten --threshold 1000`.
+- After renaming one, change its path in `loq.toml`, in the same pull request.
+- Never run `loq baseline` or `loq relax`, raise a number or add a file. CI also
+  checks a pull request against main's limits, so it would fail anyway. Only the
+  owner makes an exception, by merging over that failure.

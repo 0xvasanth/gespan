@@ -60,3 +60,6 @@ docs/superpowers/
 
 # `bun run bench` results; the baseline lives in crates/gespan-gpui/bench/
 output/bench/
+
+# loq (file size check)
+.loq_cache
