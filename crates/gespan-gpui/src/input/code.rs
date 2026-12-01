@@ -1408,6 +1408,7 @@ fn token_line(
         .unwrap()
         .remove(0)
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn shape(i: &Input, row: usize, width: Option<Pixels>, w: &mut Window) -> WrappedLine {
     let code = i.code.as_ref().unwrap();
     let start = code.offsets[row];
@@ -1593,6 +1594,7 @@ impl Element for CodeElement {
         style.size.height = relative(1.).into();
         (w.request_layout(style, [], cx), ())
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn prepaint(
         &mut self,
         _: Option<&GlobalElementId>,
@@ -1778,6 +1780,7 @@ impl Element for CodeElement {
             text_bounds,
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn paint(
         &mut self,
         _: Option<&GlobalElementId>,

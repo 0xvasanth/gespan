@@ -65,6 +65,21 @@ test("crates taking the workspace version are found from their manifests", async
   assert.ok(!versioned.has("mcp-hub"));
 });
 
+test("every crate takes the shared Clippy limits, and no crate hides them", async () => {
+  const limits = (await readFile(join(root, "clippy.toml"), "utf8")).replaceAll("\r\n", "\n");
+  assert.match(limits, /^too-many-lines-threshold = 150$/m);
+  assert.match(limits, /^max-struct-bools = 7$/m);
+  for (const entry of await readdir(join(root, "crates"), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const files = await readdir(join(root, "crates", entry.name));
+    // Clippy reads the nearest one, so it would replace the shared limits.
+    for (const name of ["clippy.toml", ".clippy.toml"]) assert.ok(!files.includes(name), `crates/${entry.name}/${name}`);
+    if (!files.includes("Cargo.toml")) continue;
+    const manifest = (await readFile(join(root, "crates", entry.name, "Cargo.toml"), "utf8")).replaceAll("\r\n", "\n");
+    assert.match(manifest, /^\[lints\]\nworkspace = true$/m, entry.name);
+  }
+});
+
 test("one workspace holds every crate, with the mobile link and no Tauri crates", async () => {
   const { packages } = cargoMetadata(root, "--no-deps");
   for (const name of ["gespan-mobile-link", "gespan-core", "gespan-gpui", "gespan-first-launch", "gespan-fake-agent"])

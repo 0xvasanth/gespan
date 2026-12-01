@@ -476,6 +476,7 @@ mod tests {
     }
 
     #[gpui::test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn session_pill_survives_keep_questions_and_stage_but_clears_on_commit_or_undo(
         cx: &mut TestAppContext,
     ) {

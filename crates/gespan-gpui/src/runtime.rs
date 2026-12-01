@@ -197,6 +197,7 @@ pub(crate) fn enter_turn(summary: &Session, remote: bool) -> tracing::span::Ente
     span
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn run_turn_using(
     input: TurnInput,
     controls: std::sync::mpsc::Receiver<Control>,

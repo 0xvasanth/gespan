@@ -1010,6 +1010,7 @@ impl Inbox {
         cx.notify();
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn check_row(
         &self,
         ix: usize,

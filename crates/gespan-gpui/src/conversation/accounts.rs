@@ -362,6 +362,7 @@ impl Conversation {
         self.signed_in_again(cx);
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn usage_notice(&self, pilot: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let limit = self.settings.usage_limit.as_ref()?;
         let now = usage::now_ms();

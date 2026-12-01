@@ -507,6 +507,7 @@ impl Inbox {
             .collect()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn detail_view(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(item) = self.item() else {
             if self.visible_items(cx).is_empty() {
@@ -1122,6 +1123,7 @@ impl Inbox {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn comment_card(
         &self,
         item: &Item,
@@ -1448,6 +1450,7 @@ impl Inbox {
         self.summary_scroll.remeasure();
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn discussion_row(
         &self,
         item: &Item,
@@ -2098,6 +2101,7 @@ impl Inbox {
         .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn connection_dialog(&self, cx: &mut Context<Self>) -> AnyElement {
         let provider = self.connect_provider.clone().unwrap_or_default();
         let connected = self
@@ -2301,6 +2305,7 @@ impl Inbox {
         .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn action_confirmation(&self, cx: &mut Context<Self>) -> AnyElement {
         let action_name = self.confirm_action.clone().unwrap_or_default();
         let details = self.details.clone().unwrap_or_default();

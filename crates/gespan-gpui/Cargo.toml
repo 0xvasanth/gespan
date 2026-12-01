@@ -115,3 +115,6 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsA
 gpui_apple = { workspace = true, features = ["test-support", "runtime_shaders"] }
 # Must match the parking_lot the vendored GPUI exposes in its API (0.12).
 parking_lot.workspace = true
+
+[lints]
+workspace = true

@@ -97,6 +97,7 @@ impl Conversation {
             }
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn composer_card_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let card = self.composer_card.as_ref()?;
         let (top, title, source, labels, url, name) = match card {

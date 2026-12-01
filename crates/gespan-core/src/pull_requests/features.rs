@@ -4,6 +4,7 @@ use std::path::PathBuf;
 /// What a git host can do from Gespan, for the app to decide what to show.
 /// Everything is off for a provider that isn't a git host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub struct HostFeatures {
     /// Pull requests, review threads to resolve, and reviews.
     pub git_host: bool,

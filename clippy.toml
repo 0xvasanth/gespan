@@ -1,0 +1,10 @@
+# Render modules in gespan-gpui deny indexing, slicing, unwrap and expect (see the
+# `#![deny(...)]` at the top of its settings/mod.rs); test code keeps them.
+allow-indexing-slicing-in-tests = true
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+# Functions count code lines only. What was already over a limit is marked
+# `#[expect(...)]`; the marks and these numbers only fall.
+too-many-lines-threshold = 150
+max-struct-bools = 7

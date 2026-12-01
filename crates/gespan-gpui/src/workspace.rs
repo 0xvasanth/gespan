@@ -631,6 +631,7 @@ impl Workspace {
         Ok(())
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub fn restore(saved: Option<&str>, sessions: &[(i64, String)], cwd: &str) -> Self {
         let mut state = saved
             .and_then(|s| serde_json::from_str::<Self>(s).ok())

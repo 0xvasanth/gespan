@@ -121,6 +121,7 @@ impl View {
     }
 }
 impl Render for View {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let max_height = (f32::from(window.viewport_size().height) * 0.5).min(320.);
         let rows = self

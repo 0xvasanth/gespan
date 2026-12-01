@@ -660,6 +660,7 @@ impl Inbox {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn reply_box(
         &self,
         root: &str,

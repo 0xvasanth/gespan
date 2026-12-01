@@ -346,6 +346,7 @@ impl Pilots {
             view.read(cx).hide(cx);
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn new(
         store: Database,
         owner: WeakEntity<Shell>,
@@ -752,6 +753,7 @@ impl Pilots {
         }));
         self.changed(cx);
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn ensure_chat(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.chats.contains_key(id) || !self.loading_chats.insert(id.into()) {
             return;
@@ -1386,6 +1388,7 @@ impl Pilots {
     /// when each session last changed, for the age of a Pilot whose chat is
     /// not loaded; `also` names Pilots with sessions here that do not list
     /// the project.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn rail(
         &mut self,
         project: Option<String>,

@@ -1018,6 +1018,7 @@ impl SettingsView {
 
     /// Select: a bordered trigger opening a listbox popover below it.
     #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn select(
         &self,
         id: &'static str,

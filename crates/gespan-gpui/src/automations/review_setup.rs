@@ -479,6 +479,7 @@ impl Automations {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_review_setup(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(setup) = &self.review_setup else {
             return div().into_any_element();

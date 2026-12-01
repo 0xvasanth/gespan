@@ -245,6 +245,7 @@ fn source_preview(fence: &Arc<Fence>) -> Arc<Fence> {
 }
 
 impl RenderOnce for Diagram {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(
             SharedString::from(format!("{}-mermaid-state", self.id)),

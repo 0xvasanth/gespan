@@ -409,6 +409,7 @@ impl Conversation {
         }
         row.into_any_element()
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn orchestration_card(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.orchestration_plan.is_none()
             && self.orchestration_error.is_none()

@@ -617,6 +617,7 @@ impl Shell {
     }
     /// SurfaceTabs for the dock's terminals, then New, Move and Hide.
     /// `in_panel` drops the controls that only make sense for the dock.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn dock_header(
         &mut self,
         dock: &TerminalDock,
@@ -983,6 +984,7 @@ impl Shell {
     }
     /// UsageFooter's right side: the running-terminal chip, else the
     /// Terminal button.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn terminal_footer(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.app_view_open() || self.workspace.project.is_empty() {
             self.live_mark = None;

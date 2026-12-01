@@ -240,6 +240,7 @@ impl State {
         }
         None
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub fn frame(
         &mut self,
         client: &Client,

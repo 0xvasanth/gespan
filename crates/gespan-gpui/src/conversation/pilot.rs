@@ -1224,6 +1224,7 @@ impl Conversation {
     }
     /// Under the box: attach and emoji on the left, the model, its settings
     /// and the context meter on the right, the last lined up under send.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn pilot_composer_tools(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let tool = |id: &'static str, label: &'static str| {
             div()

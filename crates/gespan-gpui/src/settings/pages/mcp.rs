@@ -45,6 +45,7 @@ impl SettingsView {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn mcp_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let busy = self.mcp_busy || self.management.as_ref().is_some_and(|e| e.busy);
         let header = vec![

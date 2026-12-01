@@ -489,6 +489,7 @@ impl Completion {
         self.input
             .update(cx, |input, cx| input.highlight_composer_tokens(ranges, cx));
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn rank(&mut self) {
         self.choices.clear();
         let Some(token) = &self.token else {
@@ -803,6 +804,7 @@ impl Completion {
     }
 }
 impl Render for Completion {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let open = self.token.is_some()
             && (self.creating.is_some() || self.input.focus_handle(cx).is_focused(window));

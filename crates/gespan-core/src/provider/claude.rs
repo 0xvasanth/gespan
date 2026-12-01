@@ -240,6 +240,7 @@ impl Protocol {
             }
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn claude_frame(
         &mut self,
         v: Value,

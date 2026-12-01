@@ -659,6 +659,7 @@ impl Notes {
         .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn detail(&mut self, note: Note, cx: &mut Context<Self>) -> AnyElement {
         let body = note.body.clone();
         let source = note.source_session_id.clone();
@@ -995,6 +996,7 @@ impl Notes {
 }
 
 impl gpui::Render for Notes {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.blurs_bound {
             self.blurs_bound = true;

@@ -523,6 +523,7 @@ impl BoardView {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_new_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let form = self.new_card.as_ref()?;
         let detail = self.detail.as_ref()?;

@@ -457,6 +457,7 @@ fn explicit_stop_is_journaled_once_for_the_observed_run() {
 #[cfg(unix)]
 #[test]
 #[ignore = "requires npm run host:build and loopback networking"]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn built_node_host_round_trip_preserves_native_wire_commands() {
     use std::{
         os::unix::fs::PermissionsExt,

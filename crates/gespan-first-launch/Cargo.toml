@@ -12,3 +12,6 @@ doctest = false
 [dev-dependencies]
 rusqlite.workspace = true
 tempfile.workspace = true
+
+[lints]
+workspace = true
