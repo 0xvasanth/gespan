@@ -1,0 +1,387 @@
+Cargo.toml
+  s_ccdef1454d6646::t_a22234b5429dc6 12-17
+crates/board-store/Cargo.toml
+  s_ccdef1454d6646::t_68ae7b857f07ef 27-29
+crates/board-store/src/card_ops.rs
+  s_ccdef1454d6646::t_89007cb6fc8ae6 282
+crates/gespan-browser/Cargo.toml
+  s_ccdef1454d6646::t_638f28c4314bb4 40-42
+crates/gespan-browser/src/agent/tools.rs
+  s_ccdef1454d6646::t_0f45d4fae95a2c 223
+crates/gespan-browser/src/lib.rs
+  s_ccdef1454d6646::t_29a6d919f245fd 1446,2870,6041,6289
+crates/gespan-browser/src/live.rs
+  s_ccdef1454d6646::t_2e0bafa84eb3d0 663
+crates/gespan-browser/src/semantic/element.rs
+  s_ccdef1454d6646::t_11e8cbde8f8ca9 65
+crates/gespan-browser/src/semantic/observe.rs
+  s_ccdef1454d6646::t_b45af0907e9d03 209
+crates/gespan-browser/src/semantic/tests.rs
+  s_ccdef1454d6646::t_7fef205e4f20d0 138
+crates/gespan-browser/src/targets.rs
+  s_ccdef1454d6646::t_d8c6856ffd9820 956,1222,1748
+crates/gespan-core/Cargo.toml
+  s_ccdef1454d6646::t_4201708f135945 118-120
+crates/gespan-core/src/agent.rs
+  s_ccdef1454d6646::t_5ffca4e06c423d 90
+crates/gespan-core/src/catalog.rs
+  s_ccdef1454d6646::t_c1b33378ad7112 451,736
+crates/gespan-core/src/desktop_preferences.rs
+  s_ccdef1454d6646::t_a15832dd8a1518 65
+crates/gespan-core/src/desktop_preferences/workspace_preferences.rs
+  s_ccdef1454d6646::t_de6a76d54ef919 6
+crates/gespan-core/src/flow/definition.rs
+  s_ccdef1454d6646::t_8edf5d73d45d65 397
+crates/gespan-core/src/flow/diagram.rs
+  s_ccdef1454d6646::t_9ffaf503d4b4f1 248
+crates/gespan-core/src/provider.rs
+  s_ccdef1454d6646::t_7b1826510106e3 368,1102
+crates/gespan-core/src/provider/acp.rs
+  s_ccdef1454d6646::t_9e83907e1a10c9 912,1320
+crates/gespan-core/src/provider/claude.rs
+  s_ccdef1454d6646::t_c38d731cd62663 243
+crates/gespan-core/src/provider/codex.rs
+  s_ccdef1454d6646::t_d87261897118bb 101
+crates/gespan-core/src/provider/opencode.rs
+  s_ccdef1454d6646::t_7efddf927104d7 505
+crates/gespan-core/src/provider/opencode/events.rs
+  s_ccdef1454d6646::t_538262bcd4df75 243
+crates/gespan-core/src/provider/pi.rs
+  s_ccdef1454d6646::t_7ba3da6a334c9b 287
+crates/gespan-core/src/provider/tasks.rs
+  s_ccdef1454d6646::t_c4a94c23cc0e8e 160,489
+crates/gespan-core/src/pull_requests/features.rs
+  s_ccdef1454d6646::t_b935152091758d 7
+crates/gespan-core/src/remote.rs
+  s_ccdef1454d6646::t_eb2549288928f3 506
+crates/gespan-core/src/store/shared/blocks.rs
+  s_ccdef1454d6646::t_7a8cc661551db1 252
+crates/gespan-core/src/tool/presentation.rs
+  s_ccdef1454d6646::t_f19871a030d668 71
+crates/gespan-core/src/visual/model.rs
+  s_ccdef1454d6646::t_63f3150a0c9561 315
+crates/gespan-fake-agent/Cargo.toml
+  s_ccdef1454d6646::t_fc64842e16046c 18-20
+crates/gespan-first-launch/Cargo.toml
+  s_ccdef1454d6646::t_82ed9412645b6f 15-17
+crates/gespan-gpui/Cargo.toml
+  s_ccdef1454d6646::t_1d33521bdf1e90 118-120
+crates/gespan-gpui/src/accounts/signin.rs
+  s_ccdef1454d6646::t_ef7cd81b0cd955 24
+crates/gespan-gpui/src/accounts/ui.rs
+  s_ccdef1454d6646::t_bcc8db5a0c6427 28,229,554
+crates/gespan-gpui/src/activity.rs
+  s_ccdef1454d6646::t_5053182439275d 129
+crates/gespan-gpui/src/arcade.rs
+  s_ccdef1454d6646::t_a88624828cef71 244
+crates/gespan-gpui/src/assets.rs
+  s_ccdef1454d6646::t_9e36fefcfe4c79 5
+crates/gespan-gpui/src/automations.rs
+  s_ccdef1454d6646::t_85f5877e53d850 150,1327
+crates/gespan-gpui/src/automations/editor.rs
+  s_ccdef1454d6646::t_ef81b69317a677 627,830,1035
+crates/gespan-gpui/src/automations/gallery.rs
+  s_ccdef1454d6646::t_192d881de29c0a 5
+crates/gespan-gpui/src/automations/review_setup.rs
+  s_ccdef1454d6646::t_89a9d07321b83f 482
+crates/gespan-gpui/src/board.rs
+  s_ccdef1454d6646::t_88d0dbe12984a4 171,436,1882
+crates/gespan-gpui/src/board/card.rs
+  s_ccdef1454d6646::t_01ddd6b7610bb2 37
+crates/gespan-gpui/src/board/column.rs
+  s_ccdef1454d6646::t_59d79bd7ef783a 809
+crates/gespan-gpui/src/board/detail/view.rs
+  s_ccdef1454d6646::t_83959f9c5f0f96 80,283,737,1222,1409
+crates/gespan-gpui/src/board/header.rs
+  s_ccdef1454d6646::t_ef624887148cfd 241,800
+crates/gespan-gpui/src/board/new_card.rs
+  s_ccdef1454d6646::t_72bd37b4c86342 526
+crates/gespan-gpui/src/board/run_with.rs
+  s_ccdef1454d6646::t_55bd60bd617c83 486
+crates/gespan-gpui/src/board/settings/columns.rs
+  s_ccdef1454d6646::t_39196fa48f6839 133
+crates/gespan-gpui/src/board/settings/fields.rs
+  s_ccdef1454d6646::t_a6f72068e8bcb4 114
+crates/gespan-gpui/src/board/settings/labels.rs
+  s_ccdef1454d6646::t_c3427f7bfb6622 23
+crates/gespan-gpui/src/board/table.rs
+  s_ccdef1454d6646::t_7b6b90b8f9c902 232
+crates/gespan-gpui/src/browser_pane.rs
+  s_ccdef1454d6646::t_fdbd0fc5e6a5ef 784
+crates/gespan-gpui/src/changes.rs
+  s_ccdef1454d6646::t_d7175ce05504fa 1061,1227,1412
+crates/gespan-gpui/src/composer_completion.rs
+  s_ccdef1454d6646::t_cc324613aaba24 492,807
+crates/gespan-gpui/src/conversation.rs
+  s_ccdef1454d6646::t_f4d44a032f288b 191,725,1488,3026,3366,3705,5628
+crates/gespan-gpui/src/conversation/accounts.rs
+  s_ccdef1454d6646::t_c4cd597970b621 365
+crates/gespan-gpui/src/conversation/btw.rs
+  s_ccdef1454d6646::t_6b7fa7d5265380 1463
+crates/gespan-gpui/src/conversation/commands.rs
+  s_ccdef1454d6646::t_1ef5c1b3cf9ed3 35
+crates/gespan-gpui/src/conversation/composer_card.rs
+  s_ccdef1454d6646::t_a3dc2f0af8fbf5 100
+crates/gespan-gpui/src/conversation/dictation.rs
+  s_ccdef1454d6646::t_b2752671873ed0 940
+crates/gespan-gpui/src/conversation/edit_last_turn.rs
+  s_ccdef1454d6646::t_40f7c779acd0ee 156
+crates/gespan-gpui/src/conversation/git_actions.rs
+  s_ccdef1454d6646::t_7f0a5ef35c174a 479
+crates/gespan-gpui/src/conversation/orchestration_card.rs
+  s_ccdef1454d6646::t_638efc45c143c0 412
+crates/gespan-gpui/src/conversation/pilot.rs
+  s_ccdef1454d6646::t_3502e117e22fb0 1227
+crates/gespan-gpui/src/conversation/sign_in.rs
+  s_ccdef1454d6646::t_5766313cf351de 158
+crates/gespan-gpui/src/diff_view.rs
+  s_ccdef1454d6646::t_e3868333063db7 1147,1618,2328
+crates/gespan-gpui/src/diff_view/remote_threads.rs
+  s_ccdef1454d6646::t_f01336f7bebb62 337
+crates/gespan-gpui/src/diff_view/review_threads.rs
+  s_ccdef1454d6646::t_da2a2c050565c6 607
+crates/gespan-gpui/src/explorer.rs
+  s_ccdef1454d6646::t_8ab6c0bde34fff 1295,1515
+crates/gespan-gpui/src/file_editor.rs
+  s_ccdef1454d6646::t_e50862b2d5b190 131,383,1002
+crates/gespan-gpui/src/file_editor/media.rs
+  s_ccdef1454d6646::t_1e68a62a6a6831 340
+crates/gespan-gpui/src/file_editor/search.rs
+  s_ccdef1454d6646::t_5f17216c3c2d56 4
+crates/gespan-gpui/src/git_picker.rs
+  s_ccdef1454d6646::t_b87f0dcf5075cd 781,971
+crates/gespan-gpui/src/history.rs
+  s_ccdef1454d6646::t_049976100a3179 618
+crates/gespan-gpui/src/home.rs
+  s_ccdef1454d6646::t_53cbe656c56e93 1040
+crates/gespan-gpui/src/image_lightbox.rs
+  s_ccdef1454d6646::t_35891f8af87840 232
+crates/gespan-gpui/src/inbox.rs
+  s_ccdef1454d6646::t_2a2e6197494025 127,394
+crates/gespan-gpui/src/inbox/checks.rs
+  s_ccdef1454d6646::t_b4f3fe52dcb181 1013
+crates/gespan-gpui/src/inbox/git_list.rs
+  s_ccdef1454d6646::t_77bc7f21d5de75 227,1191,1661
+crates/gespan-gpui/src/inbox/replies.rs
+  s_ccdef1454d6646::t_0d7cb6a2c587db 663
+crates/gespan-gpui/src/inbox/review_bar.rs
+  s_ccdef1454d6646::t_109a728a3b3c1b 347
+crates/gespan-gpui/src/inbox/ui.rs
+  s_ccdef1454d6646::t_9288a777c7b298 510,1126,1453,2104,2308
+crates/gespan-gpui/src/input.rs
+  s_ccdef1454d6646::t_04d5119ea30c21 206
+crates/gespan-gpui/src/input/code.rs
+  s_ccdef1454d6646::t_3ad88aed675e54 1411,1597,1783
+crates/gespan-gpui/src/main.rs
+  s_ccdef1454d6646::t_45d239f5ac226b 265
+crates/gespan-gpui/src/markdown.rs
+  s_ccdef1454d6646::t_4f8018636e82ec 529,778
+crates/gespan-gpui/src/markdown/mermaid.rs
+  s_ccdef1454d6646::t_39e8c72f3189c9 248
+crates/gespan-gpui/src/markdown_model.rs
+  s_ccdef1454d6646::t_a13e07507b80dd 493
+crates/gespan-gpui/src/model_welcome.rs
+  s_ccdef1454d6646::t_7e717dd5f09702 429
+crates/gespan-gpui/src/my_tasks/card.rs
+  s_ccdef1454d6646::t_be1bc2330d223b 158
+crates/gespan-gpui/src/my_tasks/decision.rs
+  s_ccdef1454d6646::t_98aad2ad011b84 114
+crates/gespan-gpui/src/my_tasks/past.rs
+  s_ccdef1454d6646::t_e844a3a1b4ce46 823
+crates/gespan-gpui/src/notes.rs
+  s_ccdef1454d6646::t_c4437b9784ecce 662,999
+crates/gespan-gpui/src/notifications/github_activity.rs
+  s_ccdef1454d6646::t_850b4b383a8c9d 388
+crates/gespan-gpui/src/notifications/harness_updates.rs
+  s_ccdef1454d6646::t_f49e5da8644cfc 119
+crates/gespan-gpui/src/notifications/linked_activity.rs
+  s_ccdef1454d6646::t_fe368013c62a07 64
+crates/gespan-gpui/src/notifications/reminders.rs
+  s_ccdef1454d6646::t_581ec74ddc3e1b 124
+crates/gespan-gpui/src/pickers.rs
+  s_ccdef1454d6646::t_fd96874f3bab86 935,1141,1810,2109
+crates/gespan-gpui/src/pilots/color_picker.rs
+  s_ccdef1454d6646::t_ffbbba6153bdf0 123
+crates/gespan-gpui/src/pilots/docs.rs
+  s_ccdef1454d6646::t_7be40b8462bbfc 138
+crates/gespan-gpui/src/pilots/history.rs
+  s_ccdef1454d6646::t_9d003d7e581c1b 366
+crates/gespan-gpui/src/pilots/host.rs
+  s_ccdef1454d6646::t_1f8e9d984e19ac 422
+crates/gespan-gpui/src/pilots/mod.rs
+  s_ccdef1454d6646::t_36095beff1d895 349,756,1391
+crates/gespan-gpui/src/pilots/panels.rs
+  s_ccdef1454d6646::t_86ef4b0a191628 354,986,1172
+crates/gespan-gpui/src/pilots/roadmap.rs
+  s_ccdef1454d6646::t_883dc39d114a1d 751
+crates/gespan-gpui/src/pilots/schedule_ui.rs
+  s_ccdef1454d6646::t_82ea13696d7f0d 502
+crates/gespan-gpui/src/pilots/tests.rs
+  s_ccdef1454d6646::t_aeb5929acd16a4 257,2893
+crates/gespan-gpui/src/popover.rs
+  s_ccdef1454d6646::t_27a1f53c67ada8 1306,1637
+crates/gespan-gpui/src/project_search.rs
+  s_ccdef1454d6646::t_eaa77dae052788 313
+crates/gespan-gpui/src/project_settings.rs
+  s_ccdef1454d6646::t_cc228d4780b478 257
+crates/gespan-gpui/src/quick_composer.rs
+  s_ccdef1454d6646::t_757c9bf754c91c 916,1163,1633,1860
+crates/gespan-gpui/src/report.rs
+  s_ccdef1454d6646::t_0bee9beb3556ae 713
+crates/gespan-gpui/src/resource_pressure.rs
+  s_ccdef1454d6646::t_610f9dd77572cc 249
+crates/gespan-gpui/src/review.rs
+  s_ccdef1454d6646::t_317ef57d49c5d8 1069,1344
+crates/gespan-gpui/src/runs/row.rs
+  s_ccdef1454d6646::t_431d1b14b27edd 235
+crates/gespan-gpui/src/runtime.rs
+  s_ccdef1454d6646::t_589de4e6df0d0b 200
+crates/gespan-gpui/src/runtime/remote.rs
+  s_ccdef1454d6646::t_e1106f39eb16ff 513
+crates/gespan-gpui/src/runtime/remote/tests.rs
+  s_ccdef1454d6646::t_c4d9c8c191e2f7 460
+crates/gespan-gpui/src/search.rs
+  s_ccdef1454d6646::t_42e2dc02e33909 637,884
+crates/gespan-gpui/src/session_review.rs
+  s_ccdef1454d6646::t_405b7f413f93be 236
+crates/gespan-gpui/src/settings/management.rs
+  s_ccdef1454d6646::t_7f79de26341e6e 271
+crates/gespan-gpui/src/settings/mod.rs
+  s_ccdef1454d6646::t_ce377486f91c3e 277,392,916
+crates/gespan-gpui/src/settings/notification_preferences.rs
+  s_ccdef1454d6646::t_24bdc1e2b7445c 655,1052,1212
+crates/gespan-gpui/src/settings/pages/appearance.rs
+  s_ccdef1454d6646::t_8a299a8ab5ccfb 121,240,746,949,1110
+crates/gespan-gpui/src/settings/pages/archive.rs
+  s_ccdef1454d6646::t_06523fab21b4e2 7
+crates/gespan-gpui/src/settings/pages/chat.rs
+  s_ccdef1454d6646::t_f1606c5dc76788 7
+crates/gespan-gpui/src/settings/pages/connections.rs
+  s_ccdef1454d6646::t_6d843073c445e2 31,740
+crates/gespan-gpui/src/settings/pages/dictation.rs
+  s_ccdef1454d6646::t_962dd0feceacfa 137
+crates/gespan-gpui/src/settings/pages/general.rs
+  s_ccdef1454d6646::t_b8f8db54276baf 23
+crates/gespan-gpui/src/settings/pages/herdr_machines.rs
+  s_ccdef1454d6646::t_2cd9ceb81a2a36 347
+crates/gespan-gpui/src/settings/pages/inbox.rs
+  s_ccdef1454d6646::t_9b0e8547bc093d 71
+crates/gespan-gpui/src/settings/pages/keybindings.rs
+  s_ccdef1454d6646::t_4ff7aa5a59c2db 669
+crates/gespan-gpui/src/settings/pages/mcp.rs
+  s_ccdef1454d6646::t_e60978780bd079 48
+crates/gespan-gpui/src/settings/pages/mcp_catalog.rs
+  s_ccdef1454d6646::t_2c40f50414de84 304
+crates/gespan-gpui/src/settings/pages/mobile.rs
+  s_ccdef1454d6646::t_835fe8e03a4b87 493,658,826
+crates/gespan-gpui/src/settings/pages/providers.rs
+  s_ccdef1454d6646::t_1a82cf5c8ac9e5 11
+crates/gespan-gpui/src/settings/pages/services.rs
+  s_ccdef1454d6646::t_69767f35b6cdea 416
+crates/gespan-gpui/src/settings/pages/skills.rs
+  s_ccdef1454d6646::t_f32c7f5cad095d 196
+crates/gespan-gpui/src/settings/pages/worktrees.rs
+  s_ccdef1454d6646::t_9cb76828b06e69 295
+crates/gespan-gpui/src/settings/preferences.rs
+  s_ccdef1454d6646::t_7fa35dbd495022 7
+crates/gespan-gpui/src/settings/widgets.rs
+  s_ccdef1454d6646::t_5771e08d749053 1021
+crates/gespan-gpui/src/shell.rs
+  s_ccdef1454d6646::t_1ca667cebf6a0a 747,1147,3237,3501,6181,7678,8661,10427,11838,12799
+crates/gespan-gpui/src/shell/actions.rs
+  s_ccdef1454d6646::t_48f61e1f09484c 920
+crates/gespan-gpui/src/shell/agents_panel.rs
+  s_ccdef1454d6646::t_a25c1cc5d4132c 483
+crates/gespan-gpui/src/shell/automation_runs.rs
+  s_ccdef1454d6646::t_928d192394de9d 471
+crates/gespan-gpui/src/shell/file_panes.rs
+  s_ccdef1454d6646::t_cb0fce97036a62 713
+crates/gespan-gpui/src/shell/my_tasks.rs
+  s_ccdef1454d6646::t_b3ed5b2005c89f 166
+crates/gespan-gpui/src/shell/pinned_tabs.rs
+  s_ccdef1454d6646::t_782757e437a094 181
+crates/gespan-gpui/src/shell/rail.rs
+  s_ccdef1454d6646::t_fe432f621487f4 862,1058
+crates/gespan-gpui/src/shell/remote_projects.rs
+  s_ccdef1454d6646::t_aadbc5219dfe95 273
+crates/gespan-gpui/src/shell/session_groups.rs
+  s_ccdef1454d6646::t_e4659f50205c43 1711
+crates/gespan-gpui/src/shell/settings.rs
+  s_ccdef1454d6646::t_5ee0febbf955f2 139
+crates/gespan-gpui/src/shell/terminal_dock.rs
+  s_ccdef1454d6646::t_b9d5d1e9c73c6f 620,987
+crates/gespan-gpui/src/terminal.rs
+  s_ccdef1454d6646::t_e21389ae724f67 979
+crates/gespan-gpui/src/transcript.rs
+  s_ccdef1454d6646::t_cf7290eacc84d1 549,1520,2352,2599,3373,3556,4802,5155,5455,6576
+crates/gespan-gpui/src/transcript/edit_preview.rs
+  s_ccdef1454d6646::t_a662412a31691e 142
+crates/gespan-gpui/src/transcript/follow_tests.rs
+  s_ccdef1454d6646::t_2876ed5b825e39 266
+crates/gespan-gpui/src/transcript/git_turns.rs
+  s_ccdef1454d6646::t_7655a4850875a4 167
+crates/gespan-gpui/src/transcript/outline.rs
+  s_ccdef1454d6646::t_ff1c975397c41a 157
+crates/gespan-gpui/src/transcript/tasks.rs
+  s_ccdef1454d6646::t_355487cefa6907 357,737
+crates/gespan-gpui/src/transcript/tools.rs
+  s_ccdef1454d6646::t_2ee54fec51c820 93
+crates/gespan-gpui/src/transcript/user_links.rs
+  s_ccdef1454d6646::t_780606d8b365c5 454
+crates/gespan-gpui/src/tray.rs
+  s_ccdef1454d6646::t_432577d296d7a5 19
+crates/gespan-gpui/src/usage_footer.rs
+  s_ccdef1454d6646::t_8161a8c383d840 324,869
+crates/gespan-gpui/src/visuals.rs
+  s_ccdef1454d6646::t_6c53029b07f988 287,887
+crates/gespan-gpui/src/visuals/charts.rs
+  s_ccdef1454d6646::t_35229df760e523 106,639
+crates/gespan-gpui/src/workspace.rs
+  s_ccdef1454d6646::t_218273d35f7d7f 634
+crates/gespan-graph/Cargo.toml
+  s_ccdef1454d6646::t_b0d606e14714f3 27-29
+crates/gespan-mcp-config/Cargo.toml
+  s_ccdef1454d6646::t_bb9a5b7b845a45 16-18
+crates/gespan-models/Cargo.toml
+  s_ccdef1454d6646::t_2c1550d8b20566 16-18
+crates/gespan-redact/Cargo.toml
+  s_ccdef1454d6646::t_f714ee59c2b919 21-23
+crates/gespan-speech/Cargo.toml
+  s_ccdef1454d6646::t_0f07d093b9bd44 18-20
+crates/herdr-link/Cargo.toml
+  s_ccdef1454d6646::t_048de9d15f9603 17-19
+crates/keep-awake/Cargo.toml
+  s_ccdef1454d6646::t_c5d9fbf7544388 10-12
+crates/mcp-hub/Cargo.toml
+  s_ccdef1454d6646::t_6cb1bd24a8a634 29-31
+crates/mcp-hub/tests/servers.rs
+  s_ccdef1454d6646::t_b0f71db91bf143 164
+crates/mobile-link/Cargo.toml
+  s_ccdef1454d6646::t_9a0e06658e59df 25-27
+crates/mobile-link/src/transcript.rs
+  s_ccdef1454d6646::t_718a2f9d58bd2d 89,875
+crates/tracker-client/Cargo.toml
+  s_ccdef1454d6646::t_554adde4c1cd08 28-30
+crates/tracker-secrets/Cargo.toml
+  s_ccdef1454d6646::t_7e3aa4d1fe9698 27-29
+scripts/cargo-workspaces.test.mjs
+  s_ccdef1454d6646::t_fbe03342e7f5bf 68-82
+clippy.toml
+  s_ccdef1454d6646::t_908f32f02f2191 1-2,6-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f94ceceb5deda95917a98873c79c39c4342ec8aa",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
