@@ -146,6 +146,9 @@ test("a new or raised exception is announced on the pull request for the owner t
   const added = repo.runWith({ GITHUB_ACTIONS: "true" }, "--base", "HEAD^1");
   assert.equal(added.code, 0);
   assert.deepEqual(announced(added.text), ["::warning title=Size exception needs the owner's approval::a.rs: 1100 lines. Generated table"]);
+  // Actions decodes %0A and the like, so a reason can't end the warning early.
+  except({ "a.rs": { limit: 1100, reason: "100%0Afine" } });
+  assert.deepEqual(announced(repo.runWith({ GITHUB_ACTIONS: "true" }, "--base", "HEAD^1").text), ["::warning title=Size exception needs the owner's approval::a.rs: 1100 lines. 100%250Afine"]);
   // Unchanged and lowered ones stay quiet; a raised one doesn't. Without Actions it is plain text.
   except({ "a.rs": { limit: 1050, reason }, "b.rs": { limit: 1100, reason } });
   repo.commit();

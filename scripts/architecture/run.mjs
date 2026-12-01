@@ -57,7 +57,7 @@ function announceExceptions(exceptions, before) {
   for (const [path, exception] of exceptions) {
     if (!(exception?.limit > (before.get(path)?.limit ?? 0))) continue;
     const text = `${path}: ${exception.limit} lines. ${exception.reason ?? ""}`.replace(/\s+/g, " ");
-    console.log(process.env.GITHUB_ACTIONS ? `::warning title=${title}::${text}` : `${title}: ${text}`);
+    console.log(process.env.GITHUB_ACTIONS ? `::warning title=${title}::${text.replaceAll("%", "%25")}` : `${title}: ${text}`);
   }
 }
 
