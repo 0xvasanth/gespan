@@ -150,7 +150,7 @@ max_lines = 2216
 
 [[rules]]
 path = "crates/gespan-core/src/inbox.rs"
-max_lines = 2597
+max_lines = 2615
 
 [[rules]]
 path = "crates/gespan-core/src/inbox/azure_devops.rs"
@@ -158,11 +158,11 @@ max_lines = 2867
 
 [[rules]]
 path = "crates/gespan-core/src/inbox/ci_repair.rs"
-max_lines = 1786
+max_lines = 1773
 
 [[rules]]
 path = "crates/gespan-core/src/inbox/events.rs"
-max_lines = 1084
+max_lines = 1106
 
 [[rules]]
 path = "crates/gespan-core/src/inbox/github.rs"
@@ -174,11 +174,11 @@ max_lines = 1947
 
 [[rules]]
 path = "crates/gespan-core/src/inbox/queue.rs"
-max_lines = 1480
+max_lines = 1477
 
 [[rules]]
 path = "crates/gespan-core/src/inbox/review.rs"
-max_lines = 1068
+max_lines = 1055
 
 [[rules]]
 path = "crates/gespan-core/src/mcp.rs"
@@ -230,15 +230,15 @@ max_lines = 1085
 
 [[rules]]
 path = "crates/gespan-core/src/review_policy.rs"
-max_lines = 1814
+max_lines = 1787
 
 [[rules]]
 path = "crates/gespan-core/src/scm.rs"
-max_lines = 1482
+max_lines = 1299
 
 [[rules]]
 path = "crates/gespan-core/src/scm/tests.rs"
-max_lines = 1246
+max_lines = 1204
 
 [[rules]]
 path = "crates/gespan-core/src/session_import/tests.rs"
@@ -410,7 +410,7 @@ max_lines = 1811
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/checks.rs"
-max_lines = 1858
+max_lines = 1859
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/git_list.rs"
@@ -422,11 +422,11 @@ max_lines = 1031
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/replies.rs"
-max_lines = 1086
+max_lines = 1089
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/ui.rs"
-max_lines = 3595
+max_lines = 3591
 
 [[rules]]
 path = "crates/gespan-gpui/src/input.rs"
