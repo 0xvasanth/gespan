@@ -1,0 +1,19 @@
+loq.toml
+  s_ccdef1454d6646::t_eb1663bc434103 153,161,165,177,181,233,237,241,413,425,429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01ef6cf271af93f2b18d6025703bd6e81228a93b",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
