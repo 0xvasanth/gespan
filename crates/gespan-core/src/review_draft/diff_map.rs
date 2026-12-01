@@ -188,6 +188,15 @@ pub fn normalize_path(path: &str) -> String {
 fn git_header_paths(rest: &str) -> (String, String) {
     let rest = rest.trim();
     if rest.starts_with('"') {
+        // Same quoted path on both sides, as a binary or mode-only change has.
+        if let Some((a, b)) = rest.split_at_checked(rest.len() / 2) {
+            let (a, b) = (unquote(a), unquote(b));
+            if let (Some(a), Some(b)) = (a.strip_prefix("a/"), b.strip_prefix("b/")) {
+                if a == b {
+                    return (a.to_string(), b.to_string());
+                }
+            }
+        }
         if let Some(words) = shlex::split(rest) {
             if let [a, b] = words.as_slice() {
                 return (

@@ -123,6 +123,17 @@ fn paths_with_spaces_and_the_ways_agents_write_paths_are_matched() {
 }
 
 #[test]
+fn a_quoted_path_is_read_from_the_git_header_alone() {
+    let file = DiffMap::parse(
+        "diff --git \"a/th\\303\\251 \\\"1\\\".png\" \"b/th\\303\\251 \\\"1\\\".png\"\nBinary files differ\n",
+    )
+    .files
+    .remove(0);
+    assert_eq!(file.old_path, "thé \"1\".png");
+    assert_eq!(file.new_path, "thé \"1\".png");
+}
+
+#[test]
 fn windows_line_endings_parse_the_same() {
     let crlf = PR_DIFF.replace('\n', "\r\n");
     assert_eq!(DiffMap::parse(&crlf), map());
