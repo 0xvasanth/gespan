@@ -1,0 +1,34 @@
+scripts/architecture/check.mjs
+  s_ccdef1454d6646::t_1e16b082057abe 23,38-39,47-52,55,95-99,102-104
+scripts/ci-impact.test.mjs
+  s_ccdef1454d6646::t_c23fa4612488d7 26,30-31
+scripts/architecture/run.test.mjs
+  s_ccdef1454d6646::t_c23fa4612488d7 3,12,34-35,38-39,132-170,172-185,187-196,198
+  s_ccdef1454d6646::t_1e16b082057abe 171,186,197
+scripts/architecture/run.mjs
+  s_ccdef1454d6646::t_1e16b082057abe 6,29,31,36,39,45-51,55
+scripts/architecture/check.test.mjs
+  s_ccdef1454d6646::t_c23fa4612488d7 3,75-98
+.github/workflows/ci.yml
+  s_ccdef1454d6646::t_1e16b082057abe 54-56,62-64
+AGENTS.md
+  s_ccdef1454d6646::t_a0be041d064e68 13-15
+CLAUDE.md
+  s_ccdef1454d6646::t_acf6e4b526be2f 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb7903be969d3981e585c8f7b4647c2da5317746",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
