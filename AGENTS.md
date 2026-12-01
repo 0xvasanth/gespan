@@ -10,7 +10,7 @@ The structure rules, repeated here because they apply to every change:
 - Nothing new at a crate root. Functions up to 150 lines, structs up to 30
   fields. A split moves fields, not just code.
 - A set that grows with vendors gets a trait and one registry; a closed set of
-  ours gets an exhaustive enum; facts go in a table; flags that can't be true
+  ours gets an exhaustive enum with no wildcard arm; facts go in a table; flags that can't be true
   together become a state enum. Don't check identity outside its registry.
 - No trait with one implementation, unless it is a test seam or a layer boundary.
 - Permission decisions stay in one central exhaustive match.
