@@ -1,0 +1,21 @@
+AGENTS.md
+  s_ccdef1454d6646::t_0d055a9f0e53cb 1-21
+CLAUDE.md
+  s_ccdef1454d6646::t_284395d815b74f 52-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9381a889edbe5223ff8d43b44338fe50209afc9c",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
