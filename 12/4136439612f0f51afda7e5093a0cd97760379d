@@ -1,0 +1,29 @@
+scripts/architecture/run.test.mjs
+  s_ccdef1454d6646::t_ef1204f51cc0b7 149-151
+scripts/architecture/run.mjs
+  s_b27563c3b4a967::t_ed58325ebd8105 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "124136439612f0f51afda7e5093a0cd97760379d",
+  "prompts": {},
+  "sessions": {
+    "s_b27563c3b4a967": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63c4023a-b7ce-4373-9430-a3306e41ea61",
+        "model": "unknown"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    },
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
