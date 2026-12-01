@@ -1,0 +1,28 @@
+AGENTS.md
+  s_ccdef1454d6646::t_64fa25280c9a13 4-5,7-11
+CLAUDE.md
+  s_ccdef1454d6646::t_64fa25280c9a13 83-85
+.claude/agents/technical-architect.md
+  s_ccdef1454d6646::t_64fa25280c9a13 3-4,11-12,16-17
+scripts/architecture/run.mjs
+  s_ccdef1454d6646::t_64fa25280c9a13 29,36-38,54-63,101-104
+scripts/architecture/run.test.mjs
+  s_ccdef1454d6646::t_64fa25280c9a13 125,127-133,139-155
+  s_ccdef1454d6646::t_70f0b4f803add4 156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5c9de182263efa2a79c192f403925243a9d51d5d",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
