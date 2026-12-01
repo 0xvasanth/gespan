@@ -80,7 +80,9 @@ Patterns:
 - Stored and wire strings never change in a refactor.
 
 Before every commit, run `bun run test:architecture` and get a review from the
-`technical-architect` agent (`.claude/agents/technical-architect.md`).
+`technical-architect` agent (`.claude/agents/technical-architect.md`). It has no
+shell, so write the diff to a file git won't track and give it that path:
+`git diff --cached > "$(git rev-parse --git-path architect.diff)"`.
 
 `scripts/architecture/baseline.json` lists the files that were already too long.
 Its numbers only fall. After shrinking, renaming or deleting a listed file, run

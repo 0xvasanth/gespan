@@ -26,14 +26,16 @@ function main(args) {
   const files = sizes();
   const renames = renamesSince(base);
   const baseline = readMap(BASELINE);
-  const baseBaseline = baselineAt(base);
+  const baseBaseline = mapAt(base, BASELINE);
   if (args.includes("--lower")) {
     const next = lowered(files, moved(files, baseline, baseBaseline, renames));
     writeFileSync(join(root, BASELINE), serialize(next));
     console.log(`${BASELINE}: ${next.size} files over ${LIMIT} lines`);
     return 0;
   }
-  const problems = check({ files, baseline, base: baseBaseline, exceptions: readMap(EXCEPTIONS), renames });
+  const exceptions = readMap(EXCEPTIONS);
+  announceExceptions(exceptions, mapAt(base, EXCEPTIONS) ?? new Map());
+  const problems = check({ files, baseline, base: baseBaseline, exceptions, renames });
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) console.error(`After a rename or a split, run: node scripts/architecture/run.mjs --lower`);
   reportSlack(files, baseline);
@@ -47,6 +49,16 @@ function reportSlack(files, baseline) {
   const next = lowered(files, baseline);
   const slack = [...baseline].filter(([path, allowed]) => next.get(path) !== allowed).length;
   if (slack > 0) console.log(`${slack} ${slack === 1 ? "entry is" : "entries are"} larger than needed; run node scripts/architecture/run.mjs --lower`);
+}
+
+/** The owner approves exceptions, so a new or raised one shows on the pull request. */
+function announceExceptions(exceptions, before) {
+  const title = "Size exception needs the owner's approval";
+  for (const [path, exception] of exceptions) {
+    if (!(exception?.limit > (before.get(path)?.limit ?? 0))) continue;
+    const text = `${path}: ${exception.limit} lines. ${exception.reason ?? ""}`.replace(/\s+/g, " ");
+    console.log(process.env.GITHUB_ACTIONS ? `::warning title=${title}::${text}` : `${title}: ${text}`);
+  }
 }
 
 /** The commit this change is measured against. Missing history must fail, never pass. */
@@ -86,9 +98,10 @@ function renamesSince(base) {
   return result;
 }
 
-function baselineAt(commit) {
-  if (git(root, "ls-tree", "--name-only", commit, "--", BASELINE).trim() === "") return null;
-  return parse(git(root, "show", `${commit}:${BASELINE}`), `${BASELINE} at ${commit}`);
+/** The file as `commit` has it, or null if that commit lacks it. */
+function mapAt(commit, path) {
+  if (git(root, "ls-tree", "--name-only", commit, "--", path).trim() === "") return null;
+  return parse(git(root, "show", `${commit}:${path}`), `${path} at ${commit}`);
 }
 
 function readMap(path) {

@@ -122,12 +122,36 @@ test("--lower writes a sorted baseline, one entry a line", (t) => {
   assert.equal(text, '{\n  "a.rs": 1400,\n  "b.rs": 1200\n}\n');
 });
 
-test("symbolic links and files deleted but not committed are skipped", (t) => {
+test("a file deleted but not committed is skipped", (t) => {
   const repo = repository(t, { "gone.rs": 10 }, {});
-  symlinkSync("scripts", join(repo.root, "link.rs"));
-  repo.git("add", "-A");
   rmSync(join(repo.root, "gone.rs"));
   assert.equal(repo.run("--base", "HEAD").code, 0);
+});
+
+// Making a symbolic link needs Developer Mode on Windows.
+test("a symbolic link is skipped", { skip: process.platform === "win32" }, (t) => {
+  const repo = repository(t, { "a.rs": 10 }, {});
+  symlinkSync("scripts", join(repo.root, "link.rs"));
+  repo.git("add", "-A");
+  assert.equal(repo.run("--base", "HEAD").code, 0);
+});
+
+test("a new or raised exception is announced on the pull request for the owner to approve", (t) => {
+  const repo = repository(t, { "a.rs": 10, "b.rs": 10 }, {});
+  const except = (entries) => repo.write("scripts/architecture/exceptions.json", JSON.stringify(entries));
+  const announced = (text) => text.split("\n").filter((line) => /exception/i.test(line));
+  const reason = "Generated\ntable";
+  except({ "a.rs": { limit: 1100, reason } });
+  repo.commit();
+  const added = repo.runWith({ GITHUB_ACTIONS: "true" }, "--base", "HEAD^1");
+  assert.equal(added.code, 0);
+  assert.deepEqual(announced(added.text), ["::warning title=Size exception needs the owner's approval::a.rs: 1100 lines. Generated table"]);
+  // Unchanged and lowered ones stay quiet; a raised one doesn't. Without Actions it is plain text.
+  except({ "a.rs": { limit: 1050, reason }, "b.rs": { limit: 1100, reason } });
+  repo.commit();
+  except({ "a.rs": { limit: 1050, reason }, "b.rs": { limit: 1200, reason } });
+  repo.commit();
+  assert.deepEqual(announced(repo.run("--base", "HEAD^1").text), ["Size exception needs the owner's approval: b.rs: 1200 lines. Generated table"]);
 });
 
 test("--lower still finds a renamed file's allowance when it first ran before git add", (t) => {
