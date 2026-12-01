@@ -42,6 +42,24 @@ jobs:
           # A push is diffed against the commit main pointed at before it.
           BEFORE: ${{ github.event.before }}
 
+  # Runs on every change, so it can't be skipped by what a change touches.
+  architecture:
+    name: Architecture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The check compares with the commit before this one.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test scripts/architecture/*.test.mjs
+      - run: node scripts/architecture/run.mjs --base HEAD^1
+
   release-channel:
     name: Release channel isolation
     needs: impact
