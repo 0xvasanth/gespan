@@ -87,34 +87,46 @@ fn blocks(section: &str) -> Vec<Block> {
 }
 pub(super) fn models(diff: &Diff) -> Vec<DiffFile> {
     // By path only: a file the forge sends no patch for has no section, so
-    // positions don't line up. A type change has two sections for one path, and
-    // the later one, with the new content, is kept.
-    let sections = diff
+    // positions don't line up. Sections with the same path are all shown, as a
+    // type change has two, so none can hide another's hunks.
+    let mut sections: HashMap<_, Vec<_>> = HashMap::new();
+    for section in diff
         .patch
         .strip_prefix("diff --git ")
         .unwrap_or(&diff.patch)
         .split("\ndiff --git ")
-        .filter_map(|section| Some((section_path(section)?, section)))
-        .collect::<HashMap<_, _>>();
+    {
+        if let Some(path) = section_path(section) {
+            sections.entry(path).or_default().push(section);
+        }
+    }
     diff.files
         .iter()
         .map(|file| {
-            let section = sections.get(&file.path).copied().unwrap_or("");
-            let binary = section.contains("Binary files ") || section.contains("GIT binary patch");
+            let sections = sections.get(&file.path).map_or(&[][..], Vec::as_slice);
+            let blocks = sections
+                .iter()
+                .flat_map(|section| blocks(section))
+                .collect::<Vec<_>>();
+            // Only without hunks: a hunk may hold these words itself.
+            let binary = blocks.is_empty()
+                && sections.iter().any(|section| {
+                    section.contains("Binary files ") || section.contains("GIT binary patch")
+                });
             DiffFile {
                 id: SharedString::from(format!("inbox-diff-{}", file.path)),
                 path: file.path.clone(),
                 label: file.path.clone(),
                 binary,
-                too_large: diff.truncated && section.is_empty(),
-                empty_message: if section.is_empty() && !diff.truncated {
+                too_large: diff.truncated && sections.is_empty(),
+                empty_message: if sections.is_empty() && !diff.truncated {
                     Some("No textual diff".into())
                 } else {
                     None
                 },
                 additions: file.additions.max(0).min(u32::MAX as i64) as u32,
                 deletions: file.deletions.max(0).min(u32::MAX as i64) as u32,
-                blocks: Arc::new(blocks(section)),
+                blocks: Arc::new(blocks),
                 can_stage: false,
                 can_discard: false,
                 can_stage_hunk: false,
@@ -283,9 +295,44 @@ mod tests {
 
     /// git writes a file turned into a symlink as a removal then an addition.
     #[test]
-    fn a_type_change_shows_the_new_file() {
+    fn a_type_change_shows_both_sections() {
         let patch = removed("link", "text")
             + "diff --git a/link b/link\nnew file mode 120000\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+target\n";
-        assert_eq!(shown(&diff(&["link"], &patch, false)[0]), ["target"]);
+        assert_eq!(
+            shown(&diff(&["link"], &patch, false)[0]),
+            ["text", "target"]
+        );
+    }
+
+    /// A reviewer must see every hunk, whatever else the pull request adds.
+    #[test]
+    fn another_files_section_never_hides_a_files_hunks() {
+        // git ends a name with a space in a tab.
+        let patch = changed("a.rs", "real")
+            + "diff --git a/a.rs  b/a.rs \n--- a/a.rs \t\n+++ b/a.rs \t\n@@ -1 +1 @@\n+decoy\n";
+        let files = diff(&["a.rs", "a.rs "], &patch, false);
+        assert_eq!(shown(&files[0]), ["real"]);
+        assert_eq!(shown(&files[1]), ["decoy"]);
+
+        // A name with a tab, in a patch built without git's quoting.
+        let patch = changed("a.rs", "real") + &changed("a.rs\tx", "decoy");
+        assert_eq!(shown(&diff(&["a.rs"], &patch, false)[0]), ["real", "decoy"]);
+
+        let patch = changed("a.rs", "real")
+            + "diff --git a/a.rs b/a.rs\nBinary files a/a.rs and b/a.rs differ\n";
+        let file = &diff(&["a.rs"], &patch, false)[0];
+        assert_eq!(shown(file), ["real"]);
+        assert!(!file.binary);
+
+        let file = &diff(&["a.rs"], &changed("a.rs", "Binary files "), false)[0];
+        assert!(!file.binary, "the words are in a hunk");
+    }
+
+    #[test]
+    fn a_binary_file_whose_name_ends_in_a_space_is_matched() {
+        let patch = "diff --git a/x.png  b/x.png \nBinary files a/x.png  and b/x.png  differ\n";
+        let files = diff(&["x.png", "x.png "], patch, false);
+        assert!(!files[0].binary);
+        assert!(files[1].binary);
     }
 }

@@ -134,6 +134,18 @@ fn a_quoted_path_is_read_from_the_git_header_alone() {
 }
 
 #[test]
+fn a_name_ending_in_a_space_is_its_own_file() {
+    let map = DiffMap::parse(
+        "diff --git a/a.rs  b/a.rs \n--- a/a.rs \t\n+++ b/a.rs \t\n@@ -1 +1 @@\n-x\n+y\n\
+         diff --git a/b.rs b/b.rs \nrename from b.rs\nrename to b.rs \n",
+    );
+    assert_eq!(map.files[0].old_path, "a.rs ");
+    assert_eq!(map.files[0].new_path, "a.rs ");
+    assert_eq!(map.files[1].old_path, "b.rs");
+    assert_eq!(map.files[1].new_path, "b.rs ");
+}
+
+#[test]
 fn windows_line_endings_parse_the_same() {
     let crlf = PR_DIFF.replace('\n', "\r\n");
     assert_eq!(DiffMap::parse(&crlf), map());

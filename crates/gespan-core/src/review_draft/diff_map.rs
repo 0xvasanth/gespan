@@ -186,11 +186,10 @@ pub fn normalize_path(path: &str) -> String {
 /// `a/x b/y` from a `diff --git` line. Used only until `---`/`+++` or the
 /// rename lines name the paths, which binary and mode-only changes lack.
 fn git_header_paths(rest: &str) -> (String, String) {
-    let rest = rest.trim();
     if rest.starts_with('"') {
         // Same quoted path on both sides, as a binary or mode-only change has.
         if let Some((a, b)) = rest.split_at_checked(rest.len() / 2) {
-            let (a, b) = (unquote(a), unquote(b));
+            let (a, b) = (unquote(a.trim_end()), unquote(b.trim_start()));
             if let (Some(a), Some(b)) = (a.strip_prefix("a/"), b.strip_prefix("b/")) {
                 if a == b {
                     return (a.to_string(), b.to_string());
@@ -227,7 +226,8 @@ fn git_header_paths(rest: &str) -> (String, String) {
 /// The path on a `---`/`+++` line, or `None` for `/dev/null`.
 fn header_path(rest: &str, prefix: &str) -> Option<String> {
     // Git ends the path with a tab when it holds a space.
-    let rest = rest.split('\t').next().unwrap_or(rest).trim();
+    // A space is part of the name: "a.rs " is another file than "a.rs".
+    let rest = rest.split('\t').next().unwrap_or(rest);
     if rest == "/dev/null" {
         return None;
     }
@@ -237,7 +237,6 @@ fn header_path(rest: &str, prefix: &str) -> Option<String> {
 
 /// Git quotes a path with unusual characters as a C string.
 fn unquote(text: &str) -> String {
-    let text = text.trim();
     if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
         let mut out = Vec::new();
         let inner = &text.as_bytes()[1..text.len() - 1];
