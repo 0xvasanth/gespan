@@ -8,3 +8,4 @@ allow-expect-in-tests = true
 # `#[expect(...)]`; the marks and these numbers only fall.
 too-many-lines-threshold = 150
 max-struct-bools = 7
+max-fn-params-bools = 3

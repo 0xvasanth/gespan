@@ -69,6 +69,7 @@ test("every crate takes the shared Clippy limits, and no crate hides them", asyn
   const limits = (await readFile(join(root, "clippy.toml"), "utf8")).replaceAll("\r\n", "\n");
   assert.match(limits, /^too-many-lines-threshold = 150$/m);
   assert.match(limits, /^max-struct-bools = 7$/m);
+  assert.match(limits, /^max-fn-params-bools = 3$/m);
   for (const entry of await readdir(join(root, "crates"), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const files = await readdir(join(root, "crates", entry.name));

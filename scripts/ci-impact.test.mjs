@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { diffBase, impact, pieces } from "./ci-impact.mjs";
 
@@ -30,6 +30,17 @@ test("a pull request's lint marks are always compared with its base's", async ()
   assert.match(job, /- if: github\.event_name == 'pull_request'\n\s+run: scripts\/check-lint-marks\.sh HEAD\^1\n/);
   assert.match(job, /fetch-depth: 2\n/);
   assert.doesNotMatch(job, /^    (needs|if):|continue-on-error/m);
+});
+
+test("CI runs Clippy on every crate, so its limits reach all of them", async () => {
+  const ci = await read(".github/workflows/ci.yml");
+  const linted = ci.split("\n").filter((line) => /cargo clippy|SHARED=\(/.test(line)).join("\n");
+  for (const name of await readdir(new URL("crates/", root))) {
+    if (name.startsWith(".")) continue;
+    const manifest = await read(`crates/${name}/Cargo.toml`);
+    const crate = manifest.match(/^name = "([^"]+)"/m)[1];
+    assert.match(linted, new RegExp(`-p ${crate}[ )]`), crate);
+  }
 });
 
 test("no changed files, or an unreadable diff, runs every piece", () => {

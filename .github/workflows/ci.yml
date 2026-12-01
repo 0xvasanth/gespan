@@ -381,7 +381,7 @@ jobs:
       - if: env.RUN == 'true'
         run: cargo fmt --manifest-path crates/gespan-gpui/Cargo.toml --all --check
       - if: env.RUN == 'true'
-        run: cargo clippy --manifest-path crates/gespan-gpui/Cargo.toml --locked -p gespan-core -p gespan-gpui -p gespan-first-launch --all-targets --profile native-dev -- -D warnings
+        run: cargo clippy --manifest-path crates/gespan-gpui/Cargo.toml --locked -p gespan-core -p gespan-gpui -p gespan-first-launch -p gespan-fake-agent --all-targets --profile native-dev -- -D warnings
       # gespan-core's tests run in the Core job on the same OS. Each GUI test
       # gets its own process, which isolates rendering state while they run in
       # parallel. See .config/nextest.toml.

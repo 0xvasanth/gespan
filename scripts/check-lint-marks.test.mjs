@@ -26,7 +26,7 @@ fn_params_excessive_bools = "warn"
 `;
 const start = {
   "Cargo.toml": workspace,
-  "clippy.toml": "too-many-lines-threshold = 150\nmax-struct-bools = 7\n",
+  "clippy.toml": "too-many-lines-threshold = 150\nmax-struct-bools = 7\nmax-fn-params-bools = 3\n",
   "crates/a/Cargo.toml": '[package]\nname = "a"\n\n[lints]\nworkspace = true\n',
   "crates/a/src/lib.rs": mark("too_many_lines") + mark("struct_excessive_bools"),
 };
@@ -77,20 +77,28 @@ test("other ways to silence a lint count as marks", (t) => {
   fails(t, { "crates/a/src/b.rs": mark("too_many_lines", "allow") }, /too_many_lines: 2 marks/);
   fails(t, { "crates/a/src/b.rs": "#![allow(\n    clippy::too_many_lines,\n)]\n" }, /too_many_lines: 2 marks/);
   fails(t, { "crates/a/src/b.rs": "#[allow(clippy::unwrap_used, clippy::too_many_lines, clippy::too_many_lines)]\n" }, /too_many_lines: 3 marks/);
-  for (const group of ["all", "pedantic", "complexity"]) fails(t, { "crates/a/src/b.rs": `#![allow(clippy::${group})]\n` }, new RegExp(`clippy::${group}`));
+  // The group all three lints are in, and every warning at once.
+  for (const all of ["clippy::pedantic", "warnings"])
+    for (const kind of ["allow", "expect"]) fails(t, { "crates/a/src/b.rs": `#![${kind}(${all})]\n` }, new RegExp(all));
+  fails(t, { "crates/a/src/b.rs": "#![allow(\n    dead_code,\n    warnings,\n)]\n" }, /warnings/);
+  passes(t, { "crates/a/src/b.rs": "#![deny(warnings)]\n#![warn(clippy::all)]\n// warnings are shown\nfn warnings() {}\n" });
 });
 
-test("a limit can fall but not rise or go", (t) => {
-  passes(t, { "clippy.toml": "too-many-lines-threshold = 120\nmax-struct-bools = 5\n" });
-  fails(t, { "clippy.toml": "too-many-lines-threshold = 151\nmax-struct-bools = 7\n" }, /too-many-lines-threshold: 151, at most 150/);
-  fails(t, { "clippy.toml": "too-many-lines-threshold = 150\nmax-struct-bools = 7\nmax-fn-params-bools = 9\n" }, /max-fn-params-bools: 9, at most 3/);
-  fails(t, { "clippy.toml": "too-many-lines-threshold = 150\n# max-struct-bools = 7\n" }, /max-struct-bools/);
-  fails(t, { "clippy.toml": "too-many-lines-threshold = many\nmax-struct-bools = 7\n" }, /too-many-lines-threshold/);
+test("a limit can fall but not rise or go, however it is written", (t) => {
+  const limits = (lines, struct, params) => ({ "clippy.toml": `too-many-lines-threshold${lines}\nmax-struct-bools${struct}\nmax-fn-params-bools${params}\n` });
+  passes(t, limits(" = 120", " = 5", " = 2"));
+  fails(t, limits(" = 151", " = 7", " = 3"), /too-many-lines-threshold: 151, at most 150/);
+  fails(t, limits(" = 150", " = 8", " = 3"), /max-struct-bools: 8, at most 7/);
+  fails(t, limits(" = 150", " = 7", " = 9"), /max-fn-params-bools: 9, at most 3/);
+  for (const odd of ["=9", " = 9 # why", " = many", ""]) fails(t, limits(" = 150", " = 7", odd), /max-fn-params-bools must be a number/);
+  fails(t, { "clippy.toml": 'too-many-lines-threshold = 150\n# max-struct-bools = 7\n"max-fn-params-bools" = 9\n' }, /max-struct-bools must[^]*max-fn-params-bools must/);
 });
 
 test("a lint can't be dropped or allowed, or its limits hidden", (t) => {
   fails(t, { "Cargo.toml": workspace.replace('too_many_lines = "warn"\n', "") }, /too_many_lines/);
   fails(t, { "Cargo.toml": workspace.replace('too_many_lines = "warn"', 'too_many_lines = "allow"') }, /too_many_lines/);
+  // A group with a higher priority would win over the three lints.
+  fails(t, { "Cargo.toml": workspace.replace("[workspace.dependencies]", 'pedantic = { level = "allow", priority = 1 }\n\n[workspace.dependencies]') }, /priority/);
   fails(t, { "crates/a/Cargo.toml": '[package]\nname = "a"\n' }, /crates\/a\/Cargo\.toml/);
   fails(t, { "crates/b/Cargo.toml": '[package]\nname = "b"\n' }, /crates\/b\/Cargo\.toml/);
   fails(t, { "crates/a/clippy.toml": "too-many-lines-threshold = 9000\n" }, /crates\/a\/clippy\.toml/);

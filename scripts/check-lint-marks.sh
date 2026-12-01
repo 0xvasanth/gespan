@@ -26,21 +26,23 @@ for lint in too_many_lines struct_excessive_bools fn_params_excessive_bools; do
   [ "$now" -le "$before" ] || fail "clippy::$lint: $now marks, at most $before. Split the code instead, see CLAUDE.md."
 done
 
-# A whole group would silence the lints above without naming them.
-for group in all complexity pedantic style; do
-  ! git grep -nwF "clippy::$group" HEAD -- 'crates/*.rs' >&2 || fail "Don't silence all of clippy::$group."
-done
+# These would silence the lints above without naming them.
+! git grep -nwF "clippy::pedantic" HEAD -- 'crates/*.rs' >&2 || fail "Don't silence all of clippy::pedantic: the lints above are in it."
+while IFS= read -r path; do
+  ! file HEAD "$path" | tr '\n' ' ' | grep -qE '(allow|expect)\(([^)]*[ ,])?warnings[ ,)]' || fail "$path: don't silence all warnings"
+done < <(git grep -lwE "warnings" HEAD -- 'crates/*.rs' | sed 's/^HEAD://' || true)
+! file HEAD Cargo.toml | awk '/^\[/ { on = ($0 == "[workspace.lints.clippy]") } on' | grep -n priority >&2 ||
+  fail "Cargo.toml: a lint priority would let a group win over the limits"
 
 check_limit() {
   local now before
   now=$(limit HEAD "$1") before=$(limit "$base" "$1")
-  [ -n "$now" ] || { [ -n "$3" ] && return; fail "clippy.toml: $1 must be a number"; return; }
-  before=${before:-$2}
-  [ $first = yes ] || [ "$now" -le "$before" ] || fail "clippy.toml: $1: $now, at most $before"
+  [ -n "$now" ] || { fail "clippy.toml: $1 must be a number"; return; }
+  [ $first = yes ] || [ "$now" -le "${before:-0}" ] || fail "clippy.toml: $1: $now, at most $before"
 }
-check_limit too-many-lines-threshold 150 ""
-check_limit max-struct-bools 7 ""
-check_limit max-fn-params-bools 3 optional # Clippy's own default
+check_limit too-many-lines-threshold
+check_limit max-struct-bools
+check_limit max-fn-params-bools
 
 while IFS= read -r manifest; do
   file HEAD "$manifest" | tr -d '\r' | awk '$0 == "[lints]" { getline; if ($0 == "workspace = true") ok = 1 } END { exit !ok }' ||
