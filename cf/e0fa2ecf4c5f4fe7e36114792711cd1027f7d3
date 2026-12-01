@@ -1,0 +1,16 @@
+.github/workflows/ci.yml
+  h_7bb0b8336911f0 45-62
+scripts/ci-impact.test.mjs
+  h_7bb0b8336911f0 19,26-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cfe0fa2ecf4c5f4fe7e36114792711cd1027f7d3",
+  "prompts": {},
+  "humans": {
+    "h_7bb0b8336911f0": {
+      "author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
