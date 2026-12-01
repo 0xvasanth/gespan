@@ -83,7 +83,7 @@ Before every commit, run `bun run test:architecture` and get a review from the
 `technical-architect` agent (`.claude/agents/technical-architect.md`).
 
 `scripts/architecture/baseline.json` lists the files that were already too long.
-Its numbers only fall: after shrinking or renaming a listed file, run
+Its numbers only fall. After shrinking, renaming or deleting a listed file, run
 `node scripts/architecture/run.mjs --lower`. Never raise a number or add a file
 to make the check pass. An exception in `exceptions.json` needs the owner's
 approval and a written reason.

@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { diffBase } from "../ci-impact.mjs";
 import { check, counted, LIMIT, lineCount, lowered, moved } from "./check.mjs";
 
 const BASELINE = "scripts/architecture/baseline.json";
@@ -25,24 +26,33 @@ function main(args) {
   const files = sizes();
   const renames = renamesSince(base);
   const baseline = readMap(BASELINE);
+  const baseBaseline = baselineAt(base);
   if (args.includes("--lower")) {
-    const next = lowered(files, moved(files, baseline, renames));
+    const next = lowered(files, moved(files, baseline, baseBaseline, renames));
     writeFileSync(join(root, BASELINE), serialize(next));
     console.log(`${BASELINE}: ${next.size} files over ${LIMIT} lines`);
     return 0;
   }
-  const problems = check({ files, baseline, base: baselineAt(base), exceptions: readMap(EXCEPTIONS), renames });
+  const problems = check({ files, baseline, base: baseBaseline, exceptions: readMap(EXCEPTIONS), renames });
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) console.error(`After a rename or a split, run: node scripts/architecture/run.mjs --lower`);
+  reportSlack(files, baseline);
   const over = [...files.values()].filter((lines) => lines > LIMIT).length;
   console.log(`${over} files over ${LIMIT} lines, ${problems.length} problems`);
   return problems.length > 0 ? 1 : 0;
 }
 
+/** A hint, not a failure: branches merge without being current. */
+function reportSlack(files, baseline) {
+  const next = lowered(files, baseline);
+  const slack = [...baseline].filter(([path, allowed]) => next.get(path) !== allowed).length;
+  if (slack > 0) console.log(`${slack} ${slack === 1 ? "entry is" : "entries are"} larger than needed; run node scripts/architecture/run.mjs --lower`);
+}
+
 /** The commit this change is measured against. Missing history must fail, never pass. */
 function baseCommit(args) {
   const at = args.indexOf("--base");
-  const named = at >= 0 ? (args[at + 1] ?? "") : process.env.CI ? "HEAD^1" : mergeBase();
+  const named = at >= 0 ? (args[at + 1] ?? "") : (diffBase(process.env) ?? mergeBase());
   try {
     return git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", `${named}^{commit}`).trim();
   } catch {

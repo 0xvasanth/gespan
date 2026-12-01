@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const cli = fileURLToPath(new URL("./run.mjs", import.meta.url));
 // A hook's GIT_DIR or CI's own base must not reach the temporary repository.
 const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && name !== "CI")),
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT|GITHUB)_|^BEFORE$/.test(name))),
   GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com",
 };
@@ -31,11 +31,12 @@ function repository(t, files, baseline) {
   for (const [path, count] of Object.entries(files)) write(path, lines(count));
   if (baseline) list(baseline);
   commit();
-  const run = (...args) => {
-    const result = spawnSync(process.execPath, [cli, ...args], { cwd: root, env, encoding: "utf8" });
+  const runWith = (extra, ...args) => {
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd: root, env: { ...env, ...extra }, encoding: "utf8" });
     return { code: result.status, text: result.stdout + result.stderr };
   };
-  return { root, git, write, list, commit, run };
+  const run = (...args) => runWith({}, ...args);
+  return { root, git, write, list, commit, run, runWith };
 }
 
 test("an oversize new file fails and is named", (t) => {
@@ -127,4 +128,71 @@ test("symbolic links and files deleted but not committed are skipped", (t) => {
   repo.git("add", "-A");
   rmSync(join(repo.root, "gone.rs"));
   assert.equal(repo.run("--base", "HEAD").code, 0);
+});
+
+test("--lower still finds a renamed file's allowance when it first ran before git add", (t) => {
+  const repo = repository(t, { "old.rs": 1500 }, { "old.rs": 1500 });
+  renameSync(join(repo.root, "old.rs"), join(repo.root, "new.rs"));
+  repo.run("--lower", "--base", "HEAD");
+  repo.git("add", "-A");
+  assert.equal(repo.run("--base", "HEAD").code, 1);
+  assert.equal(repo.run("--lower", "--base", "HEAD").code, 0);
+  assert.equal(repo.run("--base", "HEAD").code, 0);
+});
+
+test("a deleted file's allowance can't be used by a later file of that name", (t) => {
+  const repo = repository(t, { "a.rs": 3000 }, { "a.rs": 3000 });
+  repo.git("rm", "-q", "a.rs");
+  assert.equal(repo.run("--base", "HEAD").code, 1);
+  repo.run("--lower", "--base", "HEAD");
+  repo.commit();
+  assert.equal(repo.run("--base", "HEAD^1").code, 0);
+  repo.write("a.rs", lines(3000));
+  repo.commit();
+  assert.equal(repo.run("--base", "HEAD^1").code, 1);
+});
+
+test("entries larger than their files are pointed out, without failing", (t) => {
+  const repo = repository(t, { "a.rs": 1400 }, { "a.rs": 1500 });
+  const { code, text } = repo.run("--base", "HEAD");
+  assert.equal(code, 0);
+  assert.match(text, /1 entry .*--lower/);
+});
+
+test("in CI a push is measured from the commit before it, however many it has", (t) => {
+  const repo = repository(t, { "a.rs": 10 }, {});
+  const before = repo.git("rev-parse", "HEAD").trim();
+  repo.write("a.rs", lines(5000));
+  repo.list({ "a.rs": 5000 });
+  repo.commit();
+  repo.write("b.rs", lines(3));
+  repo.commit();
+  const push = { GITHUB_EVENT_NAME: "push", BEFORE: before };
+  assert.match(repo.runWith(push).text, /a\.rs: added to the baseline/);
+  assert.equal(repo.runWith(push).code, 1);
+  assert.match(repo.runWith({ ...push, BEFORE: "a".repeat(40) }).text, /base commit/);
+});
+
+test("in CI a pull request is measured from the branch it merges into", (t) => {
+  const repo = repository(t, { "a.rs": 10 }, {});
+  repo.git("checkout", "-qb", "topic");
+  repo.write("a.rs", lines(1500));
+  repo.list({ "a.rs": 1500 });
+  repo.commit();
+  repo.write("b.rs", lines(3));
+  repo.commit();
+  repo.git("checkout", "-q", "main");
+  repo.git("merge", "-q", "--no-ff", "-m", "m", "topic");
+  assert.match(repo.runWith({ GITHUB_EVENT_NAME: "pull_request" }).text, /a\.rs: added to the baseline/);
+});
+
+test("in CI a run started by hand is measured from main", (t) => {
+  const repo = repository(t, { "a.rs": 10 }, {});
+  repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+  repo.write("a.rs", lines(1500));
+  repo.list({ "a.rs": 1500 });
+  repo.commit();
+  repo.write("b.rs", lines(3));
+  repo.commit();
+  assert.match(repo.runWith({ GITHUB_EVENT_NAME: "workflow_dispatch" }).text, /a\.rs: added to the baseline/);
 });

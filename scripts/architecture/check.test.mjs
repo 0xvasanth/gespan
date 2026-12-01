@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { check, counted, lineCount, lowered } from "./check.mjs";
+import { check, counted, lineCount, lowered, moved } from "./check.mjs";
 
 test("counts code, skips vendored code and fixtures", () => {
   assert.equal(counted("crates/a/src/lib.rs"), true);
@@ -71,4 +71,28 @@ test("an allowance or exception that isn't a whole number is refused, not ignore
     const exceptions = new Map([["a.rs", { limit, reason: "Generated table" }]]);
     assert.ok(run({ files, exceptions }).length > 0, `exception ${limit}`);
   }
+});
+
+test("an exception does not let the baseline rise", () => {
+  const base = new Map([["a.rs", 1500]]);
+  const exceptions = new Map([["a.rs", { limit: 1600, reason: "Generated table" }]]);
+  const files = new Map([["a.rs", 1600]]);
+  assert.deepEqual(run({ files, baseline: base, base, exceptions }), []);
+  assert.equal(run({ files, baseline: new Map([["a.rs", 9000]]), base, exceptions }).length, 1);
+  assert.equal(run({ files, baseline: new Map([["a.rs", 1600]]), base: new Map(), exceptions }).length, 1);
+});
+
+test("an entry goes when its file goes", () => {
+  const baseline = new Map([["gone.rs", 1500]]);
+  assert.match(run({ baseline, base: baseline })[0], /gone\.rs.*--lower/);
+});
+
+test("a rename finds its allowance in the base once its entry is gone", () => {
+  const files = new Map([["new.rs", 1500]]);
+  const renames = new Map([["new.rs", "old.rs"]]);
+  const base = new Map([["old.rs", 1500]]);
+  assert.deepEqual([...moved(files, new Map(), base, renames)], [["new.rs", 1500]]);
+  assert.deepEqual([...moved(files, new Map([["old.rs", 1400]]), base, renames)], [["new.rs", 1400]]);
+  // The old file is still there, so this is a copy.
+  assert.deepEqual([...moved(new Map([...files, ["old.rs", 1500]]), base, base, renames)], [["old.rs", 1500]]);
 });

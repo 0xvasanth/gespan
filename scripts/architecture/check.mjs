@@ -20,7 +20,7 @@ export function lineCount(text) {
 export function check({ files, baseline, base, exceptions, renames }) {
   return [
     ...exceptionProblems(exceptions),
-    ...baselineProblems({ files, baseline, base, exceptions, renames }),
+    ...baselineProblems({ files, baseline, base, renames }),
     ...sizeProblems({ files, baseline, exceptions }),
   ];
 }
@@ -35,7 +35,8 @@ function exceptionProblems(exceptions) {
   return problems;
 }
 
-function baselineProblems({ files, baseline, base, exceptions, renames }) {
+// An exception has its own limit, so it never needs a baseline entry raised.
+function baselineProblems({ files, baseline, base, renames }) {
   const problems = [];
   const spent = new Set();
   for (const [path, allowed] of baseline) {
@@ -43,10 +44,15 @@ function baselineProblems({ files, baseline, base, exceptions, renames }) {
       problems.push(`${path}: its baseline entry must be a whole number`);
       continue;
     }
-    if (base === null || exceptions.has(path)) continue;
+    // Left behind, it would be an allowance for any later file of that name.
+    if (!files.has(path)) {
+      problems.push(`${path}: in the baseline but not in the tree; run node scripts/architecture/run.mjs --lower`);
+      continue;
+    }
+    if (base === null) continue;
     const source = allowanceSource({ path, files, base, renames, spent });
     if (source === undefined) {
-      problems.push(`${path}: added to the baseline at ${allowed} lines, which only a rename or a written exception may do; split it by ownership, see CLAUDE.md`);
+      problems.push(`${path}: added to the baseline at ${allowed} lines, which only a rename may do; split it by ownership, see CLAUDE.md`);
       continue;
     }
     spent.add(source);
@@ -86,12 +92,16 @@ export function lowered(files, baseline) {
   return result;
 }
 
-/** The baseline with each renamed file's entry moved to its new name. */
-export function moved(files, baseline, renames) {
+/**
+ * The baseline with each renamed file's entry under its new name. The base is
+ * asked too: --lower may have dropped the old entry before git saw the rename.
+ */
+export function moved(files, baseline, base, renames) {
   const result = new Map(baseline);
   for (const [path, old] of renames) {
-    if (!result.has(old) || result.has(path) || files.has(old)) continue;
-    result.set(path, result.get(old));
+    const allowed = baseline.get(old) ?? base?.get(old);
+    if (allowed === undefined || result.has(path) || files.has(old)) continue;
+    result.set(path, allowed);
     result.delete(old);
   }
   return result;

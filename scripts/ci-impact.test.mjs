@@ -23,12 +23,12 @@ test("CI keeps the job names main requires", async () => {
   for (const name of ["macOS", "Linux", "Windows"]) assert.match(ci, new RegExp(`- name: ${name}\\n`));
 });
 
-test("the file size check always runs, on the commit before this one", async () => {
+test("the file size check always runs, with the history to find its base", async () => {
   const ci = await read(".github/workflows/ci.yml");
   const job = ci.match(/^  architecture:\n(?:(?:    .*)?\n)+/m)?.[0] ?? "";
   assert.match(job, /run: node --test scripts\/architecture\/\*\.test\.mjs\n/);
-  assert.match(job, /run: node scripts\/architecture\/run\.mjs --base HEAD\^1\n/);
-  assert.match(job, /fetch-depth: 2\n/);
+  assert.match(job, /run: node scripts\/architecture\/run\.mjs\n\s+env:\n(\s+#.*\n)*\s+BEFORE: \$\{\{ github\.event\.before \}\}/);
+  assert.match(job, /fetch-depth: 0\n/);
   assert.doesNotMatch(job, /\b(needs|if|continue-on-error):/);
 });
 
