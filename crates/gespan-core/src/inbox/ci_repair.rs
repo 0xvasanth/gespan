@@ -547,43 +547,30 @@ pub fn check_details_with(
 }
 
 impl Service {
+    /// What the job behind a check reported.
     pub fn check_details(&self, item: &Item, job_id: &str) -> Result<CheckDetails, String> {
-        let root = self.project(item);
-        crate::pull_requests::github_call(
-            root,
-            "git_github_check_details",
-            serde_json::json!({ "repo": item.repo, "jobId": job_id }),
-            || {
-                check_details_with(&item.repo, job_id, |endpoint| {
-                    super::run_gh(root, &["api", "--hostname", "github.com", endpoint], false)
-                })
-            },
-        )
+        self.hosts()
+            .require(&item.provider)?
+            .check_details(item, job_id)
     }
-    /// Reruns the failed jobs of each workflow run; returns how many were asked.
-    pub fn rerun_failed(&self, item: &Item, run_ids: &[String]) -> Result<usize, String> {
-        if run_ids.is_empty() {
-            return Err("None of these checks can be rerun from here.".into());
+    /// Reruns a pull request's failed jobs, and says what was started.
+    /// `runs` are the workflow runs its checks name, where the host has them.
+    pub fn rerun_failed(&self, item: &Item, runs: &[String]) -> Result<String, String> {
+        if item.kind != "pr" {
+            return Err("Only pull requests have checks to rerun".into());
         }
-        let root = self.project(item);
-        for run in run_ids {
-            let args = rerun_args(&item.repo, run)?;
-            let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
-            crate::pull_requests::github_call::<(), _>(
-                root,
-                "git_github_run_rerun_failed",
-                serde_json::json!({ "repo": item.repo, "runId": run }),
-                || super::run_gh(root, &refs, true).map(drop),
-            )?;
-        }
-        Ok(run_ids.len())
+        self.hosts()
+            .require(&item.provider)?
+            .rerun_failed(item, runs)
     }
 }
 
 /// Whether a pull request's checks keep refreshing: open ones poll, while
 /// merged or closed ones load once and on demand.
 pub fn polls_checks(item: &Item) -> bool {
-    item.provider == "github" && item.kind == "pr" && matches!(item.status(), "Open" | "Draft")
+    crate::pull_requests::features(&item.provider).checks
+        && item.kind == "pr"
+        && matches!(item.status(), "Open" | "Draft")
 }
 
 /// A check with what its job reported: nothing without an Actions job, or

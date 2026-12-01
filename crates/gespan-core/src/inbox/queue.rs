@@ -334,11 +334,8 @@ pub fn short_repo(repo: &str) -> &str {
 }
 /// GitLab numbers merge requests `!214`; the rest use `#`.
 pub fn number_label(item: &Item) -> String {
-    if item.provider == "gitlab" {
-        format!("!{}", item.number)
-    } else {
-        format!("#{}", item.number)
-    }
+    let sign = crate::pull_requests::features(&item.provider).sign();
+    format!("{sign}{}", item.number)
 }
 
 /// The list's views. Saved views carry their own filters over a base view.

@@ -327,6 +327,9 @@ fn shown(plan: &Plan) -> Vec<ShownComment> {
 /// sent with `--input`.
 pub type GhRunner<'a> = dyn FnMut(&[&str], Option<&str>) -> Result<String, String> + 'a;
 
+/// A saved draft whose handle is another forge's.
+const MISMATCH: &str = "The draft review does not match its forge";
+
 /// Ends every review text Gespan posts, so a reviewer never learns from
 /// its own posted review as if the user had written it. Invisible on
 /// GitHub and GitLab, which render it as an HTML comment.
@@ -379,7 +382,7 @@ pub fn github_payload(plan: &Plan, head_sha: &str, submit: bool) -> Value {
 
 /// Leaves `findings` as a review on GitHub pull request `target`: pending,
 /// or submitted at once when `submit`.
-pub fn github_create(
+pub(crate) fn github_create(
     target: &ReviewTarget,
     findings: Findings,
     submit: bool,
@@ -470,7 +473,11 @@ pub fn github_create(
     })
 }
 
-fn github_submit(draft: &DraftReview, review_id: u64, gh: &mut GhRunner<'_>) -> Result<(), String> {
+/// Submits the pending review a draft left on GitHub.
+pub(crate) fn github_submit(draft: &DraftReview, gh: &mut GhRunner<'_>) -> Result<(), String> {
+    let (Handle::Github { review_id }, Forge::GitHub) = (&draft.handle, draft.forge) else {
+        return Err(MISMATCH.into());
+    };
     let endpoint = format!(
         "repos/{}/pulls/{}/reviews/{review_id}/events",
         draft.repo, draft.number
@@ -533,7 +540,7 @@ pub fn gitlab_note_payload(placed: &Placed, refs: &DiffRefs) -> Value {
 
 /// Leaves `findings` as draft notes on GitLab merge request `target`: one for
 /// the summary, then one per inline finding.
-pub fn gitlab_create(
+pub(crate) fn gitlab_create(
     target: &ReviewTarget,
     findings: Findings,
     http: &mut dyn GitlabHttp,
@@ -615,11 +622,11 @@ pub fn gitlab_create(
     })
 }
 
-fn gitlab_submit(
-    draft: &DraftReview,
-    note_ids: &[u64],
-    http: &mut dyn GitlabHttp,
-) -> Result<(), String> {
+/// Publishes the draft notes a draft left on GitLab.
+pub(crate) fn gitlab_submit(draft: &DraftReview, http: &mut dyn GitlabHttp) -> Result<(), String> {
+    let (Handle::Gitlab { note_ids }, Forge::GitLab) = (&draft.handle, draft.forge) else {
+        return Err(MISMATCH.into());
+    };
     // Only Gespan's own notes: bulk publishing would also send any draft the
     // user started by hand.
     let notes = format!("{}/draft_notes", gitlab_mr_path(&draft.target()));
@@ -627,61 +634,6 @@ fn gitlab_submit(
         http.put(&format!("{notes}/{id}/publish"))?;
     }
     Ok(())
-}
-
-// ---------------------------------------------------------------- Both
-
-/// Opens the connected GitLab account's API.
-pub type GitlabOpener<'a> = dyn FnMut() -> Result<Box<dyn GitlabHttp>, String> + 'a;
-
-/// Leaves `findings` as a draft review on `target`. With `submit`, a GitHub
-/// review is submitted as it is made; GitLab draft notes are always left as
-/// drafts, for [`submit`] to publish.
-pub fn create(
-    target: &ReviewTarget,
-    findings: Findings,
-    submit: bool,
-    gh: &mut GhRunner<'_>,
-    gitlab: &mut GitlabOpener<'_>,
-) -> Result<DraftReview, String> {
-    match target.forge {
-        Forge::GitHub => github_create(target, findings, submit, gh),
-        Forge::GitLab => gitlab_create(target, findings, &mut *gitlab()?),
-    }
-}
-
-/// Submits a draft the user chose to send.
-pub fn submit(
-    draft: &DraftReview,
-    gh: &mut GhRunner<'_>,
-    gitlab: &mut GitlabOpener<'_>,
-) -> Result<(), String> {
-    match (&draft.handle, draft.forge) {
-        (Handle::Github { review_id }, Forge::GitHub) => github_submit(draft, *review_id, gh),
-        (Handle::Gitlab { note_ids }, Forge::GitLab) => {
-            gitlab_submit(draft, note_ids, &mut *gitlab()?)
-        }
-        _ => Err("The draft review does not match its forge".into()),
-    }
-}
-
-/// `gh` run in `root`, with a JSON body written to a temporary file.
-pub fn run_gh_with_input(
-    root: &std::path::Path,
-    args: &[&str],
-    input: Option<&str>,
-) -> Result<String, String> {
-    match input {
-        None => crate::inbox::run_gh(root, args, true),
-        Some(body) => {
-            let file = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
-            std::fs::write(file.path(), body).map_err(|e| e.to_string())?;
-            let path = file.path().to_string_lossy().into_owned();
-            let mut all: Vec<&str> = args.to_vec();
-            all.extend(["--input", &path]);
-            crate::inbox::run_gh(root, &all, true)
-        }
-    }
 }
 
 #[cfg(test)]

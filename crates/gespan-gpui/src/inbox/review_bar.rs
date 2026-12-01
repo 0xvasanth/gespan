@@ -119,7 +119,7 @@ impl Inbox {
     pub(super) fn review_open(&self) -> bool {
         self.item().is_some_and(|item| {
             item.kind == "pr"
-                && matches!(item.provider.as_str(), "github" | "gitlab" | "azuredevops")
+                && gespan_core::pull_requests::features(&item.provider).git_host
                 && !item.state.eq_ignore_ascii_case("merged")
                 && !item.state.eq_ignore_ascii_case("closed")
         })

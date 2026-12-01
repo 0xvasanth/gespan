@@ -843,40 +843,6 @@ fn sync_pulls_then_pushes() {
 }
 
 #[test]
-fn parse_gh_pr_list_prefers_open() {
-    let json = r#"[{"number":2,"title":"Old","url":"https://example.com/2","state":"MERGED"},{"number":3,"title":"Now","url":"https://example.com/3","state":"OPEN"}]"#;
-    let pr = parse_gh_pr_list(json).unwrap();
-    assert_eq!(pr.number, 3);
-    assert_eq!(pr.state, "open");
-    let pr = parse_gh_pr_list(
-        r#"[{"number":2,"title":"Old","url":"u","state":"MERGED"},{"number":1,"title":"Older","url":"u","state":"CLOSED"}]"#,
-    )
-    .unwrap();
-    assert_eq!((pr.number, pr.state.as_str()), (2, "merged"));
-    assert_eq!(parse_gh_pr_list("[]"), None);
-}
-
-#[test]
-fn pr_head_filter_qualifies_branch_with_repo_owner() {
-    assert_eq!(
-        github_pr_head_filter("acme/widget", "feature/x").as_deref(),
-        Some("acme:feature/x")
-    );
-    assert_eq!(github_pr_head_filter("bad", "feature"), None);
-}
-
-#[test]
-fn split_github_repo_reads_owner_and_name() {
-    assert_eq!(
-        split_github_repo(" acme/widget ").unwrap(),
-        ("acme".into(), "widget".into())
-    );
-    assert!(split_github_repo("acme").is_err());
-    assert!(split_github_repo("acme/a/b").is_err());
-    assert!(split_github_repo("ac me/widget").is_err());
-}
-
-#[test]
 fn pr_create_rejects_empty_title() {
     let dir = tmp();
     assert_eq!(
@@ -1149,14 +1115,6 @@ fn silent_command_failures_name_the_command_not_its_arguments() {
     assert_eq!(
         git_failed(&["--literal-pathspecs", "add", "--", "secret/name.txt"]),
         "git add failed"
-    );
-    assert_eq!(
-        gh_failed(&["pr", "create", "--title", "Secret title", "--base", "main"]),
-        "gh pr create failed"
-    );
-    assert_eq!(
-        gh_failed(&["repo", "view", "--json", "nameWithOwner"]),
-        "gh repo view failed"
     );
 }
 

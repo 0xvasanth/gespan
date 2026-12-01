@@ -1882,7 +1882,7 @@ fn git_diff_full_context(root: &Path, base: &str, head: &str) -> Result<(String,
 /// refuses the whole diff past 20,000 lines; then it is put together file by
 /// file from the pull request's files, where only a file whose own patch is
 /// too big goes without.
-fn github_pr_patch(
+pub(crate) fn github_pr_patch(
     repo: &str,
     number: &str,
     mut gh: impl FnMut(&[&str], bool) -> Result<String, String>,

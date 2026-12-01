@@ -89,7 +89,7 @@ pub(crate) fn new_automation_event(provider: &str) -> Option<&'static str> {
 /// What the ⋯ menu lists for `item`, given `automations` offered for it.
 pub(super) fn entries(item: &Item, automations: usize) -> Vec<Entry> {
     let pr = item.kind == "pr";
-    let github_pr = pr && item.provider == "github";
+    let acts = pr && features(&item.provider).actions;
     // Review is the header's button now, not a menu entry.
     let mut entries = vec![];
     if !item.url.is_empty() {
@@ -99,7 +99,7 @@ pub(super) fn entries(item: &Item, automations: usize) -> Vec<Entry> {
         )));
         entries.push(Entry::Copy);
     }
-    if github_pr {
+    if acts {
         let open = item.state.eq_ignore_ascii_case("open");
         let actions = [
             (

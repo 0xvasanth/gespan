@@ -27,10 +27,10 @@ impl ComposerCard {
 }
 
 fn kind_label(item: &Item) -> &'static str {
-    match (item.kind.as_str(), item.provider.as_str()) {
-        ("pr", "gitlab") => "Merge request",
-        ("pr", _) => "Pull request",
-        _ => "Issue",
+    if item.kind == "pr" {
+        gespan_core::pull_requests::features(&item.provider).noun()
+    } else {
+        "Issue"
     }
 }
 
