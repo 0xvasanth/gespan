@@ -1,0 +1,23 @@
+scripts/check-lint-marks.sh
+  s_ccdef1454d6646::t_50c385403f28ea 14-19
+scripts/check-lint-marks.test.mjs
+  s_ccdef1454d6646::t_bc7031bb8dd3d3 76-80
+scripts/ci-impact.test.mjs
+  s_ccdef1454d6646::t_38dedeaa57fd25 37-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "485c430d9cb0a529ee8ee154a9d82919cbaccb91",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
