@@ -118,6 +118,7 @@ fn accent_name(accent: Option<&str>) -> &'static str {
 }
 
 /// The preview's one line: every choice the little window reflects.
+#[expect(clippy::fn_params_excessive_bools, reason = "older than the limit")]
 pub(in crate::settings) fn appearance_summary(
     p: &Preferences,
     light: bool,
@@ -236,6 +237,7 @@ fn effect_tile(effect: &str, image: Option<&str>) -> Div {
 }
 
 impl SettingsView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn appearance_page(
         &mut self,
         _: &mut Window,
@@ -741,6 +743,7 @@ impl SettingsView {
 
     /// Workspace style as pictures, Interface scale, Tab animations, the
     /// sidebar's entries as chips and Compact view.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn layout_group(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.prefs.clone();
         let boxy = self.ctx.new_layout_boxy;
@@ -943,6 +946,7 @@ impl SettingsView {
     }
 
     /// AccentColorPicker: Default plus six presets and a custom color.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn accent_picker(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let value = self.prefs.accent_color.clone();
         let preset = match &value {
@@ -1103,6 +1107,7 @@ impl SettingsView {
     }
 
     /// ChatBackgroundCard: the global image behind every chat pane.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn chat_background_card(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.prefs.clone();
         let image = p

@@ -859,6 +859,7 @@ impl Shell {
     /// or its branch as a small label (in Sessions; its age while the branch
     /// is unknown). Hovering swaps either for Archive. `indent` is its left
     /// padding.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn rail_session_row(
         &self,
         id: i64,
@@ -1054,6 +1055,7 @@ impl Shell {
 
     /// `.fold`: a folder's header, its chevron, mark, name and count, with
     /// a dot while anything inside needs you or runs.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn rail_folder_row(&self, folder: &Folder, cx: &mut Context<Self>) -> AnyElement {
         let user_folder = folder.key.strip_prefix("folder:").map(str::to_owned);
         if let Some(row) = user_folder

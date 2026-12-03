@@ -394,6 +394,7 @@ fn dominators<'a>(
     dom
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub fn validate_flow(flow: &Flow) -> Validation {
     let mut errors: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();

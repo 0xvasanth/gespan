@@ -268,6 +268,7 @@ impl SettingsView {
         .detach();
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn management_form(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let Some(e) = &self.management else {
             return div().into_any_element();

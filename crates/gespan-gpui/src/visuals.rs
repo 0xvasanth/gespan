@@ -284,6 +284,7 @@ impl VisualView {
         let handler = drag.handler.clone();
         self.dispatch(&handler, json!(value), cx);
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn node(&mut self, node: &Node, key: String, cx: &mut Context<Self>) -> AnyElement {
         self.active.insert(key.clone());
         match node {
@@ -883,6 +884,7 @@ impl VisualView {
             } => self.scene(key, *height, objects.clone(), camera.clone(), cx),
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn scene(
         &mut self,
         key: String,

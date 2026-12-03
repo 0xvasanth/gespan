@@ -510,6 +510,7 @@ fn fail_setup(
     clippy::too_many_arguments,
     reason = "Mirrors the turn worker inputs while injecting the remote transport for isolation"
 )]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(crate) fn run_with_client(
     client: Arc<gespan_core::remote::Connections>,
     summary: Session,

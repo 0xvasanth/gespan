@@ -178,6 +178,7 @@ impl Shell {
     /// The pinned deck and the width it holds at the strip's left edge,
     /// or nothing when no tab here is pinned. `closing` are tabs still
     /// easing out of the strip, which already draw their own live marks.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn pinned_dock(
         &mut self,
         closing: &HashSet<TitleTab>,

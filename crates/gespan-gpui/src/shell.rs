@@ -744,6 +744,7 @@ struct SessionPreview {
     surface: AnchorSlot,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct Shell {
     pilots: Option<Entity<crate::pilots::Pilots>>,
     quick_open: Option<quick_open::Open>,
@@ -1143,6 +1144,7 @@ impl Shell {
     }
     /// `shared_remote` makes a further window: it shares the first window's
     /// connections and leaves app-wide work (see `crate::windows`) to it.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn build(
         store: Database,
         summaries: Vec<Session>,
@@ -3232,6 +3234,7 @@ impl Shell {
     }
     /// Absolutely placed panes, sashes on shared edges and a
     /// drop hint on the pane under a drag.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn pane_tree(
         &mut self,
         tab: i64,
@@ -3495,6 +3498,7 @@ impl Shell {
     /// One session's surface: its chat, with its review pane beside it.
     /// `split` is the split header's progress while this is a pane of a
     /// split tab; None for a tab's lone session.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn session_surface(
         &mut self,
         id: i64,
@@ -6174,6 +6178,7 @@ impl Shell {
         self.invalidate_chrome(cx);
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn menu_items(
         &self,
         target: &MenuTarget,
@@ -7670,6 +7675,7 @@ impl Shell {
             - (client_controls_width(window) - self.window_controls))
             .max(0.)
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let strip_width = self.tabs_width(window, cx);
         self.drawn_peek = self.strip_peek.clone();
@@ -8652,6 +8658,7 @@ fn enter_from(leaf: &LayoutLeaf) -> (Edge, Rect) {
     }
 }
 impl Render for Shell {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_drawn_reviews(window, cx);
         self.keep_visible_idle_agents(cx);
@@ -10417,6 +10424,7 @@ mod tests {
             .unwrap();
     }
     #[gpui::test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn project_appearance_menu_edits_and_background_dialog_persist_per_project(
         cx: &mut TestAppContext,
     ) {
@@ -11827,6 +11835,7 @@ mod tests {
         draw(cx);
     }
     #[gpui::test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn main_pane_covers_a_fixed_sidebar_with_a_clipped_fade(cx: &mut TestAppContext) {
         use std::time::Duration;
         let (window, _, active) = window(cx);
@@ -12787,6 +12796,7 @@ mod tests {
     }
 
     #[gpui::test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn panes_split_resize_and_take_drops_from_panes_tabs_and_the_sidebar(cx: &mut TestAppContext) {
         use gpui::{Modifiers, point};
         let (window, a, b) = window(cx);

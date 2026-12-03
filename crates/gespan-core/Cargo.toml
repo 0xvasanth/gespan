@@ -115,3 +115,6 @@ gespan-tracker-client = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 gespan-redact = { workspace = true, features = ["fixtures"] }
 gespan-browser = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

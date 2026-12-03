@@ -98,6 +98,7 @@ impl Protocol {
         started_turn
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn codex_frame(
         &mut self,
         v: Value,

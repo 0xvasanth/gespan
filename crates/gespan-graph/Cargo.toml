@@ -24,3 +24,6 @@ thiserror.workspace = true
 # The query oracle only.
 petgraph.workspace = true
 tempfile.workspace = true
+
+[lints]
+workspace = true

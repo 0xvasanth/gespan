@@ -710,6 +710,7 @@ impl ReportSheet {
 }
 
 impl Render for ReportSheet {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let max_height = (window.viewport_size().height.as_f32() - 96.).max(240.);
         let attach = self.selection.attach;

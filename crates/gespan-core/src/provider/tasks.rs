@@ -157,6 +157,7 @@ impl Protocol {
         }
         events.push(Event::Tool(tool.clone()));
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn codex_activity(&mut self, value: &Value, events: &mut Vec<Event>) -> bool {
         if value["id"] == 2 {
             if let Some(id) = text(&value["result"]["thread"]["id"]) {
@@ -485,6 +486,7 @@ impl Protocol {
             events.push(Event::Tool(tool.clone()));
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn claude_activity(&mut self, value: &Value, events: &mut Vec<Event>) -> bool {
         if crate::tool::tasks::is_heartbeat_frame(value) {
             self.claude_heartbeat(value, events);

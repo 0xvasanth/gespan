@@ -660,6 +660,7 @@ fn restore(link: &Link, tab: &LiveTab) {
 /// panel's while this runs (it follows [`LiveControl::resize`]), and the
 /// page's own scrollbars are hidden, the panel being the frame; both are
 /// the window's again afterwards.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub fn run(
     link: &Link,
     tab: &LiveTab,

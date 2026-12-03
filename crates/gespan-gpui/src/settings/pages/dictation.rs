@@ -134,6 +134,7 @@ impl SettingsView {
         }));
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn dictation_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let hub = speech(cx);
         let chosen = model_spec(&self.prefs.dictation_model).id;

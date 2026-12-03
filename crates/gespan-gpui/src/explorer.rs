@@ -1292,6 +1292,7 @@ impl Explorer {
             }))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn line(&self, ix: usize, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         let statuses = &self.git.read(cx).statuses;
         let pad = |depth: usize| px(28. + depth as f32 * 12.);
@@ -1511,6 +1512,7 @@ impl Focusable for Explorer {
 }
 
 impl Render for Explorer {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(search) = &self.search {
             return search

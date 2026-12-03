@@ -292,6 +292,7 @@ impl SettingsView {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn worktrees_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let project = self.project_picker(cx);
         let ready = !self.discovery_loading

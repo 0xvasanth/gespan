@@ -503,6 +503,7 @@ fn supported_remote_method(method: &str) -> bool {
 }
 
 impl Connections {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn start_ssh_job(
         self: &Arc<Self>,
         target: SshTarget,

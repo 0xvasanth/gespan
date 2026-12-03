@@ -666,6 +666,7 @@ impl SettingsView {
 
     /// One binding: the command without its area, its keys as caps (or
     /// Record…, or Disabled), reset once changed, and when it applies.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn binding_row(
         &self,
         first: bool,

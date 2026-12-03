@@ -220,6 +220,7 @@ fn object(properties: Vec<(&str, Value)>, required: &[&str]) -> Value {
 }
 
 /// JSON Schema for a tool's arguments.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub fn input_schema(name: &str) -> Option<Value> {
     Some(match name {
         "browser_tabs" => object(

@@ -624,6 +624,7 @@ impl Automations {
             )
             .into_any_element()
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_trigger(
         &self,
         trigger: &AutomationTrigger,
@@ -826,6 +827,7 @@ impl Automations {
         }
         result.into_any_element()
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_editor(&self, cx: &mut Context<Self>) -> AnyElement {
         let editor = self.editor.as_ref().expect("editor");
         let draft = &editor.draft;
@@ -1030,6 +1032,7 @@ impl Automations {
             .child(panel)
             .into_any_element()
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_settings(&self, cx: &mut Context<Self>) -> AnyElement {
         let editor = self.editor.as_ref().expect("editor");
         let draft = &editor.draft;

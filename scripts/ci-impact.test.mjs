@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { diffBase, impact, pieces } from "./ci-impact.mjs";
 
@@ -16,11 +16,34 @@ test("a file no rule names runs every piece", () => {
 test("CI keeps the job names main requires", async () => {
   // Protect main requires these by name, so a renamed job blocks every PR.
   const ci = await read(".github/workflows/ci.yml");
-  for (const name of ["name: Core (${{ matrix.os }})", "name: Gespan Native (${{ matrix.name }})", "name: Mobile checks", "name: Release channel isolation"])
+  for (const name of ["name: Core (${{ matrix.os }})", "name: Gespan Native (${{ matrix.name }})", "name: Mobile checks", "name: Release channel isolation", "name: Lint marks"])
     assert.ok(ci.includes(name), name);
   assert.match(ci, /^  host:\n    needs: impact\n/m);
   assert.equal(ci.match(/os: \[ubuntu-latest, macos-latest, windows-latest\]/g).length, 2);
   for (const name of ["macOS", "Linux", "Windows"]) assert.match(ci, new RegExp(`- name: ${name}\\n`));
+});
+
+test("a pull request's lint marks are always compared with its base's", async () => {
+  const ci = await read(".github/workflows/ci.yml");
+  const job = ci.match(/^  lint-marks:\n(?:(?:    .*)?\n)+/m)?.[0] ?? "";
+  assert.match(job, /run: node --test scripts\/check-lint-marks\.test\.mjs\n/);
+  assert.match(job, /- if: github\.event_name == 'pull_request'\n\s+run: scripts\/check-lint-marks\.sh HEAD\^1\n/);
+  assert.match(job, /fetch-depth: 2\n/);
+  assert.doesNotMatch(job, /^    (needs|if):|continue-on-error/m);
+});
+
+test("CI runs Clippy on every crate, so its limits reach all of them", async () => {
+  const ci = await read(".github/workflows/ci.yml");
+  const clippy = ci.split("\n").filter((line) => /cargo clippy /.test(line));
+  // The shared crates count only when a Clippy command expands their list.
+  const shared = clippy.some((line) => line.includes('"${SHARED[@]}"')) ? ci.match(/SHARED=\(([^)]*)\)/)?.[1] ?? "" : "";
+  const linted = `${clippy.join("\n")} ${shared} `;
+  for (const name of await readdir(new URL("crates/", root))) {
+    if (name.startsWith(".")) continue;
+    const manifest = await read(`crates/${name}/Cargo.toml`);
+    const crate = manifest.match(/^name = "([^"]+)"/m)[1];
+    assert.match(linted, new RegExp(`-p ${crate}[ )]`), crate);
+  }
 });
 
 test("no changed files, or an unreadable diff, runs every piece", () => {

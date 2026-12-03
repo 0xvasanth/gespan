@@ -241,6 +241,7 @@ impl Focusable for Arcade {
     }
 }
 impl Render for Arcade {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick(cx.reduce_motion());
         // The engine steps at most every 33ms, so repaint on the shared 30fps

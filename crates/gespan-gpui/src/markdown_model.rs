@@ -490,6 +490,7 @@ fn parse_at(text: &str, base: usize, hard_breaks: bool) -> BlockTree {
     }
     tree
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn blocks(events: &mut Events<'_>, until: Option<TagEnd>, depth: usize) -> Vec<Block> {
     let mut out = Vec::new();
     while let Some(event) = events.next() {

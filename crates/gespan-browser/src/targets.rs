@@ -953,6 +953,7 @@ fn pump_loop(link: &Link, subscription: &Subscription, notify: &dyn Fn(TabEvent)
 }
 
 /// One event, one lease-table update.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub fn handle_event(link: &Link, event: &CdpEvent, notify: &dyn Fn(TabEvent)) {
     let policy = link.policy();
     match event.method.as_str() {
@@ -1218,6 +1219,7 @@ fn on_target_created(link: &Link, info: &Value, notify: &dyn Fn(TabEvent)) {
     );
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn on_attached(link: &Link, parent: &CdpSessionId, params: &Value, notify: &dyn Fn(TabEvent)) {
     let policy = link.policy();
     let Some(child) = string_field(params, "sessionId") else {
@@ -1743,6 +1745,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn pump_adopts_popups_detaches_workers_and_tracks_dialogs_and_closes() {
         let server = navigating_fake();
         let policy = policy();

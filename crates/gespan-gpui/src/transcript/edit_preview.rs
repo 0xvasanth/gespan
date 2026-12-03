@@ -139,6 +139,7 @@ impl TranscriptView {
     }
 
     /// The open chip's popover, below it.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn edit_preview_card(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = self.edit_previews.open.clone()?;
         let anchor = self.edit_previews.anchors.get(&open.key)?.clone();

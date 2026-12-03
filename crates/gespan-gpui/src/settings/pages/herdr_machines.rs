@@ -344,6 +344,7 @@ impl SettingsView {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn herdr_machine_row(&self, view: &MachineView, cx: &mut Context<Self>) -> Div {
         let id = view.machine.id.clone();
         let label = view.machine.label.clone();

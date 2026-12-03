@@ -86,6 +86,7 @@ impl Markdown {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn parse_blocks(id: &str, text: &str, offset: usize) -> Vec<Block> {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
@@ -871,6 +872,7 @@ fn string<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn project(
     turn: &Value,
     markdown: &mut HashMap<String, Markdown>,

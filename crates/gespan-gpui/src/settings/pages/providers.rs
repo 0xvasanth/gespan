@@ -8,6 +8,7 @@ use crate::{
 use gespan_core::provider::Kind;
 use gpui::{AnyElement, Context, SharedString, div, prelude::*, px};
 impl SettingsView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn providers_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let p = self.prefs.clone();
         let center = crate::accounts::get(cx);

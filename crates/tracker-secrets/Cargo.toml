@@ -24,3 +24,6 @@ keyring.workspace = true
 [dev-dependencies]
 gespan-tracker-secrets = { path = ".", features = ["testing"] }
 tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -25,6 +25,7 @@ fn account_button(
 }
 
 impl Accounts {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn editor_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(editor) = &self.editor else {
             return div().into_any_element();
@@ -225,6 +226,7 @@ impl Accounts {
     /// adds another where the provider supports more than one.
     /// `compact` is for a CLI that isn't installed: one quiet line per
     /// account under its card, without meters.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn settings_accounts(
         &mut self,
         kind: Kind,
@@ -549,6 +551,7 @@ impl Accounts {
                 })),
         )
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn picker(
         &self,
         kind: Kind,

@@ -1037,6 +1037,7 @@ impl Home {
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(Event::Open(page))))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn waiting_panel(&self, now: i64, cx: &mut Context<Self>) -> AnyElement {
         let waiting = &self.data.waiting;
         let mut sorted: Vec<&Waiting> = waiting.iter().collect();

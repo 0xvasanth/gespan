@@ -448,6 +448,7 @@ fn leaves<'a>(values: &'a Value, out: &mut Vec<&'a Value>) {
         }
     }
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn acp_models(value: &Value) -> Vec<Model> {
     let configs: Vec<_> = value["configOptions"]
         .as_array()
@@ -732,6 +733,7 @@ pub fn codex_request(
 ) -> Result<Value, String> {
     query_provider(Kind::Codex, method, params, account).map(|value| value["result"].clone())
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(crate) fn query_provider(
     kind: Kind,
     method: &str,

@@ -546,6 +546,7 @@ impl PhaseLayout {
     }
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct TranscriptView {
     selection: selection::Selection,
     selection_focus: Option<gpui::FocusHandle>,
@@ -1516,6 +1517,7 @@ impl TranscriptView {
     }
     /// Measures the live turn's tail before the list lays it out, so growth
     /// the list follows is painted as an offset that eases away.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn update_follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = Instant::now();
         let animated = self.streaming || self.follow.until.is_some_and(|until| now < until);
@@ -2347,6 +2349,7 @@ impl TranscriptView {
     }
     /// A queued message's bubble, as UserMessageBlock draws one, with its
     /// delivery line when it could not be sent.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn pending_row(&mut self, ix: usize, cx: &mut Context<Self>) -> gpui::AnyElement {
         let Some(message) = self.pending.get(ix).cloned() else {
             return div().into_any_element();
@@ -2593,6 +2596,7 @@ impl TranscriptView {
         }
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn response_actions(
         &mut self,
         turn: usize,
@@ -3366,6 +3370,7 @@ impl TranscriptView {
         self.patch_view(at, rows, cx);
         true
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn patch_view(&mut self, start: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
         if rows.is_empty() {
             return;
@@ -3548,6 +3553,7 @@ impl TranscriptView {
         };
         self.rebuild(start, cx);
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn rebuild(&mut self, start: usize, cx: &mut Context<Self>) {
         #[cfg(test)]
         {
@@ -4793,6 +4799,7 @@ impl TranscriptView {
             message.display_start = next;
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn reconcile(
         &mut self,
         mut old: Vec<UiRow>,
@@ -5145,6 +5152,7 @@ impl TranscriptView {
     }
     /// `row` is the transcript row that owns the fence. Fences nested in a
     /// tool's markdown have none, so they skip search and text selection.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn code(
         &mut self,
         fence: Arc<Fence>,
@@ -5444,6 +5452,7 @@ impl TranscriptView {
             )
             .into_any_element()
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn row_body(
         &mut self,
         ix: usize,
@@ -6564,6 +6573,7 @@ impl TranscriptView {
 const PHASE_MORPH: f32 = 0.3;
 impl gpui::EventEmitter<ResponseRequest> for TranscriptView {}
 impl Render for TranscriptView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let top = self.list.logical_scroll_top();
         // Rows that don't fill the viewport can't scroll, so their top being

@@ -168,6 +168,7 @@ impl ReadLog {
     }
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct BoardView {
     store: Database,
     db_path: PathBuf,
@@ -432,6 +433,7 @@ impl Focusable for BoardView {
 }
 
 impl BoardView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn new(
         store: Database,
         db_path: PathBuf,
@@ -1877,6 +1879,7 @@ impl gpui::Render for BoardTooltip {
 use gpui::AnyElement;
 
 impl gpui::Render for BoardView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.forget_finished_drag(cx);
         self.display = self.effective_display();
