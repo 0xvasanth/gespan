@@ -73,6 +73,11 @@ test("one more mark fails with both counts, even when another lint lost one", (t
   fails(t, { "crates/a/src/b.rs": mark("fn_params_excessive_bools") }, /fn_params_excessive_bools: 1 marks?, at most 0/);
 });
 
+test("a lint named in a comment is not a mark", (t) => {
+  passes(t, { "crates/a/src/b.rs": "// Split it rather than add clippy::too_many_lines.\n/// clippy::too_many_lines is 150.\n    //! clippy::too_many_lines\n" });
+  fails(t, { "crates/a/src/b.rs": "#[allow(clippy::too_many_lines)] // clippy::too_many_lines\n" }, /too_many_lines: 2 marks/);
+});
+
 test("other ways to silence a lint count as marks", (t) => {
   fails(t, { "crates/a/src/b.rs": mark("too_many_lines", "allow") }, /too_many_lines: 2 marks/);
   fails(t, { "crates/a/src/b.rs": "#![allow(\n    clippy::too_many_lines,\n)]\n" }, /too_many_lines: 2 marks/);

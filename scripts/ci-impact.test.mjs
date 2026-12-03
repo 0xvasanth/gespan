@@ -34,7 +34,10 @@ test("a pull request's lint marks are always compared with its base's", async ()
 
 test("CI runs Clippy on every crate, so its limits reach all of them", async () => {
   const ci = await read(".github/workflows/ci.yml");
-  const linted = ci.split("\n").filter((line) => /cargo clippy|SHARED=\(/.test(line)).join("\n");
+  const clippy = ci.split("\n").filter((line) => /cargo clippy /.test(line));
+  // The shared crates count only when a Clippy command expands their list.
+  const shared = clippy.some((line) => line.includes('"${SHARED[@]}"')) ? ci.match(/SHARED=\(([^)]*)\)/)?.[1] ?? "" : "";
+  const linted = `${clippy.join("\n")} ${shared} `;
   for (const name of await readdir(new URL("crates/", root))) {
     if (name.startsWith(".")) continue;
     const manifest = await read(`crates/${name}/Cargo.toml`);

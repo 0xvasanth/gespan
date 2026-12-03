@@ -11,8 +11,12 @@ git rev-parse --verify --quiet --end-of-options "$base^{commit}" >/dev/null ||
 failed=0
 fail() { echo "$1" >&2; failed=1; }
 file() { git show "$1:$2" 2>/dev/null || true; }
-# How often a lint is named in our Rust code: expect, allow, on one line or many.
-marks() { { git grep -howF "clippy::$2" "$1" -- 'crates/*.rs' || [ $? -eq 1 ]; } | wc -l | tr -d ' '; }
+# How often a lint is named in our Rust code, outside comments: expect, allow,
+# on one line or many.
+marks() {
+  { git grep -hwF "clippy::$2" "$1" -- 'crates/*.rs' || [ $? -eq 1 ]; } |
+    sed -e 's|//.*||' | { grep -owF "clippy::$2" || true; } | wc -l | tr -d ' '
+}
 limit() { file "$1" clippy.toml | sed -nE "s/^$2 = ([0-9]+)[[:space:]]*\$/\1/p"; }
 level() { file "$1" Cargo.toml | awk '/^\[/ { on = ($0 == "[workspace.lints.clippy]") } on' | sed -nE "s/^$2 = \"(warn|deny|forbid)\"[[:space:]]*\$/\1/p"; }
 
