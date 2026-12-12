@@ -143,6 +143,18 @@ fn a_name_ending_in_a_space_is_its_own_file() {
     assert_eq!(map.files[0].new_path, "a.rs ");
     assert_eq!(map.files[1].old_path, "b.rs");
     assert_eq!(map.files[1].new_path, "b.rs ");
+    let found = map.locate("a.rs ", Side::New, 1).map(|a| a.new_path);
+    assert_eq!(found.as_deref(), Some("a.rs "));
+}
+
+#[test]
+fn gits_named_escapes_in_a_quoted_path_are_decoded() {
+    let file = DiffMap::parse(
+        "diff --git \"a/x\\a\\b\\f\\r\\v\\t\\n\\\\.rs\" \"b/x\\a\\b\\f\\r\\v\\t\\n\\\\.rs\"\nold mode 100644\nnew mode 100755\n",
+    )
+    .files
+    .remove(0);
+    assert_eq!(file.new_path, "x\u{7}\u{8}\u{c}\r\u{b}\t\n\\.rs");
 }
 
 #[test]

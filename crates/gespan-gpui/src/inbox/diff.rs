@@ -90,10 +90,10 @@ pub(super) fn models(diff: &Diff) -> Vec<DiffFile> {
     // positions don't line up. Sections with the same path are all shown, as a
     // type change has two, so none can hide another's hunks.
     let mut sections: HashMap<_, Vec<_>> = HashMap::new();
-    for section in diff
-        .patch
+    let patch = diff.patch.replace("\r\n", "\n");
+    for section in patch
         .strip_prefix("diff --git ")
-        .unwrap_or(&diff.patch)
+        .unwrap_or(&patch)
         .split("\ndiff --git ")
     {
         if let Some(path) = section_path(section) {
@@ -108,10 +108,14 @@ pub(super) fn models(diff: &Diff) -> Vec<DiffFile> {
                 .iter()
                 .flat_map(|section| blocks(section))
                 .collect::<Vec<_>>();
-            // Only without hunks: a hunk may hold these words itself.
+            // Only a marker line of its own, without hunks: a name or a hunk may
+            // hold these words too.
             let binary = blocks.is_empty()
                 && sections.iter().any(|section| {
-                    section.contains("Binary files ") || section.contains("GIT binary patch")
+                    section
+                        .lines()
+                        .skip(1)
+                        .any(|line| line.starts_with("Binary files ") || line == "GIT binary patch")
                 });
             DiffFile {
                 id: SharedString::from(format!("inbox-diff-{}", file.path)),
@@ -334,5 +338,27 @@ mod tests {
         let files = diff(&["x.png", "x.png "], patch, false);
         assert!(!files[0].binary);
         assert!(files[1].binary);
+    }
+
+    #[test]
+    fn a_name_holding_the_binary_words_is_not_binary() {
+        let patch = "diff --git a/Binary files x b/Binary files x\nold mode 100644\nnew mode 100755\n\
+            diff --git a/GIT binary patch b/GIT binary patch\nold mode 100644\nnew mode 100755\n\
+            diff --git a/real.png b/real.png\nindex 1..2\r\nGIT binary patch\r\nliteral 1\n";
+        let files = diff(
+            &["Binary files x", "GIT binary patch", "real.png"],
+            patch,
+            false,
+        );
+        assert!(!files[0].binary && !files[1].binary);
+        assert!(files[2].binary);
+    }
+
+    #[test]
+    fn a_windows_line_ending_patch_keeps_each_files_hunks() {
+        let patch = (changed("a.rs", "a") + &removed("b.rs", "b")).replace('\n', "\r\n");
+        let files = diff(&["a.rs", "b.rs"], &patch, false);
+        assert_eq!(shown(&files[0]), ["a"]);
+        assert_eq!(shown(&files[1]), ["b"]);
     }
 }

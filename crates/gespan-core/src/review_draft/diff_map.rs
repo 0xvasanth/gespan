@@ -152,12 +152,15 @@ impl DiffMap {
     /// The anchor for `line` on `side` of `path`, when the diff shows it.
     /// `path` may be either name of a renamed file.
     pub fn locate(&self, path: &str, side: Side, line: u32) -> Option<Anchor> {
-        let path = normalize_path(path);
-        let file = self
-            .files
-            .iter()
-            .find(|f| f.new_path == path)
-            .or_else(|| self.files.iter().find(|f| f.old_path == path))?;
+        // The name as written first: a space may be part of it.
+        let file = [path.to_string(), normalize_path(path)]
+            .into_iter()
+            .find_map(|path| {
+                let files = || self.files.iter();
+                files()
+                    .find(|f| f.new_path == path)
+                    .or_else(|| files().find(|f| f.old_path == path))
+            })?;
         let shown = file.lines.iter().find(|l| match side {
             Side::Old => l.old == Some(line),
             Side::New => l.new == Some(line),
@@ -246,7 +249,12 @@ fn unquote(text: &str) -> String {
             if byte == b'\\' && i + 1 < inner.len() {
                 let next = inner[i + 1];
                 match next {
+                    b'a' => out.push(0x07),
+                    b'b' => out.push(0x08),
+                    b'f' => out.push(0x0c),
                     b'n' => out.push(b'\n'),
+                    b'r' => out.push(b'\r'),
+                    b'v' => out.push(0x0b),
                     b't' => out.push(b'\t'),
                     b'"' => out.push(b'"'),
                     b'\\' => out.push(b'\\'),
