@@ -123,6 +123,41 @@ fn paths_with_spaces_and_the_ways_agents_write_paths_are_matched() {
 }
 
 #[test]
+fn a_quoted_path_is_read_from_the_git_header_alone() {
+    let file = DiffMap::parse(
+        "diff --git \"a/th\\303\\251 \\\"1\\\".png\" \"b/th\\303\\251 \\\"1\\\".png\"\nBinary files differ\n",
+    )
+    .files
+    .remove(0);
+    assert_eq!(file.old_path, "thé \"1\".png");
+    assert_eq!(file.new_path, "thé \"1\".png");
+}
+
+#[test]
+fn a_name_ending_in_a_space_is_its_own_file() {
+    let map = DiffMap::parse(
+        "diff --git a/a.rs  b/a.rs \n--- a/a.rs \t\n+++ b/a.rs \t\n@@ -1 +1 @@\n-x\n+y\n\
+         diff --git a/b.rs b/b.rs \nrename from b.rs\nrename to b.rs \n",
+    );
+    assert_eq!(map.files[0].old_path, "a.rs ");
+    assert_eq!(map.files[0].new_path, "a.rs ");
+    assert_eq!(map.files[1].old_path, "b.rs");
+    assert_eq!(map.files[1].new_path, "b.rs ");
+    let found = map.locate("a.rs ", Side::New, 1).map(|a| a.new_path);
+    assert_eq!(found.as_deref(), Some("a.rs "));
+}
+
+#[test]
+fn gits_named_escapes_in_a_quoted_path_are_decoded() {
+    let file = DiffMap::parse(
+        "diff --git \"a/x\\a\\b\\f\\r\\v\\t\\n\\\\.rs\" \"b/x\\a\\b\\f\\r\\v\\t\\n\\\\.rs\"\nold mode 100644\nnew mode 100755\n",
+    )
+    .files
+    .remove(0);
+    assert_eq!(file.new_path, "x\u{7}\u{8}\u{c}\r\u{b}\t\n\\.rs");
+}
+
+#[test]
 fn windows_line_endings_parse_the_same() {
     let crlf = PR_DIFF.replace('\n', "\r\n");
     assert_eq!(DiffMap::parse(&crlf), map());
