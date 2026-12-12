@@ -316,9 +316,14 @@ impl Shell {
         {
             return;
         }
+        let outcome = view.external_outcome(cx);
+        // Held, not finished: the step settles after Resume.
+        if outcome.0 == crate::runtime::outcome::TurnOutcome::Held {
+            return;
+        }
         let settled = Settled::read(
             view.transcript.read(cx).source_rows(),
-            view.external_outcome(cx),
+            outcome,
             view.notification_was_cancelled(),
             view.settings.worktree_cwd.clone(),
         );
@@ -877,6 +882,71 @@ mod tests {
                     saved.worktree_cwd.as_deref(),
                     Some("/missing/flow-project/.wt"),
                     "resume will reuse it"
+                );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn a_hold_never_settles_a_flow_step(cx: &mut TestAppContext) {
+        use crate::runtime::outcome::TurnOutcome;
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        let window = shell(store, "/work/gespan", cx);
+        window
+            .update(cx, |shell, _, cx| {
+                let mut n = 0;
+                shell.flows_state.host = Some(Host::new(Runner::new(now, move || {
+                    n += 1;
+                    format!("id{n}")
+                })));
+                let flow = store_lock(shell.flows_state.store.as_ref().unwrap())
+                    .unwrap()
+                    .upsert(&fix_an_issue("/missing/flow-project"))
+                    .unwrap();
+                shell.start_flow(&flow, &inputs(&flow), cx).unwrap();
+                let summary = locked(&shell.store)
+                    .unwrap()
+                    .create("claude", "/missing/flow-project")
+                    .unwrap();
+                let id = summary.id;
+                shell.add(summary, cx);
+                let before = shell.sessions[&id].read(cx).submission_generation;
+                shell.with_flow_host(cx, |host, driver| {
+                    host.launched(driver, "id1", "id2", id, before)
+                });
+                // Its prompt went out.
+                shell.flows_state.host.as_mut().unwrap().submitted(id);
+                // The turn ended because the session was held.
+                let end = |outcome| {
+                    move |view: &mut crate::conversation::Conversation, _: &mut gpui::Context<_>| {
+                        view.submission_generation = before + 1;
+                        view.busy = false;
+                        view.last_outcome = Some(outcome);
+                    }
+                };
+                shell.sessions[&id].update(cx, end(TurnOutcome::Held));
+                shell.flow_session_changed(id, cx);
+                assert!(
+                    shell.flows_state.awaits(id),
+                    "held: the step waits for Resume"
+                );
+                // Resumed and finished, it settles.
+                shell.sessions[&id].update(cx, end(TurnOutcome::Succeeded));
+                shell.flow_session_changed(id, cx);
+            })
+            .unwrap();
+        cx.run_until_parked();
+        window
+            .update(cx, |shell, _, _| {
+                let store = store_lock(shell.flows_state.store.as_ref().unwrap()).unwrap();
+                let visits = store.visits("id1").unwrap();
+                let visit = visits.iter().find(|visit| visit.id == "id2").unwrap();
+                // Settled (this flow's output contract fails an empty reply): it no
+                // longer waits.
+                assert_ne!(
+                    visit.status,
+                    VisitStatus::Running,
+                    "finished: the step settles"
                 );
             })
             .unwrap();

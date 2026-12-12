@@ -1,5 +1,6 @@
 //! Runs use the same conversation lifecycle as an ordinary native submission.
 use super::*;
+use crate::runtime::outcome::TurnOutcome;
 use gespan_core::automations::{self, AutomationAction, AutomationRun, DueAutomationRun, Service};
 
 pub(super) type ServiceHandle = Arc<Mutex<Service>>;
@@ -46,6 +47,14 @@ impl Running {
             automation_id: automation_id.into(),
             cwd: cwd.into(),
             title: "Check the build".into(),
+        }
+    }
+    /// A run whose prompt was taken: its chat's next change can end it.
+    #[cfg(test)]
+    pub(super) fn submitted_for_test(run_id: &str, automation_id: &str, cwd: &str) -> Self {
+        Self {
+            submitting: false,
+            ..Self::submitting_for_test(run_id, automation_id, cwd)
         }
     }
 }
@@ -858,11 +867,15 @@ impl Shell {
         if view.external_submission_pending() {
             return;
         }
-        let cancelled = view.notification_was_cancelled();
-        let (mut ok, mut message) = view.external_outcome(cx);
+        let (outcome, mut message) = view.external_outcome(cx);
+        let cancelled = view.notification_was_cancelled() || outcome == TurnOutcome::Stopped;
+        let mut ok = outcome.succeeded();
         if view.submission_generation == run.generation_before {
             ok = false;
             message = "The selected agent session could not start this run.".into();
+        } else if outcome == TurnOutcome::Held {
+            // Held, not finished: the run waits for Resume.
+            return;
         }
         let status = if cancelled {
             "cancelled"

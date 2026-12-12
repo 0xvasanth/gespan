@@ -248,7 +248,9 @@ pub(crate) struct Conversation {
     pub(crate) turn_ends: u64,
     /// Turns the user typed, which start a fresh hop count for messages.
     pub(crate) typed_turns: u64,
-    pub(crate) last_turn: Option<gespan_core::orchestrator::tree::Outcome>,
+    /// How the last turn ended, until the next one starts. `None` before
+    /// any turn, and for work that is not a turn (`/compact`).
+    pub(crate) last_outcome: Option<crate::runtime::outcome::TurnOutcome>,
     /// The running turn's policy, independent of the next composer's mode.
     pub(crate) app_read_only: bool,
     planning_orchestration: bool,
@@ -890,7 +892,7 @@ impl Conversation {
             roster_in_flight: None,
             turn_ends: 0,
             typed_turns: 0,
-            last_turn: None,
+            last_outcome: None,
             app_read_only: false,
             planning_orchestration: false,
             orchestration_plan_checked: false,
@@ -1696,8 +1698,17 @@ impl Conversation {
                         }
                         let stopping = this.stopping;
                         if finished {
-                            this.roster_turn_ended(update.succeeded && !stopping);
-                            this.record_turn_end(update.succeeded, stopping);
+                            let outcome = if stopping {
+                                crate::runtime::outcome::TurnOutcome::Stopped
+                            } else {
+                                update.outcome.clone().unwrap_or_else(|| {
+                                    crate::runtime::outcome::TurnOutcome::Failed(
+                                        update.status.clone(),
+                                    )
+                                })
+                            };
+                            this.roster_turn_ended(outcome.succeeded());
+                            this.record_turn_end(outcome);
                         }
                         // The final update settles accepted rows and storage.
                         // Ignore streaming notifications after the user stops.
@@ -1708,7 +1719,7 @@ impl Conversation {
                             let turn = crate::board::turns::TurnUpdate {
                                 finished,
                                 stopping,
-                                succeeded: update.succeeded,
+                                outcome: update.outcome.clone(),
                                 has_rows: !update.rows.is_empty(),
                                 reply: update.reply.clone(),
                             };
@@ -1903,7 +1914,7 @@ impl Conversation {
                             this.follow_ups.ready = false;
                             if this.follow_ups.resuming {
                                 this.follow_ups.resuming = false;
-                                if !stopping && this.status == "Ready" {
+                                if this.last_outcome.as_ref().is_some_and(|o| o.succeeded()) {
                                     this.follow_ups.state.paused = false;
                                     for message in &mut this.follow_ups.state.messages {
                                         message.error = None;
@@ -1923,8 +1934,7 @@ impl Conversation {
                             }
                             // A failed turn holds the queue for the user to
                             // look first; a stopped one does not.
-                            if !stopping
-                                && this.status != "Ready"
+                            if this.last_outcome.as_ref().is_some_and(|o| o.failed())
                                 && !this.follow_ups.state.messages.is_empty()
                             {
                                 this.follow_ups.state.paused = true;
@@ -1996,6 +2006,7 @@ impl Conversation {
     }
     fn begin_turn(&mut self, cx: &mut Context<Self>) {
         self.held = None;
+        self.last_outcome = None;
         self.submission_generation = self.submission_generation.wrapping_add(1);
         if !self.summary.has_messages {
             self.composer_motion.capture(self.composer_anchor.get());
@@ -3317,6 +3328,7 @@ impl Conversation {
         self.follow_ups.resuming = false;
         self.follow_ups.continuations.clear();
         self.notification_cancelled = true;
+        self.last_outcome = Some(crate::runtime::outcome::TurnOutcome::Stopped);
         self.cancel.store(true, Ordering::Relaxed);
         // Stop ends this turn only: once it has wound down, the next queued
         // message starts the next turn.

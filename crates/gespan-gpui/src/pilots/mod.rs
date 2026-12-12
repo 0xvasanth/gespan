@@ -1178,8 +1178,8 @@ impl Pilots {
         }
         if finished {
             if let Some(mut sent) = self.inflight.remove(id) {
-                let (ok, status) = self.chats[id].read(cx).external_outcome(cx);
-                if !ok && !status.starts_with("Stopped") {
+                let (outcome, status) = self.chats[id].read(cx).external_outcome(cx);
+                if outcome.failed() {
                     if let Some(pilot) = self.roster.get_mut(id) {
                         if let Some(queued) = pilot.outbox.iter_mut().find(|m| m.id == sent.id) {
                             queued.error = Some(status);

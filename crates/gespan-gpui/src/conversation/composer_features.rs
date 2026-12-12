@@ -55,16 +55,21 @@ impl Conversation {
             self.last_roster = Some(fingerprint);
         }
     }
-    pub(crate) fn record_turn_end(&mut self, succeeded: bool, stopping: bool) {
-        use gespan_core::orchestrator::tree::Outcome;
+    pub(crate) fn record_turn_end(&mut self, outcome: crate::runtime::outcome::TurnOutcome) {
         self.turn_ends += 1;
-        self.last_turn = Some(if stopping {
-            Outcome::Cancelled
-        } else if succeeded {
-            Outcome::Finished
-        } else {
-            Outcome::Failed
-        });
+        self.last_outcome = Some(outcome);
+    }
+    /// What the orchestrator tree reports to a parent about the last turn.
+    /// A held turn has not ended for the parent, so it reports nothing.
+    pub(crate) fn last_tree_outcome(&self) -> Option<gespan_core::orchestrator::tree::Outcome> {
+        use crate::runtime::outcome::TurnOutcome;
+        use gespan_core::orchestrator::tree::Outcome;
+        match self.last_outcome.as_ref()? {
+            TurnOutcome::Succeeded => Some(Outcome::Finished),
+            TurnOutcome::Failed(_) | TurnOutcome::Rejected(_) => Some(Outcome::Failed),
+            TurnOutcome::Stopped => Some(Outcome::Cancelled),
+            TurnOutcome::Held => None,
+        }
     }
     pub(crate) fn forget_roster_sent(&mut self) {
         self.last_roster = None;
@@ -560,12 +565,20 @@ impl Conversation {
         let start = rows.iter().rposition(|row| row.role == "user").unwrap_or(0);
         gespan_core::response::prose(&rows[start..])
     }
-    pub(crate) fn external_outcome(&self, cx: &gpui::App) -> (bool, String) {
+    /// How the last turn ended, with its status and reply for reports.
+    /// Work that is not a turn (`/compact`) is judged by its status.
+    pub(crate) fn external_outcome(
+        &self,
+        cx: &gpui::App,
+    ) -> (crate::runtime::outcome::TurnOutcome, String) {
         let rows = self.transcript.read(cx).source_rows();
         let start = rows.iter().rposition(|row| row.role == "user").unwrap_or(0);
         let text = gespan_core::response::prose(&rows[start..]);
+        let outcome = self.last_outcome.clone().unwrap_or_else(|| {
+            crate::runtime::outcome::TurnOutcome::from_remote_status(&self.status)
+        });
         (
-            self.status == "Ready",
+            outcome,
             gespan_core::response::limit(&format!("{}\n{}", self.status, text), 12_000),
         )
     }

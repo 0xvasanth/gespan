@@ -12,11 +12,11 @@ use std::{
 };
 
 fn update(status: impl Into<String>, finished: bool) -> Update {
+    let status = status.into();
     Update {
-        status: status.into(),
-        // Conversations skip Board settlement for remote turns, so this value
-        // never moves a card.
-        succeeded: false,
+        // Only a final update says how the turn ended.
+        outcome: finished.then(|| super::outcome::TurnOutcome::from_remote_status(&status)),
+        status,
         finished,
         ..Default::default()
     }

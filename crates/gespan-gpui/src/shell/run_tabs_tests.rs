@@ -217,3 +217,45 @@ fn a_workspace_saved_before_run_tabs_reads_as_unsorted() {
     assert!(round.background_tabs.contains(&7));
     assert!(round.background_tabs_sorted);
 }
+
+/// A run whose chat ended its turn with `outcome`, as the chat reports it.
+fn end_turn(
+    window: gpui::WindowHandle<Shell>,
+    outcome: crate::runtime::outcome::TurnOutcome,
+    cx: &mut TestAppContext,
+) -> i64 {
+    let project = window
+        .update(cx, |shell, _, _| shell.workspace.project.clone())
+        .unwrap();
+    window
+        .update(cx, |shell, _, cx| {
+            let id = start_run(shell, &project, cx);
+            shell.automation_state.running.insert(
+                id,
+                Running::submitted_for_test(&format!("run-{id}"), "automation", &project),
+            );
+            shell.sessions[&id].update(cx, |view, _| {
+                view.submission_generation = 1;
+                view.busy = false;
+                view.last_outcome = Some(outcome);
+            });
+            shell.automation_session_changed(id, cx);
+            id
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn a_hold_never_ends_an_automation_run(cx: &mut TestAppContext) {
+    use crate::runtime::outcome::TurnOutcome;
+    let (window, _, _) = window(cx);
+    let held = end_turn(window, TurnOutcome::Held, cx);
+    let done = end_turn(window, TurnOutcome::Succeeded, cx);
+    window
+        .update(cx, |shell, _, _| {
+            // Held, the run waits for Resume; it is not succeeded or failed.
+            assert!(shell.automation_state.running.contains_key(&held));
+            assert!(!shell.automation_state.running.contains_key(&done));
+        })
+        .unwrap();
+}

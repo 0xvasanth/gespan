@@ -307,8 +307,12 @@ mod tests {
         assert!(result.finished);
         assert!(result.status.contains("worktree"));
         assert!(
-            !result.succeeded,
-            "a rejected preflight is not a finished turn"
+            matches!(
+                result.outcome,
+                Some(super::outcome::TurnOutcome::Rejected(_))
+            ),
+            "a rejected preflight is not a finished turn: {:?}",
+            result.outcome
         );
         assert!(result.rows.is_empty());
         assert!(
@@ -383,7 +387,10 @@ mod tests {
         let finished = rx.try_recv().unwrap();
         assert!(finished.finished);
         // The test provider cannot launch, so the turn ends in an error.
-        assert!(!finished.succeeded);
+        assert!(matches!(
+            finished.outcome,
+            Some(super::outcome::TurnOutcome::Failed(_))
+        ));
         assert_ne!(finished.status, "Ready");
         assert_eq!(finished.worktree_cwd.as_deref(), Some(cwd.as_str()));
         let store = locked(&store).unwrap();
@@ -506,7 +513,10 @@ mod tests {
         let updates: Vec<Update> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
         let last = updates.last().expect("the turn reports how it ended");
         assert!(last.finished);
-        assert!(!last.succeeded);
+        assert!(matches!(
+            last.outcome,
+            Some(super::outcome::TurnOutcome::Failed(_))
+        ));
         let shown: String = updates
             .iter()
             .flat_map(|update| update.rows.iter().map(|row| row.text.as_str()))

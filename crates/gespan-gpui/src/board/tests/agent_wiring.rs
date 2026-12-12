@@ -111,7 +111,7 @@ fn a_tracked_turn_carries_its_final_reply_to_write_back(cx: &mut TestAppContext)
     let update = |finished: bool, reply: Option<&str>| turns::TurnUpdate {
         finished,
         stopping: false,
-        succeeded: finished,
+        outcome: finished.then_some(crate::runtime::outcome::TurnOutcome::Succeeded),
         has_rows: true,
         reply: reply.map(str::to_string),
     };

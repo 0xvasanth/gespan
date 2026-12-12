@@ -18,6 +18,7 @@ mod handoff;
 mod handoff_tests;
 #[cfg(test)]
 mod new_worktree_tests;
+pub(crate) mod outcome;
 mod outside_sync;
 #[cfg(all(test, unix))]
 mod outside_sync_tests;
@@ -79,10 +80,9 @@ pub(crate) struct Update {
     pub(crate) questions_resolved: Vec<String>,
     pub(crate) handoff: Option<Option<gespan_core::agent::Handoff>>,
     pub(crate) status: String,
-    /// On the final update: the provider finished the turn without an error.
-    /// It stays true when saving the transcript, metadata or handoff fails
-    /// afterwards: the work itself is done, and `status` reports the save.
-    pub(crate) succeeded: bool,
+    /// On the final update only: how the turn ended. A save that failed
+    /// afterwards makes it `Failed`; `status` says what failed.
+    pub(crate) outcome: Option<outcome::TurnOutcome>,
     /// A ticket tool call changed the linked ticket.
     pub(crate) ticket: Option<TicketChange>,
     /// On the final update of a completed turn: its last assistant or plan
@@ -1368,14 +1368,21 @@ fn run_turn_using(
     if !cancelled && let Err(error) = &result {
         log_turn_failure(error);
     }
-    let succeeded = history_loaded && result.is_ok();
     // Write-back takes only a completed turn's reply: never a failed or
-    // stopped one's.
-    let reply = (succeeded && !cancelled)
+    // stopped one's. A save that fails below still makes the turn a failure.
+    let reply = (history_loaded && result.is_ok() && !cancelled)
         .then(|| {
             ticket_scope::final_reply(&transcript.rows[turn_start.min(transcript.rows.len())..])
         })
         .flatten();
+    // Decided before `result` is consumed below; a save error is added after.
+    let ended = outcome::TurnOutcome::decide(
+        history_loaded,
+        cancel.load(Ordering::Relaxed),
+        &result,
+        None,
+    );
+    let mut save_error: Option<String> = None;
     let (start, rows, mut status) = if !history_loaded {
         // A rejected preflight has no row baseline. Writing an error at row 0
         // would replace a real conversation's first saved message.
@@ -1420,7 +1427,11 @@ fn run_turn_using(
                 std::time::Instant::now(),
             )
             .map(|_| "Ready".into())
-            .unwrap_or_else(|error| format!("Saving failed: {error}"));
+            .unwrap_or_else(|error| {
+                let error = format!("Saving failed: {error}");
+                save_error = Some(error.clone());
+                error
+            });
         (final_start, transcript.rows[final_start..].to_vec(), status)
     };
     // Settle provenance in storage before notifying the view, including when
@@ -1431,11 +1442,15 @@ fn run_turn_using(
         info.duration_known = true;
         info.completed_at = info.started_at.map(|_| completed);
         if let Err(error) = persistence::save_turn_receipt(&store, summary.id, turn, info) {
-            status = format!("{status} · Saving turn metadata failed: {error}");
+            let failed = format!("Saving turn metadata failed: {error}");
+            status = format!("{status} · {failed}");
+            save_error.get_or_insert(failed);
         }
     }
     if let Err(error) = handoff_save {
-        status = format!("{status} · Saving handoff failed: {error}");
+        let failed = format!("Saving handoff failed: {error}");
+        status = format!("{status} · {failed}");
+        save_error.get_or_insert(failed);
     }
     // Final status must still arrive after cancellation. Dropping a window closes
     // the receiver, so the worker never keeps a closed viewport alive.
@@ -1452,7 +1467,7 @@ fn run_turn_using(
         signed_out: signed_out && !cancelled,
         handoff,
         status,
-        succeeded,
+        outcome: Some(ended.with_save_error(save_error)),
         ticket: take_ticket_change(&ticket_changes),
         reply,
         finished: true,

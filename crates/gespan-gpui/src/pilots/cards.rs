@@ -379,10 +379,11 @@ fn launched_state(session: &Conversation, cx: &App) -> &'static str {
     } else if !session.summary.has_messages {
         "draft"
     } else {
-        match session.external_outcome(cx) {
-            (false, status) if status.starts_with("Stopped") => "stopped",
-            (false, _) => "failed",
-            _ => "done",
+        use crate::runtime::outcome::TurnOutcome;
+        match session.external_outcome(cx).0 {
+            TurnOutcome::Succeeded => "done",
+            TurnOutcome::Stopped | TurnOutcome::Held => "stopped",
+            TurnOutcome::Failed(_) | TurnOutcome::Rejected(_) => "failed",
         }
     }
 }

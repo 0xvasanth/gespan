@@ -88,7 +88,11 @@ fn one_turn(store: &Database, session: i64) -> Vec<(f64, String)> {
             delivered = Some(Instant::now());
         }
         if update.finished {
-            assert!(update.succeeded, "turn failed: {}", update.status);
+            assert!(
+                update.outcome.as_ref().is_some_and(|o| o.succeeded()),
+                "turn failed: {}",
+                update.status
+            );
             break;
         }
     }

@@ -605,7 +605,11 @@ impl Shell {
             return;
         };
         let view = view.read(cx);
-        let (ends, last, waiting) = (view.turn_ends, view.last_turn, view.needs_approval());
+        let (ends, last, waiting) = (
+            view.turn_ends,
+            view.last_tree_outcome(),
+            view.needs_approval(),
+        );
         let mut outcomes = Vec::new();
         if self.seen_turn_ends.get(&id).copied().unwrap_or(0) != ends {
             self.seen_turn_ends.insert(id, ends);

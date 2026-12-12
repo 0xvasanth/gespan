@@ -445,8 +445,8 @@ pub(crate) struct TurnUpdate {
     pub finished: bool,
     /// The user asked the turn to stop.
     pub stopping: bool,
-    /// The provider finished the turn without an error (final update only).
-    pub succeeded: bool,
+    /// How the turn ended (final update only).
+    pub outcome: Option<crate::runtime::outcome::TurnOutcome>,
     /// The update carries transcript rows, so the prompt was taken.
     pub has_rows: bool,
     /// A completed turn's last assistant or plan block (final update only).
@@ -478,7 +478,8 @@ impl TurnTracker {
         if !self.began {
             // A final update first means nothing ran: the runtime rejected
             // the prompt, or the user stopped it before it started.
-            if update.finished && (update.stopping || !(update.has_rows || update.succeeded)) {
+            let succeeded = update.outcome.as_ref().is_some_and(|o| o.succeeded());
+            if update.finished && (update.stopping || !(update.has_rows || succeeded)) {
                 self.settled = true;
                 return;
             }
@@ -486,15 +487,16 @@ impl TurnTracker {
             turn_began(store.clone(), session, turn, cx);
         }
         if update.finished {
-            let ok = update.succeeded;
-            self.settle(
-                store,
-                session,
-                turn,
-                (update.stopping, ok),
-                update.reply,
-                cx,
-            );
+            use crate::runtime::outcome::TurnOutcome;
+            // A held turn settles like a stop: it did not fail.
+            let (cancelled, ok) = match update.outcome {
+                Some(TurnOutcome::Succeeded) => (update.stopping, true),
+                Some(TurnOutcome::Stopped | TurnOutcome::Held) => (true, false),
+                Some(TurnOutcome::Failed(_) | TurnOutcome::Rejected(_)) | None => {
+                    (update.stopping, false)
+                }
+            };
+            self.settle(store, session, turn, (cancelled, ok), update.reply, cx);
         }
     }
 
@@ -667,7 +669,13 @@ mod tests {
         TurnUpdate {
             finished,
             stopping: false,
-            succeeded,
+            outcome: finished.then(|| {
+                if succeeded {
+                    crate::runtime::outcome::TurnOutcome::Succeeded
+                } else {
+                    crate::runtime::outcome::TurnOutcome::Failed("failed".into())
+                }
+            }),
             has_rows,
             reply: None,
         }

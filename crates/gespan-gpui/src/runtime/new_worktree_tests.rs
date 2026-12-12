@@ -82,7 +82,7 @@ fn turn_in(
     );
     let last = std::iter::from_fn(|| rx.try_recv().ok()).last().unwrap();
     assert!(
-        last.finished && !last.succeeded,
+        last.finished && !last.outcome.as_ref().is_some_and(|o| o.succeeded()),
         "{provider:?}: {}",
         last.status
     );
