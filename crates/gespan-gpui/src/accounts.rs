@@ -196,7 +196,7 @@ pub(crate) struct Status {
     pub detail: Option<String>,
 }
 impl Status {
-    fn checking() -> Self {
+    pub(crate) fn checking() -> Self {
         Self::plain(Tone::Checking, "Checking…")
     }
     fn plain(tone: Tone, label: &str) -> Self {

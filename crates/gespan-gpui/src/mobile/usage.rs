@@ -1,4 +1,5 @@
 //! Usage the phone shows: which agents report it, and how each window reads.
+use crate::accounts::{Cached, Status, Tone};
 use gespan_core::{
     accounts::{self, Account},
     provider::Kind,
@@ -53,6 +54,54 @@ pub(crate) fn meter_title(window: &usage::Window) -> String {
         10_080 => "Weekly".into(),
         43_200 => "Monthly".into(),
         _ => window.label(),
+    }
+}
+
+/// What the phone shows for one account, all read from `entry`, the usage
+/// cache entry its refresh filled, so status and meters never disagree.
+pub(crate) fn account_usage(entry: Option<&Cached>, now: i64, show_remaining: bool) -> Value {
+    let status = entry.map_or_else(Status::checking, |state| state.status(now));
+    let snapshot = entry.and_then(|state| state.snapshot.as_ref());
+    let meters: Vec<Value> = snapshot
+        .into_iter()
+        .flat_map(|s| s.plan_windows())
+        .map(|window| {
+            let used = window.used_percent.clamp(0., 100.);
+            let percent = if show_remaining { 100. - used } else { used };
+            let reset = match window.resets_at {
+                None => window.label(),
+                Some(at) if at <= now => "reset due".into(),
+                Some(at) => format!("Resets in {}", usage::duration(at - now)),
+            };
+            let side = if show_remaining { "left" } else { "used" };
+            json!({
+                "title": meter_title(window),
+                "usedPercent": used,
+                "percent": percent,
+                "label": format!("{percent:.0}% {side}"),
+                "reset": reset,
+            })
+        })
+        .collect();
+    json!({
+        "status": {
+            "tone": tone_id(status.tone),
+            "label": status.label,
+            "detail": status.detail,
+        },
+        "updatedAt": snapshot.map_or(0, |s| s.updated_at),
+        "stale": entry.is_none_or(|s| s.fetching || s.error.is_some()),
+        "meters": meters,
+    })
+}
+
+fn tone_id(tone: Tone) -> &'static str {
+    match tone {
+        Tone::Ready => "ready",
+        Tone::Low => "low",
+        Tone::Exhausted => "exhausted",
+        Tone::Checking => "checking",
+        Tone::SignedOut | Tone::Unknown => "unknown",
     }
 }
 
@@ -130,6 +179,40 @@ mod tests {
                 kind.id()
             );
         }
+    }
+
+    #[test]
+    fn status_and_meters_come_from_the_same_entry() {
+        // Pi's entry is keyed by its model: the status must be read from that
+        // entry, not from a model-less one that never refreshes.
+        let now = 1_000_000;
+        let entry = Cached {
+            snapshot: Some(usage::Snapshot {
+                windows: vec![usage::Window {
+                    used_percent: 30.,
+                    minutes: 300,
+                    resets_at: Some(now + 60_000),
+                    scope: None,
+                    amount: None,
+                }],
+                updated_at: now,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let read = account_usage(Some(&entry), now, false);
+        assert_eq!(read["status"]["tone"], "ready");
+        assert_eq!(read["stale"], false);
+        assert_eq!(read["meters"][0]["title"], "5h");
+        assert_eq!(read["meters"][0]["label"], "30% used");
+        assert_eq!(
+            account_usage(Some(&entry), now, true)["meters"][0]["label"],
+            "70% left"
+        );
+        let missing = account_usage(None, now, false);
+        assert_eq!(missing["status"]["tone"], "checking");
+        assert_eq!(missing["stale"], true);
+        assert_eq!(missing["meters"], json!([]));
     }
 
     #[test]

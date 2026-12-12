@@ -578,7 +578,7 @@ max_lines = 1029
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/mobile_host.rs"
-max_lines = 1777
+max_lines = 1738
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/multi_window.rs"

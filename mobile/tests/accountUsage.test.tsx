@@ -168,5 +168,10 @@ describe("mobile usage refresh", () => {
     });
     await render("pi", true, "pi:openai-codex/gpt");
     expect(desktop.command).toHaveBeenCalledTimes(2);
+    expect(desktop.command).toHaveBeenLastCalledWith("accounts.usage", {
+      projectId: "project",
+      provider: "pi",
+      model: "pi:openai-codex/gpt",
+    });
   });
 });

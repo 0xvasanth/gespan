@@ -3,7 +3,6 @@
 //! the same paths as the sidebar, composer and Changes panel.
 use super::*;
 use crate::{
-    accounts::Tone,
     mobile::{catalog as mobile_catalog, project, transcript as turns, usage as mobile_usage},
     pickers,
 };
@@ -1578,18 +1577,20 @@ impl Shell {
         cx.spawn(async move |_, cx| {
             // Wait briefly for probes in flight, as the footer would.
             for _ in 0..50 {
-                let fetching = cx
-                    .update(|cx| {
-                        let center = center.read(cx);
-                        accounts.iter().any(|id| {
-                            let key = crate::accounts::Key::new(kind, center.profile(id), model.as_deref());
-                            center.usage.get(&key).is_some_and(|state| state.fetching)
-                        })
-                    });
+                let fetching = cx.update(|cx| {
+                    let center = center.read(cx);
+                    accounts.iter().any(|id| {
+                        let key =
+                            crate::accounts::Key::new(kind, center.profile(id), model.as_deref());
+                        center.usage.get(&key).is_some_and(|state| state.fetching)
+                    })
+                });
                 if !fetching {
                     break;
                 }
-                cx.background_executor().timer(Duration::from_millis(200)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(200))
+                    .await;
             }
             let result = cx.update(|cx| {
                 let center = center.read(cx);
@@ -1597,43 +1598,13 @@ impl Shell {
                 let snapshots: serde_json::Map<String, Value> = accounts
                     .iter()
                     .map(|id| {
-                        let key = crate::accounts::Key::new(kind, center.profile(id), model.as_deref());
-                        let state = center.usage.get(&key);
-                        let status = center.status(kind, id);
-                        let snapshot = state.and_then(|s| s.snapshot.as_ref());
-                        let meters: Vec<Value> = snapshot
-                            .into_iter()
-                            .flat_map(|s| s.plan_windows())
-                            .map(|window| {
-                                let title = mobile_usage::meter_title(window);
-                                let used = window.used_percent.clamp(0., 100.);
-                                let percent = if show_remaining { 100. - used } else { used };
-                                let reset = match window.resets_at {
-                                    None => window.label(),
-                                    Some(at) if at <= now => "reset due".into(),
-                                    Some(at) => format!("Resets in {}", gespan_core::usage::duration(at - now)),
-                                };
-                                json!({
-                                    "title": title,
-                                    "usedPercent": used,
-                                    "percent": percent,
-                                    "label": format!("{percent:.0}% {}", if show_remaining { "left" } else { "used" }),
-                                    "reset": reset,
-                                })
-                            })
-                            .collect();
+                        let key =
+                            crate::accounts::Key::new(kind, center.profile(id), model.as_deref());
+                        // Status and meters from the one entry the refresh filled.
+                        let entry = center.usage.get(&key);
                         (
                             id.clone(),
-                            json!({
-                                "status": {
-                                    "tone": tone_id(status.tone),
-                                    "label": status.label,
-                                    "detail": status.detail,
-                                },
-                                "updatedAt": snapshot.map_or(0, |s| s.updated_at),
-                                "stale": state.is_none_or(|s| s.fetching || s.error.is_some()),
-                                "meters": meters,
-                            }),
+                            mobile_usage::account_usage(entry, now, show_remaining),
                         )
                     })
                     .collect();
@@ -1642,16 +1613,6 @@ impl Shell {
             request.reply(Ok(result));
         })
         .detach();
-    }
-}
-
-fn tone_id(tone: Tone) -> &'static str {
-    match tone {
-        Tone::Ready => "ready",
-        Tone::Low => "low",
-        Tone::Exhausted => "exhausted",
-        Tone::Checking => "checking",
-        _ => "unknown",
     }
 }
 
