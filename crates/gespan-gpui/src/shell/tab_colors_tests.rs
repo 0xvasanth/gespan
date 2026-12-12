@@ -343,6 +343,20 @@ fn the_tooltip_says_whether_a_tab_needs_you_works_or_rests(cx: &mut TestAppConte
     assert_eq!(status(window, cx), tab_colors::TabStatus::NeedsYou);
 }
 
+/// A chat running on another machine reports its approval through the remote
+/// marks, not a live conversation here: its tab still needs you.
+#[gpui::test]
+fn a_tab_waiting_on_another_machine_needs_you(cx: &mut TestAppContext) {
+    let (window, other, _) = window(cx);
+    let status = window
+        .update(cx, |shell, _, cx| {
+            shell.remote_marks.insert(other, (false, true));
+            shell.tab_status(other, cx)
+        })
+        .unwrap();
+    assert_eq!(status, tab_colors::TabStatus::NeedsYou);
+}
+
 #[test]
 fn the_tooltip_row_reads_branch_then_status() {
     let tip = |branch: Option<&str>, status| tab_colors::TabTooltip::for_test(branch, status);
