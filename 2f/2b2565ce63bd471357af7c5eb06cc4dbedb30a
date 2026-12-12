@@ -1,0 +1,28 @@
+crates/gespan-gpui/src/shell/notifications.rs
+  s_ed0fd23022e464::t_ae8a6285be1a2c 372,379,480
+  s_ed0fd23022e464::t_8197d6bff19dd8 371,380,458
+  s_ed0fd23022e464::t_a296bc422135cb 373,376,378
+loq.toml
+  s_ed0fd23022e464::t_5782d12b370e94 545
+  s_ed0fd23022e464::t_c1a3869e0ef8e1 593,629
+crates/gespan-gpui/src/shell/tab_colors_tests.rs
+  s_ed0fd23022e464::t_8197d6bff19dd8 358-366
+crates/gespan-gpui/src/shell/title_strip_scroll_tests.rs
+  s_ed0fd23022e464::t_0746c87cb94464 364-368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f2b2565ce63bd471357af7c5eb06cc4dbedb30a",
+  "prompts": {},
+  "sessions": {
+    "s_ed0fd23022e464": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a6d3d5e-8e2f-4090-a081-cbe275a25474",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
