@@ -106,7 +106,7 @@ impl Shell {
     pub(super) fn tab_menu_target(&self, tab: &TitleTab) -> MenuTarget {
         match tab {
             TitleTab::Session(id) => MenuTarget::Tab(*id),
-            TitleTab::Pilot { id, .. } => MenuTarget::PilotTab(id.clone()),
+            TitleTab::Pilot { .. } => MenuTarget::PilotTab(tab.clone()),
             TitleTab::App(view) => MenuTarget::AppTab(*view),
         }
     }

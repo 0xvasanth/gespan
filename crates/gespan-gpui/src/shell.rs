@@ -429,7 +429,7 @@ fn adjacent<T: PartialEq + Clone>(items: &[T], current: Option<&T>, step: isize)
 #[derive(Clone, PartialEq)]
 pub(crate) enum MenuTarget {
     Tab(i64),
-    PilotTab(String),
+    PilotTab(TitleTab),
     AppTab(app_views::AppView),
     Session(i64),
     Folder(String),
@@ -6196,7 +6196,7 @@ impl Shell {
             MenuTarget::Tab(_) | MenuTarget::PilotTab(_) | MenuTarget::AppTab(_) => {
                 let tab = match target {
                     MenuTarget::Tab(id) => TitleTab::Session(*id),
-                    MenuTarget::PilotTab(id) => self.pilot_tab(id.clone()),
+                    MenuTarget::PilotTab(tab) => tab.clone(),
                     MenuTarget::AppTab(view) => TitleTab::App(*view),
                     _ => unreachable!(),
                 };
@@ -6486,9 +6486,7 @@ impl Shell {
             MenuTarget::Tab(id) => {
                 self.run_title_tab_menu(TitleTab::Session(id), action, window, cx)
             }
-            MenuTarget::PilotTab(id) => {
-                self.run_title_tab_menu(self.pilot_tab(id), action, window, cx)
-            }
+            MenuTarget::PilotTab(tab) => self.run_title_tab_menu(tab, action, window, cx),
             MenuTarget::AppTab(view) => {
                 self.run_title_tab_menu(TitleTab::App(view), action, window, cx)
             }
@@ -8075,9 +8073,10 @@ impl Shell {
                     let mark = Some(self.tab_project_mark(project, key.clone()));
                     let name = (w >= tab_colors::TAB_PROJECT_NAME_MIN_WIDTH)
                         .then(|| self.tab_project_name(project, key));
-                    let element = manager.update(cx, |m, cx| m.title_tab(id, w, mark, name, cx))?;
+                    let element = manager
+                        .update(cx, |m, cx| m.title_tab(id, tab.clone(), w, mark, name, cx))?;
                     let drag_id = tab.clone();
-                    let menu_id = id.clone();
+                    let menu_tab = tab.clone();
                     let dragging = dragged.as_ref() == Some(tab);
                     let element = div()
                         .id(SharedString::from(format!("pilot-tab-slot-{id}")))
@@ -8096,7 +8095,7 @@ impl Shell {
                             MouseButton::Right,
                             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                                 this.open_menu(
-                                    MenuTarget::PilotTab(menu_id.clone()),
+                                    MenuTarget::PilotTab(menu_tab.clone()),
                                     Anchor::Point(event.position),
                                     window,
                                     cx,
@@ -8896,8 +8895,8 @@ impl Render for Shell {
                     this.close_app_search(window, cx);
                     return;
                 }
-                if let Some(TitleTab::Pilot { id, .. }) = this.active_title_tab(cx) {
-                    this.close_pilot_tab(&id, window, cx);
+                if let Some(tab @ TitleTab::Pilot { .. }) = this.active_title_tab(cx) {
+                    this.close_pilot_tab(&tab, window, cx);
                     return;
                 }
                 // ⌘W in the focused dock closes its terminal.

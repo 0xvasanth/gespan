@@ -360,6 +360,50 @@ fn a_pinned_session_of_another_project_switches_to_it(cx: &mut TestAppContext) {
         .unwrap();
 }
 
+/// Every project's tabs share the strip, so a Pilot tab there may belong to
+/// another project: clicking it opens that tab and its project, not a new
+/// tab for the same Pilot in this one.
+#[gpui::test]
+fn clicking_another_projects_pilot_tab_opens_it(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, _, _) = window(cx);
+    let (pilot, tab) = pilot_in(window, "/work/another-project", cx);
+    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
+    settle(visual);
+    click(visual, format!("pilot-title-tab-{pilot}"));
+    window
+        .update(visual, |shell, _, cx| {
+            assert_eq!(shell.workspace.project, "/work/another-project");
+            assert_eq!(shell.active_title_tab(cx), Some(tab.clone()));
+            let pilots = shell
+                .workspace
+                .title_order
+                .iter()
+                .filter(|t| matches!(t, TitleTab::Pilot { id, .. } if *id == pilot))
+                .count();
+            assert_eq!(pilots, 1, "no second tab for the same Pilot");
+        })
+        .unwrap();
+}
+
+/// Its close button closes another project's Pilot tab too.
+#[gpui::test]
+fn closing_another_projects_pilot_tab_closes_it(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, _, _) = window(cx);
+    let (pilot, tab) = pilot_in(window, "/work/another-project", cx);
+    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
+    settle(visual);
+    assert!(drawn(visual, format!("pilot-title-tab-{pilot}")));
+    click(visual, "close-pilot-tab-button".into());
+    window
+        .update(visual, |shell, _, _| {
+            assert!(!shell.workspace.title_order.contains(&tab));
+            assert_eq!(shell.workspace.project, "/work/gespan");
+        })
+        .unwrap();
+}
+
 #[gpui::test]
 fn a_pinned_pilot_of_another_project_switches_to_it(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));

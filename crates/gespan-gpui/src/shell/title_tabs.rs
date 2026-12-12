@@ -47,32 +47,12 @@ impl Shell {
         }
     }
 
-    pub(crate) fn click_pilot_tab(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if std::mem::take(&mut self.skip_tab_click) {
-            return;
-        }
-        let tab = self.pilot_tab(id.into());
-        self.open_title_tab(&tab, window, cx);
-    }
     pub(super) fn tab_scope(&self) -> String {
         format!(
             "{}\0{}",
             path_key(&self.workspace.project),
             path_key(self.working_copy())
         )
-    }
-
-    pub(super) fn pilot_tab(&self, id: String) -> TitleTab {
-        TitleTab::Pilot {
-            id,
-            project: self.workspace.project.clone(),
-            worktree: self.working_copy().into(),
-        }
     }
 
     /// Every tab this scope shows, pinned ones first in pin order, then the
@@ -418,15 +398,6 @@ impl Shell {
             return true;
         }
         false
-    }
-
-    pub(crate) fn close_pilot_tab(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.close_title_tabs(&[self.pilot_tab(id.into())], None, window, cx);
     }
 
     pub(super) fn run_title_tab_menu(
@@ -966,10 +937,8 @@ mod tests {
         window
             .update(cx, |shell, w, cx| {
                 assert_eq!(shell.active_title_tab(cx), Some(pilot_feature.clone()));
-                let TitleTab::Pilot { id, .. } = &pilot_feature else {
-                    panic!("expected a Pilot");
-                };
-                shell.run_menu(MenuTarget::PilotTab(id.clone()), "others", None, w, cx);
+                let target = MenuTarget::PilotTab(pilot_feature.clone());
+                shell.run_menu(target, "others", None, w, cx);
                 assert_eq!(
                     shell.visible_tabs(cx).as_slice(),
                     std::slice::from_ref(&pilot_feature)
