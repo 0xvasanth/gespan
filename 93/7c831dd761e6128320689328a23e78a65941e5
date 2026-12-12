@@ -1,0 +1,25 @@
+crates/gespan-gpui/src/conversation/follow_up/queue.rs
+  s_ccdef1454d6646::t_ff431c3fed3262 1-45
+crates/gespan-gpui/src/conversation/git_actions.rs
+  s_ccdef1454d6646::t_ba0456b61e1a3c 830-869
+crates/gespan-gpui/src/conversation/follow_up.rs
+  s_ccdef1454d6646::t_ff431c3fed3262 5-6,149,421-424
+loq.toml
+  s_ccdef1454d6646::t_734a87553d053b 361
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "937c831dd761e6128320689328a23e78a65941e5",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
