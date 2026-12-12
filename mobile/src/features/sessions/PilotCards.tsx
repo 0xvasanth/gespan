@@ -1,4 +1,5 @@
 import * as Haptics from "expo-haptics";
+import { usePilotDocuments } from "@/features/connection/ConnectionProvider";
 import { router } from "expo-router";
 import { createContext, use, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
@@ -97,10 +98,14 @@ export function DocumentCard({ document }: { document: DocumentItem }) {
   const styles = useStyles();
   const colors = useColors();
   const visual = document.kind === "html" || document.kind === "visual";
+  // A desktop that can't send the document only names it.
+  const readable = usePilotDocuments();
   return (
     <View style={styles.list}>
       <Pressable
         accessibilityRole="button"
+        disabled={!readable}
+        accessibilityHint={readable ? undefined : "Open it on your desktop"}
         accessibilityLabel={`Open ${visual ? "visual" : "document"} ${document.title}`}
         onPress={() => openDocument(document.documentId, document.title)}
         style={({ pressed }) => [styles.document, pressed && styles.pressed]}

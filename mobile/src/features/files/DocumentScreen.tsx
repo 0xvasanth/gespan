@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { useConnection } from "@/features/connection/ConnectionProvider";
+import { useConnection, usePilotDocuments } from "@/features/connection/ConnectionProvider";
 import { VisualTree } from "@/features/visuals/VisualTree";
 import type { VisualNode } from "@/features/visuals/types";
 import { Markdown } from "@/features/sessions/Markdown";
@@ -39,9 +39,12 @@ export function DocumentScreen({
   const styles = useStyles();
   const colors = useColors();
   const { command } = useConnection();
+  const readable = usePilotDocuments();
   const [document, setDocument] = useState<PilotDocument | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
+  const error = readable ? loadError : "Open this document on your desktop.";
   useEffect(() => {
+    if (!readable) return;
     let disposed = false;
     command<PilotDocument>("pilot.document", { documentId })
       .then((value) => {
@@ -54,7 +57,7 @@ export function DocumentScreen({
     return () => {
       disposed = true;
     };
-  }, [command, documentId]);
+  }, [command, documentId, readable]);
   const visual = document?.kind === "html" || document?.kind === "visual";
 
   return (

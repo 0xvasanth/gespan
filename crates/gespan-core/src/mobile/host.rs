@@ -17,8 +17,17 @@ use std::{
 };
 use tokio::sync::oneshot;
 
-/// Methods the app answers. Pairing, leaving and the catalog are the host's.
-const APP_METHODS: &[&str] = &[
+/// Methods the host answers itself: pairing, leaving, the catalog, the
+/// session list and watching a conversation.
+pub const HOST_METHODS: &[&str] = &[
+    "device.enroll",
+    "device.leave",
+    "workspace.list",
+    "sessions.list",
+    "conversation.watch",
+];
+/// Methods the app answers. The app dispatches exactly these.
+pub const APP_METHODS: &[&str] = &[
     "conversation.read",
     "conversation.older",
     "models.list",
@@ -39,6 +48,11 @@ const APP_METHODS: &[&str] = &[
     "session.delete",
     "session.archive",
 ];
+/// What the catalog tells the phone this desktop answers, so it can hide
+/// what would call anything else.
+pub fn advertised_methods() -> Vec<&'static str> {
+    HOST_METHODS.iter().chain(APP_METHODS).copied().collect()
+}
 /// Under the phone's own wait, so it hears why rather than timing out.
 const REPLY_WAIT: Duration = Duration::from_secs(25);
 const MAX_PENDING: usize = 16;
@@ -553,6 +567,7 @@ impl MobileHost {
                     let mut catalog = inner.catalog.clone();
                     catalog["sessions"] = json!(recent_sessions(&catalog["sessions"]));
                     catalog["addresses"] = json!(addresses(&inner));
+                    catalog["methods"] = json!(advertised_methods());
                     return Ok(catalog);
                 }
                 "sessions.list" => return Ok(session_page(&inner.catalog["sessions"], &params)),

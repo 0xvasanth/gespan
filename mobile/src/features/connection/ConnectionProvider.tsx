@@ -29,6 +29,7 @@ import {
   type Desktop,
   type Identity,
 } from "./nativeLink";
+import { advertises, type AdvertisedMethod, type MobileMethod } from "./methods";
 import { normalizeSelection, type MobileSelection } from "./selection";
 
 export type Catalog = {
@@ -36,14 +37,12 @@ export type Catalog = {
   pilots: Pilot[];
   sessions: SessionSummary[];
   addresses?: Desktop["addresses"];
-  /** The desktop answers Pilot profiles, editing, reset, delete and create;
-   *  the older desktop app sends no such flag. */
-  pilotTools?: boolean;
+  /** The methods the desktop answers; the phone hides what would call one
+   *  it leaves out. Older desktops send none. */
+  methods?: string[];
   /** The desktop sends this phone push notifications once it registers;
    *  the older desktop app doesn't, and the phone posts its own. */
   push?: boolean;
-  /** The desktop reads and saves a Pilot's soul and memory for the phone. */
-  pilotFiles?: boolean;
 };
 const EMPTY: Catalog = { projects: [], pilots: [], sessions: [] };
 const PAIRING = "gespan.mobile.pairing";
@@ -62,7 +61,7 @@ type Connection = {
   refresh: () => Promise<void>;
   select: (selection: MobileSelection) => Promise<void>;
   disconnect: () => Promise<void>;
-  command: <T>(method: string, params?: object, id?: string) => Promise<T>;
+  command: <T>(method: MobileMethod, params?: object, id?: string) => Promise<T>;
 };
 const Context = createContext<Connection | null>(null);
 export function ConnectionProvider({ children }: { children: ReactNode }) {
@@ -254,7 +253,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   }, []);
   const command = useCallback(
     async <T,>(
-      method: string,
+      method: MobileMethod,
       params: object = {},
       id?: string,
     ): Promise<T> => {
@@ -345,10 +344,24 @@ function deviceName() {
 /** Whether the desktop can show and change a Pilot's profile, reset or delete
  *  it, and make new ones; where it can't, the phone leaves them out. */
 export function usePilotTools() {
-  return useConnection().catalog.pilotTools === true;
+  const { catalog } = useConnection();
+  return PILOT_TOOLS.every((method) => advertises(catalog, method));
 }
+const PILOT_TOOLS: AdvertisedMethod[] = [
+  "pilot.profile",
+  "pilot.update",
+  "pilot.reset",
+  "pilot.delete",
+  "pilot.create",
+];
 
 /** Whether the desktop lets the phone edit a Pilot's soul and memory. */
 export function usePilotFiles() {
-  return useConnection().catalog.pilotFiles === true;
+  const { catalog } = useConnection();
+  return advertises(catalog, "pilot.file") && advertises(catalog, "pilot.saveFile");
+}
+
+/** Whether the desktop opens a Pilot's documents for the phone. */
+export function usePilotDocuments() {
+  return advertises(useConnection().catalog, "pilot.document");
 }

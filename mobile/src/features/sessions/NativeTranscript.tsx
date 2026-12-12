@@ -23,7 +23,7 @@ import {
 } from "react-native";
 import { withTiming } from "react-native-reanimated";
 
-import { useConnection } from "@/features/connection/ConnectionProvider";
+import { useConnection, usePilotDocuments } from "@/features/connection/ConnectionProvider";
 import { hasNativeTranscript } from "@/features/connection/nativeLink";
 import { useCollapsedToolCalls } from "@/features/settings/toolCalls";
 import {
@@ -96,6 +96,7 @@ export function NativeTranscript({
   pushed?: boolean;
 }) {
   const { pairing } = useConnection();
+  const documents = usePilotDocuments();
   const { pending, onStatus } = useNativeTranscript(conversationId);
   const layout = useSessionLayout();
   const colors = useColors();
@@ -217,7 +218,7 @@ export function NativeTranscript({
         setHeld({ text: action.text, role: action.role ?? "agent", id: action.id ?? "" });
       } else if (action.type === "choice" && action.text) {
         choose?.(action.text);
-      } else if (action.type === "document" && action.documentId) {
+      } else if (action.type === "document" && action.documentId && documents) {
         openDocument(action.documentId, action.title);
       } else if (action.type === "session" && action.sessionId && action.projectId) {
         openSession(action.projectId, action.sessionId, action.title);
@@ -228,7 +229,7 @@ export function NativeTranscript({
           void Linking.openURL(action.url).catch(() => {});
       }
     },
-    [choose, openFile, openSession, showError],
+    [choose, documents, openFile, openSession, showError],
   );
   useEffect(() => {
     if (!jump || !focused) return;
