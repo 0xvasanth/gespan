@@ -590,7 +590,7 @@ max_lines = 1886
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/notifications.rs"
-max_lines = 1679
+max_lines = 1599
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/orchestration.rs"
