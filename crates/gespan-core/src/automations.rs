@@ -920,7 +920,7 @@ impl Service {
                 system::check_user_change(previous, &automation)?;
             }
         }
-        let system = system.or_else(|| previous.as_ref().and_then(|value| value.system.clone()));
+        let system = system.or_else(|| system::kept_role(previous.as_ref(), automation.enabled));
         // An automation belongs to one project for its whole life, so an event
         // always maps to the one automation set up for it there. Running it
         // somewhere else is a new automation (the editor's Duplicate).
