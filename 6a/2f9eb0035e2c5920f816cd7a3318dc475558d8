@@ -1,0 +1,39 @@
+mobile/src/features/models/ModelPicker.tsx
+  s_0da20b58a4758d::t_630b534157e536 260
+crates/gespan-gpui/src/mobile/usage.rs
+  s_0da20b58a4758d::t_7565ca10e25bfd 1,7-23,42-78,83,122-138
+  s_0da20b58a4758d::t_74fb21b08a060e 79-82
+  s_0da20b58a4758d::t_8988714ffea36c 2-6,24-41,84-121
+crates/gespan-gpui/src/mobile/mod.rs
+  s_0da20b58a4758d::t_7565ca10e25bfd 6
+mobile/src/features/models/useAccountUsage.ts
+  s_0da20b58a4758d::t_83d874c9376391 27-29,34-35
+loq.toml
+  s_0da20b58a4758d::t_90c9053557a90d 153,161,165,417
+  s_0da20b58a4758d::t_2953e0e47c56f9 581
+mobile/src/features/models/types.ts
+  s_0da20b58a4758d::t_83d874c9376391 44,50-51
+crates/gespan-gpui/src/shell/mobile_host.rs
+  s_0da20b58a4758d::t_6e826a573bd75e 1624,1633,1639
+  s_0da20b58a4758d::t_4b329f045ab5c6 7,1558,1575-1577,1625
+  s_0da20b58a4758d::t_6659f53537595d 1483-1489,1494,1583-1587
+mobile/tests/accountUsage.test.tsx
+  s_0da20b58a4758d::t_56ebb2eb334a06 40-41,44,46,140-151
+  s_0da20b58a4758d::t_b74631f2bfd22b 152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a2f9eb0035e2c5920f816cd7a3318dc475558d8",
+  "prompts": {},
+  "sessions": {
+    "s_0da20b58a4758d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9df7b84-54d2-45d0-aa24-85fdfe81d8e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
