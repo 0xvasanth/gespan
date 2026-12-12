@@ -1,0 +1,24 @@
+crates/gespan-core/src/automations.rs
+  s_ed0fd23022e464::t_15cf6edb9b4b06 923
+crates/gespan-core/src/automations/system.rs
+  s_ed0fd23022e464::t_15cf6edb9b4b06 330-331
+  s_ed0fd23022e464::t_69b9e9a2f556ad 886,891
+  s_ed0fd23022e464::t_8aa8e2dd9c03c3 337,843-885,887-890,892-896
+  s_ed0fd23022e464::t_a80bca7b0b33f9 327-329,332-336,338-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "78b31897d4c111a818186f5919ee5e6715a3d4f0",
+  "prompts": {},
+  "sessions": {
+    "s_ed0fd23022e464": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a6d3d5e-8e2f-4090-a081-cbe275a25474",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
