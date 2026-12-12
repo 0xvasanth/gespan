@@ -188,3 +188,34 @@ fn a_host_that_refuses_leaves_the_session_as_it_was() {
     );
     assert!(is_open(id), "a refused delete keeps tool access");
 }
+
+#[test]
+fn pinning_a_mixed_selection_sends_only_the_remote_session_to_its_host() {
+    let dir = Directory::new();
+    let store = dir.store();
+    let remote = hosted(&store);
+    let local = locked(&store).unwrap().create("codex", "/p").unwrap().id;
+    let (sent_tx, sent) = mpsc::channel();
+    let host = Host::new(move |request| {
+        sent_tx.send(request.clone()).unwrap();
+        Some(json!({}))
+    });
+    let client = host.client.clone();
+    sessions::pin(&store, move || Ok(client.clone()), &[local, remote], true).unwrap();
+    let requests: Vec<Value> = sent.try_iter().collect();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0]["method"], "sessions.update");
+    let params = &requests[0]["params"];
+    assert_eq!(
+        (params["sessionId"].clone(), params["pinned"].clone()),
+        (json!("host-session"), json!(true))
+    );
+    let listed = locked(&store).unwrap().sessions().unwrap();
+    assert!(
+        listed
+            .iter()
+            .filter(|s| [local, remote].contains(&s.id))
+            .all(|s| s.pinned)
+    );
+    assert!(saved(&store, remote).summary.pinned);
+}
