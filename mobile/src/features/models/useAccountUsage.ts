@@ -24,11 +24,15 @@ type UsageResponse = { accounts: Record<string, AccountUsageSnapshot> };
 export function useAccountUsage(
   projectId: string | undefined,
   provider: string | undefined,
+  /** What the desktop's agent list says; older desktops don't say, and
+   *  report usage only for Claude and Codex. */
+  hasUsage?: boolean,
 ) {
   const { command, pairing } = useConnection();
   const desktop = pairing?.desktop.fingerprint;
   const enabled =
-    !!projectId && (provider === "claude" || provider === "codex");
+    !!projectId &&
+    (hasUsage ?? (provider === "claude" || provider === "codex"));
   const key = `${desktop}\n${projectId}\n${provider}`;
   const [state, setState] = useState<{
     key: string;

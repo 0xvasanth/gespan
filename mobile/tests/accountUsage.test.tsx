@@ -37,13 +37,13 @@ function deferred<T>() {
 describe("mobile usage refresh", () => {
   let root: ReturnType<typeof createRoot>;
   let usage: ReturnType<typeof useAccountUsage>;
-  function Probe({ provider }: { provider: string }) {
-    usage = useAccountUsage("project", provider);
+  function Probe({ provider, hasUsage }: { provider: string; hasUsage?: boolean }) {
+    usage = useAccountUsage("project", provider, hasUsage);
     return null;
   }
-  const render = (provider = "codex") =>
+  const render = (provider = "codex", hasUsage?: boolean) =>
     act(async () => {
-      root.render(<Probe provider={provider} />);
+      root.render(<Probe provider={provider} hasUsage={hasUsage} />);
       await Promise.resolve();
     });
   beforeEach(() => {
@@ -136,5 +136,18 @@ describe("mobile usage refresh", () => {
     await render("pi");
     expect(desktop.command).not.toHaveBeenCalled();
     expect(usage.refreshing).toBe(false);
+  });
+
+  it("usage is fetched when the provider says it has usage", async () => {
+    await render("cursor", true);
+    expect(desktop.command).toHaveBeenCalledWith("accounts.usage", {
+      projectId: "project",
+      provider: "cursor",
+    });
+    expect(usage.accounts.default.status.label).toBe("Ready");
+    desktop.command.mockClear();
+    await render("claude", false);
+    expect(desktop.command).not.toHaveBeenCalled();
+    expect(usage.accounts).toEqual({});
   });
 });

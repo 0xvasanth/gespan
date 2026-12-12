@@ -3,3 +3,4 @@
 pub(crate) mod catalog;
 pub(crate) mod project;
 pub(crate) mod transcript;
+pub(crate) mod usage;

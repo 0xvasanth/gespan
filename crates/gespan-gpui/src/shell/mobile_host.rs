@@ -4,7 +4,7 @@
 use super::*;
 use crate::{
     accounts::Tone,
-    mobile::{catalog as mobile_catalog, project, transcript as turns},
+    mobile::{catalog as mobile_catalog, project, transcript as turns, usage as mobile_usage},
     pickers,
 };
 use gespan_core::{
@@ -1480,12 +1480,18 @@ impl Shell {
         };
         let hidden = self.workspace.preferences.hidden_providers.clone();
         let center = crate::accounts::get(cx).map(|c| c.read(cx));
-        let account_kinds = [Kind::Claude, Kind::Codex];
+        // Agents that switch accounts, and every agent that reports usage.
+        let account_kinds: Vec<Kind> = Kind::ALL
+            .into_iter()
+            .filter(|k| {
+                gespan_core::accounts::supports_profiles(*k) || gespan_core::usage::has_usage(*k)
+            })
+            .collect();
         let accounts: Vec<Value> = center
             .map(|center| {
                 account_kinds
                     .iter()
-                    .flat_map(|kind| center.book.list(*kind))
+                    .flat_map(|kind| mobile_usage::phone_accounts(*kind, center.book.list(*kind)))
                     .map(|a| {
                         let mut value =
                             json!({"id": a.id, "provider": a.provider, "label": a.label});
@@ -1549,7 +1555,7 @@ impl Shell {
                 current["providerAccountId"] = json!(account);
             }
             json!({
-                "harnesses": harnesses.iter().map(|k| json!({"id": k.id(), "label": k.label()})).collect::<Vec<_>>(),
+                "harnesses": harnesses.iter().map(|k| mobile_usage::harness(*k)).collect::<Vec<_>>(),
                 "models": models,
                 "runtimeModes": crate::conversation::mobile_access_modes()
                     .map(|(id, label, hint)| json!({"id": id, "label": label, "hint": hint}))
@@ -1566,26 +1572,19 @@ impl Shell {
     /// The desktop footer's usage windows for a provider's accounts, from the
     /// same cache; only an explicit refresh probes again.
     fn mobile_usage(&mut self, request: Request, cx: &mut Context<Self>) {
-        let kind = match request.params["provider"].as_str() {
-            Some("claude") => Kind::Claude,
-            Some("codex") => Kind::Codex,
-            _ => {
-                return request.reply(Err(
-                    "Usage is only available for Claude Code and Codex accounts".into(),
-                ));
-            }
+        let kind = match mobile_usage::usage_kind(request.params["provider"].as_str()) {
+            Ok(kind) => kind,
+            Err(error) => return request.reply(Err(error)),
         };
         let Some(center) = crate::accounts::get(cx) else {
             return request.reply(Ok(json!({"accounts": {}})));
         };
         let refresh = request.params["refresh"] == true;
-        let accounts: Vec<String> = center
-            .read(cx)
-            .book
-            .list(kind)
-            .into_iter()
-            .map(|a| a.id)
-            .collect();
+        let accounts: Vec<String> =
+            mobile_usage::phone_accounts(kind, center.read(cx).book.list(kind))
+                .into_iter()
+                .map(|a| a.id)
+                .collect();
         center.update(cx, |center, cx| {
             for id in &accounts {
                 let key = crate::accounts::Key::new(kind, center.profile(id), None);
@@ -1622,13 +1621,8 @@ impl Shell {
                         let meters: Vec<Value> = snapshot
                             .into_iter()
                             .flat_map(|s| s.plan_windows())
-                            .filter_map(|window| {
-                                let title = match window.minutes {
-                                    300 => "5h",
-                                    10_080 => "Weekly",
-                                    43_200 => "Monthly",
-                                    _ => return None,
-                                };
+                            .map(|window| {
+                                let title = mobile_usage::meter_title(window);
                                 let used = window.used_percent.clamp(0., 100.);
                                 let percent = if show_remaining { 100. - used } else { used };
                                 let reset = match window.resets_at {
@@ -1636,13 +1630,13 @@ impl Shell {
                                     Some(at) if at <= now => "reset due".into(),
                                     Some(at) => format!("Resets in {}", gespan_core::usage::duration(at - now)),
                                 };
-                                Some(json!({
+                                json!({
                                     "title": title,
                                     "usedPercent": used,
                                     "percent": percent,
                                     "label": format!("{percent:.0}% {}", if show_remaining { "left" } else { "used" }),
                                     "reset": reset,
-                                }))
+                                })
                             })
                             .collect();
                         (
