@@ -590,7 +590,7 @@ max_lines = 1679
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/orchestration.rs"
-max_lines = 1661
+max_lines = 1051
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/quick_open.rs"

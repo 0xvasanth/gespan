@@ -546,3 +546,52 @@ fn an_instruction_told_every_run_reports_even_with_nothing_to_say(cx: &mut TestA
     assert!(scheduler::instruction_prompt(&needed).contains("NOTHING_TO_REPORT"));
     assert!(scheduler::instruction_prompt(&every).contains(&every.instructions));
 }
+
+#[gpui::test]
+fn a_held_habit_run_keeps_its_mailbox_and_reports_after_resume(cx: &mut TestAppContext) {
+    use crate::runtime::outcome::TurnOutcome;
+    let s = setup(cx);
+    let run = habit_run(&s, cx);
+    let settle = |outcome: Option<TurnOutcome>, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                m.running[&run].view.update(cx, |v, _| {
+                    v.busy = false;
+                    v.last_outcome = outcome;
+                });
+                m.habit_changed(run, cx);
+            })
+        });
+        cx.run_until_parked();
+    };
+    cx.update(|cx| {
+        s.manager.update(cx, |m, _| {
+            m.running.get_mut(&run).unwrap().mailbox.push(Message {
+                sent_at: None,
+                id: pilot::new_id(),
+                text: "A child report".into(),
+                internal: true,
+                error: None,
+                attachments: Vec::new(),
+                report: Vec::new(),
+            });
+        })
+    });
+    settle(Some(TurnOutcome::Held), cx);
+    cx.update(|cx| {
+        let manager = s.manager.read(cx);
+        // Held: nothing taken from the mailbox, and the run is still on.
+        assert_eq!(manager.running[&run].mailbox.len(), 1);
+    });
+    // Resumed with nothing to continue: the mailbox goes out first.
+    settle(None, cx);
+    cx.update(|cx| {
+        let manager = s.manager.read(cx);
+        assert!(
+            manager
+                .running
+                .get(&run)
+                .is_none_or(|r| r.mailbox.is_empty())
+        );
+    });
+}

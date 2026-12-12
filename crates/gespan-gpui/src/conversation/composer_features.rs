@@ -566,6 +566,10 @@ impl Conversation {
         let start = rows.iter().rposition(|row| row.role == "user").unwrap_or(0);
         gespan_core::response::prose(&rows[start..])
     }
+    #[cfg(test)]
+    pub(crate) fn set_status_for_test(&mut self, status: &str) {
+        self.status = status.into();
+    }
     /// Its last turn was held: it has not finished, so nothing settles yet.
     pub(crate) fn turn_held(&self) -> bool {
         self.last_outcome == Some(crate::runtime::outcome::TurnOutcome::Held)
