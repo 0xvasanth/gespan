@@ -1070,19 +1070,18 @@ impl Inbox {
             });
         })
         .child(super::ui::caption("ADD TO YOUR REPOS"))
-        .children(repos.into_iter().enumerate().map(|(ix, repo)| {
-            let provider = rows
-                .iter()
-                .find(|item| item.repo.eq_ignore_ascii_case(&repo))
-                .map(|item| item.provider.clone())
-                .unwrap_or_else(|| "github".into());
-            let label = repo.clone();
-            super::ui::menu_action_owned(format!("git-add-repo-{ix}"), label, "plus").on_click(
-                cx.listener(move |this, _, _, cx| {
-                    this.add_repo(provider.clone(), repo.clone(), cx)
+        .children(
+            gespan_core::inbox::repos_to_add(&rows, repos)
+                .into_iter()
+                .enumerate()
+                .map(|(ix, (provider, repo))| {
+                    let label = repo.clone();
+                    super::ui::menu_action_owned(format!("git-add-repo-{ix}"), label, "plus")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.add_repo(provider.clone(), repo.clone(), cx)
+                        }))
                 }),
-            )
-        }))
+        )
         .into_any_element()
     }
 

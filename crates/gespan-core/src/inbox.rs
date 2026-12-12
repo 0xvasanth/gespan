@@ -16,6 +16,8 @@ pub mod events;
 pub(crate) mod github_poll;
 pub use github_poll::is_throttled;
 pub mod polish;
+mod providers;
+pub use providers::{is_tracker, provider_label, repos_to_add, PROVIDERS};
 pub mod queue;
 pub mod review;
 pub use review::{CheckSummary, LineComment, LineRef, RepoHit, Review, Side, Verdict};
@@ -43,21 +45,6 @@ use std::{
 
 /// The most tracker text a work prompt carries, in characters.
 const MAX_PROMPT_TEXT: usize = 200_000;
-
-pub const PROVIDERS: [&str; 5] = ["github", "linear", "jira", "gitlab", "azuredevops"];
-pub fn provider_label(provider: &str) -> &'static str {
-    match provider {
-        "linear" => "Linear",
-        "jira" => "Jira",
-        "plane" => "Plane",
-        "gitlab" => "GitLab",
-        "azuredevops" => "ADO",
-        _ => "GitHub",
-    }
-}
-pub fn is_tracker(provider: &str) -> bool {
-    matches!(provider, "linear" | "jira")
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1021,8 +1008,9 @@ impl Service {
     pub fn hosts(&self) -> HostFactory {
         HostFactory::new(self.data_dir.clone(), self.cwd.clone())
     }
-    fn git_host(&self, provider: &str) -> Option<Box<dyn PullRequestHost>> {
-        self.hosts().host(provider)
+    /// The git host a row is on; see [`Item::provider_id`].
+    pub fn host_for(&self, item: &Item) -> Result<Box<dyn PullRequestHost>, String> {
+        self.hosts().require(item.provider_id()?)
     }
     pub fn connect(
         &self,
@@ -1218,12 +1206,8 @@ impl Service {
                 self.data_dir.clone(),
                 item.identifier.clone(),
             )?),
-            _ => self.host_of(item)?.details(item),
+            _ => self.host_for(item)?.details(item),
         }
-    }
-    /// The git host an item is on.
-    fn host_of(&self, item: &Item) -> Result<Box<dyn PullRequestHost>, String> {
-        self.hosts().require(&item.provider)
     }
     pub fn thread(&self, item: &Item) -> Result<Thread, String> {
         match item.provider.as_str() {
@@ -1235,7 +1219,7 @@ impl Service {
                 self.data_dir.clone(),
                 item.identifier.clone(),
             )?),
-            _ => self.host_of(item)?.thread(item),
+            _ => self.host_for(item)?.thread(item),
         }
     }
     pub fn comment(&self, item: &Item, body: String, reply_to: String) -> Result<String, String> {
@@ -1246,7 +1230,7 @@ impl Service {
             "jira" => {
                 jira::jira_issue_comment(self.data_dir.clone(), item.identifier.clone(), body)
             }
-            _ => self.host_of(item)?.comment(item, body, reply_to),
+            _ => self.host_for(item)?.comment(item, body, reply_to),
         }
     }
     /// Marks a review thread resolved, or open again, on its host.
@@ -1256,25 +1240,25 @@ impl Service {
         thread_id: &str,
         resolved: bool,
     ) -> Result<(), String> {
-        match self.git_host(&item.provider) {
-            Some(host) => host.resolve_thread(item, thread_id, resolved),
-            None => Err("This host has no resolving".into()),
+        match self.host_for(item) {
+            Ok(host) => host.resolve_thread(item, thread_id, resolved),
+            Err(_) => Err("This host has no resolving".into()),
         }
     }
     pub fn diff(&self, item: &Item) -> Result<Diff, String> {
         self.diff_context(item, false)
     }
     pub fn diff_context(&self, item: &Item, full_context: bool) -> Result<Diff, String> {
-        match self.git_host(&item.provider) {
-            Some(host) => host.diff(item, full_context),
-            None => Err("This issue has no pull request diff".into()),
+        match self.host_for(item) {
+            Ok(host) => host.diff(item, full_context),
+            Err(_) => Err("This issue has no pull request diff".into()),
         }
     }
     pub fn checks(&self, item: &Item) -> Result<Checks, String> {
-        self.host_of(item)?.checks(item)
+        self.host_for(item)?.checks(item)
     }
     pub fn action(&self, item: &Item, action: &str) -> Result<Item, String> {
-        self.host_of(item)?.action(item, action)
+        self.host_for(item)?.action(item, action)
     }
 }
 pub(super) fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
