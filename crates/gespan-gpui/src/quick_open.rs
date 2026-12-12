@@ -43,37 +43,76 @@ pub(crate) fn hold_label(cx: &gpui::App) -> &'static str {
         "Hold everything"
     }
 }
-const COMMANDS: &[(Command, &str, &str)] = &[
-    (Command::New, "New conversation", "⌘N"),
-    (Command::Project, "Open project", "⌘O"),
-    (Command::Model, "Switch model", "⌘."),
-    (Command::Settings, "Open settings", "⌘,"),
-    (Command::Sidebar, "Toggle sidebar", "⌘B"),
-    (Command::Panel, "Toggle files and changes", "⌘⇧B"),
-    (Command::Terminal, "Toggle terminal", "⌘J"),
-    (
-        Command::WorkspaceStyle,
-        "Switch rounded or boxy workspace",
-        "⌘⌥L",
-    ),
-    (Command::Plan, "Toggle Plan mode", ""),
-    (Command::Orchestrator, "Toggle Orchestrator", ""),
-    (Command::LinkTicket, "Link ticket…", ""),
-    (
-        Command::NewSessionFromTicket,
-        "New session from ticket…",
-        "",
-    ),
-    (Command::NewCardFromTicket, "New card from ticket…", ""),
-    (Command::CreateCard, "Create card", ""),
-    (Command::GoToBoard, "Go to board", ""),
-    (Command::SwitchBoard, "Switch board…", ""),
-    (Command::GoToRuns, "Go to all runs", ""),
-    (Command::OpenLogs, "Open logs folder", ""),
-    (Command::CopyDiagnostics, "Copy diagnostics", ""),
-    (Command::ReportIssue, "Report an issue", ""),
-    (Command::RunSetup, "Run setup again", ""),
-    (Command::Hold, "Hold everything", "⌘⇧H"),
+impl Command {
+    /// The action whose keys the palette shows for this command, and which it
+    /// dispatches (Hold dispatches the menu's Hold, which asks first).
+    pub(crate) fn action(self) -> Option<Box<dyn gpui::Action>> {
+        use crate::shell::{
+            NewCodex, OpenSettings, SwitchModel, SwitchProject, ToggleHold, ToggleRightPanel,
+            ToggleSidebar, ToggleTerminal, ToggleWorkspaceStyle,
+        };
+        Some(match self {
+            Command::New => Box::new(NewCodex),
+            Command::Project => Box::new(SwitchProject),
+            Command::Model => Box::new(SwitchModel),
+            Command::Settings => Box::new(OpenSettings),
+            Command::Sidebar => Box::new(ToggleSidebar),
+            Command::Panel => Box::new(ToggleRightPanel),
+            Command::Terminal => Box::new(ToggleTerminal),
+            Command::WorkspaceStyle => Box::new(ToggleWorkspaceStyle),
+            Command::ReportIssue => Box::new(crate::report::ReportIssue),
+            Command::Hold => Box::new(ToggleHold),
+            Command::Plan
+            | Command::Orchestrator
+            | Command::LinkTicket
+            | Command::NewSessionFromTicket
+            | Command::NewCardFromTicket
+            | Command::CreateCard
+            | Command::GoToBoard
+            | Command::SwitchBoard
+            | Command::GoToRuns
+            | Command::OpenLogs
+            | Command::CopyDiagnostics
+            | Command::RunSetup => return None,
+        })
+    }
+    /// The first key the live keymap binds to this command, or nothing.
+    fn shortcut(self, cx: &gpui::App) -> String {
+        let Some(action) = self.action() else {
+            return String::new();
+        };
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        keymap
+            .bindings_for_action(action.as_ref())
+            .next()
+            .map(crate::settings::binding_label)
+            .unwrap_or_default()
+    }
+}
+const COMMANDS: &[(Command, &str)] = &[
+    (Command::New, "New conversation"),
+    (Command::Project, "Switch project"),
+    (Command::Model, "Switch model"),
+    (Command::Settings, "Open settings"),
+    (Command::Sidebar, "Toggle sidebar"),
+    (Command::Panel, "Toggle files and changes"),
+    (Command::Terminal, "Toggle terminal"),
+    (Command::WorkspaceStyle, "Switch rounded or boxy workspace"),
+    (Command::Plan, "Toggle Plan mode"),
+    (Command::Orchestrator, "Toggle Orchestrator"),
+    (Command::LinkTicket, "Link ticket…"),
+    (Command::NewSessionFromTicket, "New session from ticket…"),
+    (Command::NewCardFromTicket, "New card from ticket…"),
+    (Command::CreateCard, "Create card"),
+    (Command::GoToBoard, "Go to board"),
+    (Command::SwitchBoard, "Switch board…"),
+    (Command::GoToRuns, "Go to all runs"),
+    (Command::OpenLogs, "Open logs folder"),
+    (Command::CopyDiagnostics, "Copy diagnostics"),
+    (Command::ReportIssue, "Report an issue"),
+    (Command::RunSetup, "Run setup again"),
+    (Command::Hold, "Hold everything"),
 ];
 pub(crate) enum Picked {
     File(String),
@@ -176,25 +215,21 @@ impl QuickOpen {
         self.rows = if let Some(query) = query.strip_prefix('>') {
             let mut commands: Vec<_> = COMMANDS
                 .iter()
-                .map(|&(command, label, hint)| {
+                .map(|&(command, label)| {
                     let label = if matches!(command, Command::Hold) {
                         hold_label(cx)
                     } else {
                         label
                     };
-                    (command, label, hint)
+                    (command, label)
                 })
-                .filter_map(|(command, label, hint)| {
+                .filter_map(|(command, label)| {
                     composer::score(query.trim(), label).map(|score| {
                         (
                             score,
                             Row {
                                 label: label.into(),
-                                detail: if cfg!(target_os = "macos") {
-                                    hint.into()
-                                } else {
-                                    hint.replace('⌘', "Ctrl+").replace('⇧', "Shift+")
-                                },
+                                detail: command.shortcut(cx),
                                 path: None,
                                 command: Some(command),
                                 action: None,

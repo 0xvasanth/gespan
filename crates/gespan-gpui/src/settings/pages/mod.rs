@@ -31,8 +31,10 @@ pub(super) use dictation::DictationState;
 pub(super) use general::version_pill;
 pub(super) use herdr_machines::HerdrMachinesState;
 #[cfg(test)]
+pub(crate) use keybindings::shortcut_label;
+#[cfg(test)]
 pub(super) use keybindings::{BINDINGS, by_area, key_caps};
-pub(crate) use keybindings::{command_shortcut, shortcut_label};
+pub(crate) use keybindings::{binding_label, command_shortcut};
 pub(super) use mobile::MobileState;
 #[cfg(test)]
 pub(super) use providers::install_command;
