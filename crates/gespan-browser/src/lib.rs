@@ -1140,9 +1140,9 @@ impl BrowserHost {
     ) {
         let reported = {
             let mut attempt = self.attempt();
+            let current = attempt.current(generation);
             #[cfg(test)]
             self.pauses.at(attempt::Pause::Reporting);
-            let current = attempt.current(generation);
             if current {
                 attempt.set(state, detail, browser, last_error);
             }

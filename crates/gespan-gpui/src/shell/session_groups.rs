@@ -673,7 +673,7 @@ impl Shell {
                         view.update(cx, |s, _| s.summary.pinned = pinned);
                     }
                 }
-                self.session_patch("pin the session", ids, SessionPatch::pinned(pinned), cx);
+                self.save_pins(ids, pinned, cx);
                 self.invalidate_chrome(cx);
             }
             "rename" => self.start_rename(RenameTarget::Session(id), window, cx),

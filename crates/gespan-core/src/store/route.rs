@@ -28,8 +28,8 @@ pub(crate) enum Route {
 
 /// The host connections. Asked for only when a session is remote, so local
 /// sessions work without them.
-pub trait Connect: FnOnce() -> Result<Arc<Connections>, String> {}
-impl<F: FnOnce() -> Result<Arc<Connections>, String>> Connect for F {}
+pub trait Connect: Fn() -> Result<Arc<Connections>, String> {}
+impl<F: Fn() -> Result<Arc<Connections>, String>> Connect for F {}
 
 /// The metadata fields one change sets; `None` leaves a field alone.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -101,7 +101,8 @@ impl SessionPatch {
 }
 
 /// Archives or restores a session. Archiving ends its tool and browser
-/// access, before the store records it.
+/// access once the store records it, so a turn starting meanwhile sees the
+/// session archived; access ends even if that write fails.
 pub fn archive(
     db: &Mutex<Store>,
     connect: impl Connect,
@@ -113,6 +114,28 @@ pub fn archive(
             end_access(id);
         }
     })
+}
+
+/// Pins or unpins sessions: the local ones in one write, each remote one
+/// through its host.
+pub fn pin(
+    db: &Mutex<Store>,
+    connect: impl Connect,
+    ids: &[i64],
+    pinned: bool,
+) -> Result<(), String> {
+    let local: Vec<i64> = {
+        let store = lock(db)?;
+        let is_local = |id: &&i64| matches!(store.route(**id), Ok(Route::Local));
+        ids.iter().filter(is_local).copied().collect()
+    };
+    if !local.is_empty() {
+        lock(db)?.shared_pins(&local, pinned)?;
+    }
+    for id in ids.iter().filter(|id| !local.contains(id)) {
+        update(db, &connect, *id, &SessionPatch::pinned(pinned), || {})?;
+    }
+    Ok(())
 }
 
 /// Changes a session's title, pin or work item.
@@ -149,7 +172,9 @@ pub fn delete(db: &Mutex<Store>, connect: impl Connect, id: i64) -> Result<(), S
 
 /// A session's transcript; a remote one is read from its host.
 pub fn load(db: &Mutex<Store>, connect: impl Connect, id: i64) -> Result<Transcript, String> {
-    let (session_id, environment) = match lock(db)?.route(id)? {
+    // Its own statement, so the guard is gone before an arm locks again.
+    let route = lock(db)?.route(id)?;
+    let (session_id, environment) = match route {
         Route::Local => return lock(db)?.load(id),
         Route::Unsent => return Ok(Transcript::default()),
         Route::Remote {
@@ -165,18 +190,20 @@ pub fn load(db: &Mutex<Store>, connect: impl Connect, id: i64) -> Result<Transcr
     Store::project_remote_history(&snapshot).map(|(history, _)| history)
 }
 
-/// The host part of a change, then `before_write`, then the store's part.
+/// The host part of a change, then the store's part, then `after_write`
+/// with the store unlocked, whether or not the write succeeded.
 fn update(
     db: &Mutex<Store>,
     connect: impl Connect,
     id: i64,
     patch: &SessionPatch,
-    before_write: impl FnOnce(),
+    after_write: impl FnOnce(),
 ) -> Result<(), String> {
     let route = lock(db)?.route(id)?;
     send(&route, connect, patch)?;
-    before_write();
-    lock(db)?.write_patch(id, &route, patch)
+    let written = lock(db).and_then(|store| store.write_patch(id, &route, patch));
+    after_write();
+    written
 }
 
 fn send(route: &Route, connect: impl Connect, patch: &SessionPatch) -> Result<(), String> {
@@ -276,5 +303,49 @@ impl Store {
         let route = self.route(id)?;
         send(&route, crate::remote::default_connections, patch)?;
         self.write_patch(id, &route, patch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transcript::Row;
+
+    /// Local sessions never ask for connections, and nothing here locks the
+    /// store twice on one thread (a held guard would hang the test).
+    #[test]
+    fn local_sessions_change_and_load_without_connections() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&dir.path().join("native.db")).unwrap();
+        let (a, b) = (
+            store.create("codex", "/p").unwrap().id,
+            store.create("codex", "/p").unwrap().id,
+        );
+        let rows = vec![Row {
+            role: "user".into(),
+            text: "Keep me".into(),
+            first: true,
+            sent_at: None,
+        }];
+        store.write_rows(a, 0, &rows).unwrap();
+        let db = Mutex::new(store);
+        let none = || Err::<Arc<Connections>, _>("no connections".to_string());
+        assert_eq!(load(&db, none, a).unwrap().rows, rows);
+        patch(&db, none, a, &SessionPatch::title("Renamed")).unwrap();
+        pin(&db, none, &[a, b], true).unwrap();
+        archive(&db, none, b, true).unwrap();
+        let listed = db.lock().unwrap().sessions().unwrap();
+        let find = |id| listed.iter().find(|s| s.id == id).unwrap().clone();
+        assert_eq!(find(a).title, "Renamed");
+        assert!(find(a).pinned && find(b).pinned);
+        assert!(find(b).archived && !find(a).archived);
+        delete(&db, none, a).unwrap();
+        assert!(db
+            .lock()
+            .unwrap()
+            .sessions()
+            .unwrap()
+            .iter()
+            .all(|s| s.id != a));
     }
 }

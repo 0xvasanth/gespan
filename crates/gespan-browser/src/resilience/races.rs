@@ -46,8 +46,11 @@ fn a_stale_attempt_never_overwrites_off() {
     let on = toggle(true);
     reached.recv_timeout(Duration::from_secs(5)).unwrap();
     let off = toggle(false);
-    // Off waits for the report it races, or, unguarded, passes it.
-    let _ = finishes(&off, Duration::from_millis(500));
+    // Off waits for the report it races: unguarded, it would pass it.
+    assert!(
+        !finishes(&off, Duration::from_millis(500)),
+        "Off ran during the report"
+    );
     release.send(()).unwrap();
     on.join().unwrap();
     off.join().unwrap();

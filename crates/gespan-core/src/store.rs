@@ -15,7 +15,7 @@ mod provider_ids;
 mod remote;
 mod remote_legacy;
 mod route;
-pub use route::{archive, delete, load, patch, Connect, SessionPatch};
+pub use route::{archive, delete, load, patch, pin, Connect, SessionPatch};
 pub(crate) mod schema;
 pub use remote::{RemoteProject, RemoteSession, RemoteUpload};
 pub(crate) use shared::handle as desktop_session_handle;

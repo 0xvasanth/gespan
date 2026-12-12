@@ -35,6 +35,13 @@ impl Shell {
             Ok(())
         });
     }
+    /// Pins: the local sessions in one write, a remote one through its host.
+    pub(super) fn save_pins(&mut self, ids: Vec<i64>, pinned: bool, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        self.queue_write("pin the session", cx, move || {
+            gespan_core::store::pin(&store, default_connections, &ids, pinned)
+        });
+    }
     /// A rename, from the sidebar or the phone.
     pub(super) fn save_title(&mut self, id: i64, title: String, cx: &mut Context<Self>) {
         self.session_patch(

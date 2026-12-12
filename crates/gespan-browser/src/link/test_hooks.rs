@@ -72,12 +72,15 @@ impl Link {
         // debug build, hence the long wait.
         let wait_until = Instant::now() + Duration::from_secs(30);
         loop {
-            let left = wait_until.saturating_duration_since(Instant::now());
-            let (_, len) = about_rx
-                .recv_timeout(left)
-                .expect("the action reached its write");
-            if len >= pad {
-                break;
+            assert!(
+                Instant::now() < wait_until,
+                "the action never reached its write"
+            );
+            match about_rx.recv_timeout(Duration::from_millis(100)) {
+                Ok((_, len)) if len >= pad => break,
+                Ok(_) => {}
+                // An action that failed before its write fails the test now.
+                Err(_) => assert!(!action.is_finished(), "the action ended before its write"),
             }
         }
         *self

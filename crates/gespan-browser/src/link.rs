@@ -41,6 +41,7 @@ use tungstenite::{Message, WebSocket};
 use super::diagnostics::Diagnostics;
 use super::policy::{GateError, Policy, RequestCtx};
 use super::protocol::{ActionResult, Outcome, Reason, MAX_REPLY_BYTES};
+mod closing;
 #[cfg(test)]
 mod test_hooks;
 
@@ -980,10 +981,11 @@ impl Link {
                 Ok(token)
             }
             Err(error) => {
-                *self.inner.status.lock().unwrap_or_else(|e| e.into_inner()) = LinkStatus::Closed;
+                // Closed last: a newer opening may start from then on.
                 *self.inner.stream.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 *self.inner.tx.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 *self.inner.wire.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                *self.inner.status.lock().unwrap_or_else(|e| e.into_inner()) = LinkStatus::Closed;
                 if self.inner.aborted.load(Ordering::Acquire) {
                     return Err(OpenError::Aborted);
                 }
@@ -1182,102 +1184,6 @@ impl Link {
         }
         drop(subs);
         Subscription { inner }
-    }
-
-    /// [`Self::close`], if the link is still the opening `token` names. A
-    /// late close from an older attempt then never closes a newer link: a
-    /// newer opening starts only once this one is `Closed`.
-    pub fn close_if(&self, token: LinkToken, detach: Vec<CdpSessionId>, budget: Duration) {
-        {
-            let status = self.inner.status.lock().unwrap_or_else(|e| e.into_inner());
-            let opening = self.inner.opening.load(Ordering::Acquire);
-            if opening != token.0 || *status == LinkStatus::Closed {
-                return;
-            }
-        }
-        self.close(detach, budget);
-    }
-
-    /// Graceful close used by OFF and by the UI "Prekini": detach the given
-    /// sessions (system commands, total `budget`), send a Close frame, shut
-    /// the socket. Blocks until the link thread has finished or `budget`
-    /// plus half a second has passed.
-    pub fn close(&self, detach: Vec<CdpSessionId>, budget: Duration) {
-        // A write the browser is not reading holds the writer lock that the
-        // graceful close (and every detach) needs: cut the stream instead of
-        // queueing behind it. The detaches are best-effort; the browser drops
-        // every session of a closed connection anyway.
-        self.abort_if_write_stalled(STALL_GRACE);
-        let tx = self
-            .inner
-            .tx
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        let Some(tx) = tx else {
-            self.abort();
-            return;
-        };
-        *self.inner.status.lock().unwrap_or_else(|e| e.into_inner()) = LinkStatus::Closing;
-        let (done, wait) = mpsc::channel();
-        if tx
-            .send(LinkMsg::Close {
-                detach,
-                budget,
-                done,
-            })
-            .is_err()
-        {
-            self.abort();
-            return;
-        }
-        if wait
-            .recv_timeout(budget + Duration::from_millis(500))
-            .is_err()
-        {
-            self.abort();
-        }
-    }
-
-    /// If a frame has been going to the socket for longer than `grace` (the
-    /// browser stopped reading), shut the stream down: the stalled write
-    /// fails at once and frees the writer lock. Returns whether it did.
-    /// For OFF and closes, which must not wait out the write timeout.
-    pub fn abort_if_write_stalled(&self, grace: Duration) -> bool {
-        let Some(wire) = self
-            .inner
-            .wire
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-        else {
-            return false;
-        };
-        let deadline = Instant::now() + grace;
-        while wire.writing.load(Ordering::Acquire) {
-            if Instant::now() >= deadline {
-                log::debug!("browser-link: write stalled, closing the socket");
-                self.abort();
-                return true;
-            }
-            thread::sleep(Duration::from_millis(1));
-        }
-        false
-    }
-
-    /// Immediate shutdown of the TCP stream (also wakes a handshake waiting
-    /// for consent). The link thread notices and exits.
-    pub fn abort(&self) {
-        self.inner.aborted.store(true, Ordering::Release);
-        if let Some(stream) = self
-            .inner
-            .stream
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-        }
     }
 
     #[cfg(test)]

@@ -50,7 +50,7 @@ max_lines = 6915
 
 [[rules]]
 path = "crates/gespan-browser/src/link.rs"
-max_lines = 2171
+max_lines = 2077
 
 [[rules]]
 path = "crates/gespan-browser/src/live.rs"
@@ -250,7 +250,7 @@ max_lines = 1548
 
 [[rules]]
 path = "crates/gespan-core/src/store.rs"
-max_lines = 1152
+max_lines = 1129
 
 [[rules]]
 path = "crates/gespan-core/src/store/shared.rs"
