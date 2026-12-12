@@ -16,9 +16,14 @@ pub(crate) fn usage_kind(provider: Option<&str>) -> Result<Kind, String> {
 }
 
 /// The agent picker's row for `kind`, saying whether the phone can ask its
-/// usage.
+/// usage, and whether it must say the model when it does.
 pub(crate) fn harness(kind: Kind) -> Value {
-    json!({"id": kind.id(), "label": kind.label(), "hasUsage": usage::has_usage(kind)})
+    json!({
+        "id": kind.id(),
+        "label": kind.label(),
+        "hasUsage": usage::has_usage(kind),
+        "usagePerModel": usage::usage_per_model(kind),
+    })
 }
 
 /// The accounts the phone lists for `kind`, from its account book: every
@@ -67,6 +72,12 @@ mod tests {
             let answer = usage_kind(Some(kind.id()));
             assert_eq!(answer.is_ok(), reporting.contains(&kind), "{}", kind.id());
             assert_eq!(harness(kind)["hasUsage"], reporting.contains(&kind));
+            assert_eq!(
+                harness(kind)["usagePerModel"],
+                kind == Kind::Pi,
+                "{}",
+                kind.id()
+            );
         }
         let silent = Kind::ALL
             .into_iter()

@@ -163,7 +163,7 @@ pub fn watch_events(
         }
     }
     for listed in repos {
-        let provider = listed.provider.as_str();
+        let provider = listed.provider_id().unwrap_or(listed.provider.as_str());
         let (project, repo) = (listed.project_path.as_str(), listed.repo.trim());
         let wants = |event| watched(provider, event, listed).is_some();
         let here = |mut item: Item| {
@@ -980,7 +980,7 @@ mod tests {
             watch("github", MERGED_EVENT, 0),
             watch("github", ISSUE_ASSIGNED_EVENT, 0),
         ];
-        // The list gives the repository; the items from gh carry no project.
+        // The list gives the repository (an old row's is GitHub); gh's items have no project.
         let bare = |number: i64, kind: &str| Item {
             kind: kind.into(),
             number,
@@ -1007,7 +1007,7 @@ mod tests {
         let mut other = pr("gitlab", 9, "2026-11-11T10:00:00Z");
         other.repo = "acme/gl".into();
         let listed = vec![
-            pr("github", 10, "2026-11-11T10:00:00Z"),
+            pr("", 10, "2026-11-11T10:00:00Z"),
             pr("github", 11, "2026-11-11T10:00:00Z"),
             other,
         ];

@@ -254,10 +254,12 @@ export function ModelList({
     selectAccount,
     resolvedProjectId,
   } = useModelPicker(projectId, sessionId);
+  const chosen = catalog?.harnesses.find((h) => h.id === choice?.harness);
   const usage = useAccountUsage(
     providerAccounts.length > 0 ? resolvedProjectId : undefined,
     choice?.harness,
-    catalog?.harnesses.find((h) => h.id === choice?.harness)?.hasUsage,
+    chosen?.hasUsage,
+    chosen?.usagePerModel ? choice?.model : undefined,
   );
   // Sections opened or folded by hand; the rest follow the chosen provider.
   const [folded, setFolded] = useState<Record<string, boolean>>({});

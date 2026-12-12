@@ -47,8 +47,9 @@ export type ModelAccount = {
 };
 
 export type ModelCatalog = {
-  /** `hasUsage` is missing on desktops that predate usage for every agent. */
-  harnesses: { id: Harness; label: string; hasUsage?: boolean }[];
+  /** `hasUsage` is missing on desktops that predate usage for every agent;
+   *  `usagePerModel` says asking its usage needs the model. */
+  harnesses: { id: Harness; label: string; hasUsage?: boolean; usagePerModel?: boolean }[];
   models: CatalogModel[];
   runtimeModes: { id: RuntimeMode; label: string; hint: string }[];
   /** Missing on desktops that predate mobile account switching. */

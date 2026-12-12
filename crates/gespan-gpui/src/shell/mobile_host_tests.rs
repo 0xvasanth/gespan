@@ -112,14 +112,3 @@ fn messages_need_text_or_files_and_settings_drop_malformed_values() {
     assert_eq!(settings.len(), 1);
     assert_eq!(settings["effort"], "high");
 }
-
-#[test]
-fn every_accepted_method_is_dispatched() {
-    // The host lets through exactly APP_METHODS; each must reach a handler
-    // here rather than fall through to "Unsupported".
-    let mut accepted = gespan_core::mobile::host::APP_METHODS.to_vec();
-    let mut dispatched = DISPATCHED.to_vec();
-    accepted.sort_unstable();
-    dispatched.sort_unstable();
-    assert_eq!(dispatched, accepted);
-}

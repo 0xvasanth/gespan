@@ -35,29 +35,6 @@ const MAX_RECEIPTS: usize = 1000;
 const MAX_GIT_JOBS: usize = 100;
 const MAX_ATTACHMENTS: usize = 10;
 const MAX_MESSAGE: usize = 100_000;
-/// The phone's methods [`Shell::handle_mobile_request`] answers; anything
-/// else is refused there. Matches the host's `APP_METHODS`.
-pub(crate) const DISPATCHED: &[&str] = &[
-    "conversation.read",
-    "conversation.older",
-    "models.list",
-    "accounts.usage",
-    "session.configure",
-    "project.changes",
-    "project.worktrees",
-    "project.files",
-    "project.file",
-    "project.search",
-    "project.fileHighlight",
-    "project.git",
-    "project.gitAction",
-    "session.start",
-    "conversation.send",
-    "session.cancel",
-    "session.rename",
-    "session.delete",
-    "session.archive",
-];
 
 #[derive(Default)]
 pub(super) struct Mobile {
@@ -594,22 +571,26 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let method = request.method.clone();
-        if !DISPATCHED.contains(&method.as_str()) {
+        use crate::mobile::methods::PhoneMethod as M;
+        let Some(method) = M::parse(&request.method) else {
             return request.reply(Err("Unsupported mobile operation".into()));
-        }
-        match method.as_str() {
-            "conversation.read" | "conversation.older" => self.mobile_read(request, cx),
-            "models.list" => self.mobile_models(request, cx),
-            "accounts.usage" => self.mobile_usage(request, cx),
-            "project.fileHighlight" => {
+        };
+        match method {
+            M::Read | M::Older => self.mobile_read(request, cx),
+            M::Models => self.mobile_models(request, cx),
+            M::Usage => self.mobile_usage(request, cx),
+            M::FileHighlight => {
                 let job = string(&request.params, "job").unwrap_or_default();
                 let from = request.params["from"].as_u64().unwrap_or(0) as usize;
                 request.reply(Ok(project::file_highlight(&job, from)));
             }
-            "project.gitAction" => self.mobile_git_action(request, cx),
-            method if method.starts_with("project.") => self.mobile_project(request, cx),
-            _ => self.mobile_command(request, window, cx),
+            M::GitAction => self.mobile_git_action(request, cx),
+            M::Changes | M::Worktrees | M::Files | M::File | M::Search | M::Git => {
+                self.mobile_project(request, cx)
+            }
+            M::Configure | M::Start | M::Send | M::Cancel | M::Rename | M::Delete | M::Archive => {
+                self.mobile_command(request, window, cx)
+            }
         }
     }
 
@@ -1580,6 +1561,8 @@ impl Shell {
             return request.reply(Ok(json!({"accounts": {}})));
         };
         let refresh = request.params["refresh"] == true;
+        // Only an agent whose usage depends on the model uses it (Pi).
+        let model = string(&request.params, "model").filter(|m| m.len() <= 256);
         let accounts: Vec<String> =
             mobile_usage::phone_accounts(kind, center.read(cx).book.list(kind))
                 .into_iter()
@@ -1587,7 +1570,7 @@ impl Shell {
                 .collect();
         center.update(cx, |center, cx| {
             for id in &accounts {
-                let key = crate::accounts::Key::new(kind, center.profile(id), None);
+                let key = crate::accounts::Key::new(kind, center.profile(id), model.as_deref());
                 center.refresh(key, refresh, cx);
             }
         });
@@ -1599,7 +1582,7 @@ impl Shell {
                     .update(|cx| {
                         let center = center.read(cx);
                         accounts.iter().any(|id| {
-                            let key = crate::accounts::Key::new(kind, center.profile(id), None);
+                            let key = crate::accounts::Key::new(kind, center.profile(id), model.as_deref());
                             center.usage.get(&key).is_some_and(|state| state.fetching)
                         })
                     });
@@ -1614,7 +1597,7 @@ impl Shell {
                 let snapshots: serde_json::Map<String, Value> = accounts
                     .iter()
                     .map(|id| {
-                        let key = crate::accounts::Key::new(kind, center.profile(id), None);
+                        let key = crate::accounts::Key::new(kind, center.profile(id), model.as_deref());
                         let state = center.usage.get(&key);
                         let status = center.status(kind, id);
                         let snapshot = state.and_then(|s| s.snapshot.as_ref());

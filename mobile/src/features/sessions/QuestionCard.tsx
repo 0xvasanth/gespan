@@ -51,6 +51,7 @@ export function QuestionCard({
 function AnswerOnDesktop({ prompt }: { prompt: DisplayedQuestionPrompt }) {
   const styles = useStyles();
   const colors = useColors();
+  const { height } = useWindowDimensions();
   const title = prompt.questions[0]?.header?.trim() || prompt.title?.trim() || "Question";
   return (
     <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)} style={styles.card}>
@@ -63,14 +64,17 @@ function AnswerOnDesktop({ prompt }: { prompt: DisplayedQuestionPrompt }) {
           {title}
         </Text>
       </View>
-      <View style={styles.bodyContent}>
+      <ScrollView
+        style={[styles.body, { maxHeight: Math.min(BODY_MAX, height * BODY_SHARE) }]}
+        contentContainerStyle={styles.bodyContent}
+      >
         {prompt.questions.map((question) => (
           <Text key={question.id} style={styles.prompt}>
             {question.prompt}
           </Text>
         ))}
         <Text style={styles.meta}>Answer this on your desktop.</Text>
-      </View>
+      </ScrollView>
     </Animated.View>
   );
 }

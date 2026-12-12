@@ -17,7 +17,7 @@ pub(crate) mod github_poll;
 pub use github_poll::is_throttled;
 pub mod polish;
 mod providers;
-pub use providers::{is_tracker, provider_label, repos_to_add, PROVIDERS};
+pub use providers::{is_tracker, provider_label, repos_to_add, RepoToAdd, PROVIDERS};
 pub mod queue;
 pub mod review;
 pub use review::{CheckSummary, LineComment, LineRef, RepoHit, Review, Side, Verdict};

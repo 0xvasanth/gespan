@@ -40,7 +40,9 @@ export function DocumentScreen({
   const colors = useColors();
   const { command } = useConnection();
   const readable = usePilotDocuments();
-  const [document, setDocument] = useState<PilotDocument | null>(null);
+  const [loaded, setDocument] = useState<PilotDocument | null>(null);
+  // A desktop that stops sending documents shows none, only where to read it.
+  const document = readable ? loaded : null;
   const [loadError, setError] = useState<string | null>(null);
   const error = readable ? loadError : "Open this document on your desktop.";
   useEffect(() => {

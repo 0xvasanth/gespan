@@ -61,3 +61,23 @@ export function advertises(
 ): boolean {
   return catalog.methods?.includes(method) === true;
 }
+
+type Advertising = { methods?: readonly string[] };
+const PILOT_TOOLS: AdvertisedMethod[] = [
+  "pilot.profile",
+  "pilot.update",
+  "pilot.reset",
+  "pilot.delete",
+  "pilot.create",
+];
+
+/** The desktop shows and changes a Pilot's profile, resets or deletes it,
+ *  and makes new ones: all of them, or the phone shows none. */
+export function pilotTools(catalog: Advertising): boolean {
+  return PILOT_TOOLS.every((method) => advertises(catalog, method));
+}
+
+/** The desktop reads and saves a Pilot's soul and memory for the phone. */
+export function pilotFiles(catalog: Advertising): boolean {
+  return advertises(catalog, "pilot.file") && advertises(catalog, "pilot.saveFile");
+}

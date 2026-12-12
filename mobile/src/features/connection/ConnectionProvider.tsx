@@ -29,7 +29,7 @@ import {
   type Desktop,
   type Identity,
 } from "./nativeLink";
-import { advertises, type AdvertisedMethod, type MobileMethod } from "./methods";
+import { advertises, pilotFiles, pilotTools, type MobileMethod } from "./methods";
 import { normalizeSelection, type MobileSelection } from "./selection";
 
 export type Catalog = {
@@ -344,21 +344,12 @@ function deviceName() {
 /** Whether the desktop can show and change a Pilot's profile, reset or delete
  *  it, and make new ones; where it can't, the phone leaves them out. */
 export function usePilotTools() {
-  const { catalog } = useConnection();
-  return PILOT_TOOLS.every((method) => advertises(catalog, method));
+  return pilotTools(useConnection().catalog);
 }
-const PILOT_TOOLS: AdvertisedMethod[] = [
-  "pilot.profile",
-  "pilot.update",
-  "pilot.reset",
-  "pilot.delete",
-  "pilot.create",
-];
 
 /** Whether the desktop lets the phone edit a Pilot's soul and memory. */
 export function usePilotFiles() {
-  const { catalog } = useConnection();
-  return advertises(catalog, "pilot.file") && advertises(catalog, "pilot.saveFile");
+  return pilotFiles(useConnection().catalog);
 }
 
 /** Whether the desktop opens a Pilot's documents for the phone. */

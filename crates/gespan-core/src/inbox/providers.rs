@@ -36,18 +36,45 @@ impl Item {
     }
 }
 
-/// The repositories the other-repos row can add, each with the git host its
-/// rows are on. A repository with no row on a known git host is left out
+/// A repository the other-repos row can add, on the git host its rows are on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepoToAdd {
+    pub provider: String,
+    pub repo: String,
+    /// The repository, and its host when the same name is on another host too.
+    pub label: String,
+}
+
+/// The repositories the other-repos row can add: one per host and
+/// repository, in the rows' order. A row on no known git host is left out
 /// rather than guessed to be on GitHub.
-pub fn repos_to_add(rows: &[&Item], repos: Vec<String>) -> Vec<(String, String)> {
-    repos
-        .into_iter()
-        .filter_map(|repo| {
-            let provider = rows
-                .iter()
-                .filter(|item| item.repo.eq_ignore_ascii_case(&repo))
-                .find_map(|item| item.provider_id().ok())?;
-            Some((provider.to_owned(), repo))
+pub fn repos_to_add(rows: &[&Item]) -> Vec<RepoToAdd> {
+    let mut found: Vec<(&str, &str)> = Vec::new();
+    for item in rows {
+        let Ok(provider) = item.provider_id() else {
+            continue;
+        };
+        let same = |(p, r): &(&str, &str)| *p == provider && r.eq_ignore_ascii_case(&item.repo);
+        if !found.iter().any(same) {
+            found.push((provider, item.repo.as_str()));
+        }
+    }
+    let hosts = |repo: &str| {
+        found
+            .iter()
+            .filter(|(_, r)| r.eq_ignore_ascii_case(repo))
+            .count()
+    };
+    found
+        .iter()
+        .map(|(provider, repo)| RepoToAdd {
+            provider: (*provider).to_owned(),
+            repo: (*repo).to_owned(),
+            label: if hosts(repo) > 1 {
+                format!("{repo} · {}", provider_label(provider))
+            } else {
+                (*repo).to_owned()
+            },
         })
         .collect()
 }
@@ -71,19 +98,26 @@ mod tests {
             row("", "acme/old"),
             row("bitbucket", "acme/elsewhere"),
             row("azuredevops", "Acme/Api"),
+            row("azuredevops", "acme/api"),
+            row("github", "acme/web"),
         ];
         let rows: Vec<&Item> = rows.iter().collect();
-        let repos = ["acme/web", "acme/old", "acme/elsewhere", "acme/api"];
-        let added = repos_to_add(&rows, repos.map(String::from).to_vec());
+        let added: Vec<(String, String, String)> = repos_to_add(&rows)
+            .into_iter()
+            .map(|r| (r.provider, r.repo, r.label))
+            .collect();
         let want = [
-            ("gitlab", "acme/web"),
-            ("github", "acme/old"),
-            ("azuredevops", "acme/api"),
+            ("gitlab", "acme/web", "acme/web · GitLab"),
+            ("github", "acme/old", "acme/old"),
+            ("azuredevops", "Acme/Api", "Acme/Api"),
+            ("github", "acme/web", "acme/web · GitHub"),
         ];
         assert_eq!(
             added,
-            want.map(|(p, r)| (p.to_owned(), r.to_owned())).to_vec(),
-            "an unknown host is skipped, never added as GitHub"
+            want.map(|(p, r, l)| (p.to_owned(), r.to_owned(), l.to_owned()))
+                .to_vec(),
+            "an unknown host is skipped, never added as GitHub; the same name \
+             on two hosts is offered on each"
         );
     }
 }

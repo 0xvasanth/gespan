@@ -37,13 +37,13 @@ function deferred<T>() {
 describe("mobile usage refresh", () => {
   let root: ReturnType<typeof createRoot>;
   let usage: ReturnType<typeof useAccountUsage>;
-  function Probe({ provider, hasUsage }: { provider: string; hasUsage?: boolean }) {
-    usage = useAccountUsage("project", provider, hasUsage);
+  function Probe({ provider, hasUsage, model }: { provider: string; hasUsage?: boolean; model?: string }) {
+    usage = useAccountUsage("project", provider, hasUsage, model);
     return null;
   }
-  const render = (provider = "codex", hasUsage?: boolean) =>
+  const render = (provider = "codex", hasUsage?: boolean, model?: string) =>
     act(async () => {
-      root.render(<Probe provider={provider} hasUsage={hasUsage} />);
+      root.render(<Probe provider={provider} hasUsage={hasUsage} model={model} />);
       await Promise.resolve();
     });
   beforeEach(() => {
@@ -149,5 +149,24 @@ describe("mobile usage refresh", () => {
     await render("claude", false);
     expect(desktop.command).not.toHaveBeenCalled();
     expect(usage.accounts).toEqual({});
+  });
+
+  it("drops usage it read once the desktop says the agent has none", async () => {
+    await render("cursor", true);
+    expect(usage.accounts.default.status.label).toBe("Ready");
+    await render("cursor", false);
+    expect(usage.accounts).toEqual({});
+    expect(usage.refreshing).toBe(false);
+  });
+
+  it("asks with the model for an agent whose usage depends on it", async () => {
+    await render("pi", true, "pi:anthropic/claude");
+    expect(desktop.command).toHaveBeenLastCalledWith("accounts.usage", {
+      projectId: "project",
+      provider: "pi",
+      model: "pi:anthropic/claude",
+    });
+    await render("pi", true, "pi:openai-codex/gpt");
+    expect(desktop.command).toHaveBeenCalledTimes(2);
   });
 });
