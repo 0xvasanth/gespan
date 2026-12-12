@@ -108,6 +108,8 @@ fn repository() -> (tempfile::TempDir, String) {
     git(&["init", "-b", "main"]);
     git(&["config", "user.email", "fixture@example.invalid"]);
     git(&["config", "user.name", "Fixture"]);
+    // A machine's global signing setup must not break the fixture commit.
+    git(&["config", "commit.gpgsign", "false"]);
     std::fs::create_dir(dir.path().join("src")).unwrap();
     std::fs::write(dir.path().join("src/a.txt"), "a\n").unwrap();
     git(&["add", "."]);
