@@ -229,6 +229,7 @@ impl ImageLightbox {
 }
 
 impl Render for ImageLightbox {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.image.is_none()
             && !self.failed

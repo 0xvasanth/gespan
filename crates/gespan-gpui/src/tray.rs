@@ -16,6 +16,7 @@ pub(crate) enum Close {
 /// `to_tray` is the Close to tray setting, which only Windows offers.
 /// `hide_running` is macOS, where a window over running chats hides so
 /// they keep going, as an app's red button does.
+#[expect(clippy::fn_params_excessive_bools, reason = "older than the limit")]
 pub(crate) fn on_close(
     to_tray: bool,
     hide_running: bool,

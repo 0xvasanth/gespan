@@ -22,3 +22,6 @@ x509-parser.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true
+
+[lints]
+workspace = true

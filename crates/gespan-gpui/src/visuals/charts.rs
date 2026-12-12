@@ -103,6 +103,7 @@ pub(super) fn chart(
         .into_any_element()
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn cartesian(
     kind: ChartKind,
     series: &[Series],
@@ -635,6 +636,7 @@ pub(super) fn gauge(
 }
 
 /// Parts of a whole as a dithered ring with a legend.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(super) fn donut(
     slices: Vec<Slice>,
     label: Option<String>,

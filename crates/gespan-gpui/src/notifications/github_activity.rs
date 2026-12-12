@@ -385,6 +385,7 @@ struct Fetched {
     details: Details,
     failed: bool,
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn fetch(sessions: Vec<Session>, seen: &HashMap<i64, i64>, previous: Details, gh: Gh) -> Fetched {
     let mut cards = HashMap::new();
     let mut details = Details::new();

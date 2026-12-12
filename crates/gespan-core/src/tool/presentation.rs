@@ -68,6 +68,7 @@ impl ToolPresentation {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(super) fn present(call: &ToolCall, fallback_cwd: Option<&str>) -> ToolPresentation {
     if call.is_compaction() {
         return ToolPresentation {

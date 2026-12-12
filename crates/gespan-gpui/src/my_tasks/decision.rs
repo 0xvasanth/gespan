@@ -111,6 +111,7 @@ impl MyTasks {
     }
 
     /// The card's text and answers for `task`, a [`Body::Decision`].
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn decision_card(
         &mut self,
         task: &TaskItem,

@@ -24,3 +24,6 @@ async-trait.workspace = true
 # on gespan-core's ORM runtime instead.
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 tempfile.workspace = true
+
+[lints]
+workspace = true

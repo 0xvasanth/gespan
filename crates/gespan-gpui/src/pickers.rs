@@ -932,6 +932,7 @@ impl ModelList {
     }
 }
 impl Render for ModelList {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.quick {
             return self.render_quick(cx);
@@ -1137,6 +1138,7 @@ impl Render for ModelList {
     }
 }
 impl ModelList {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_quick(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let entries = self.entries(cx);
         let kind = match self.tab {
@@ -1805,6 +1807,7 @@ impl ProjectPicker {
     /// Rail F1's switcher: a search field, Pinned and Recent with each
     /// project's branch and live work, then "All N projects" and
     /// "+ Add project".
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn switcher_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let info = self
             .switcher
@@ -2103,6 +2106,7 @@ impl ProjectPicker {
     }
 }
 impl Render for ProjectPicker {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.switcher.is_some() {
             return self.switcher_view(window, cx);

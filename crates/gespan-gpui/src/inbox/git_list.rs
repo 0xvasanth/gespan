@@ -224,6 +224,7 @@ impl Inbox {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn list_view(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let prefs = &self.state.prefs;
         let search_text = self.search.read(cx).content.to_string();
@@ -1187,6 +1188,7 @@ impl Inbox {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn git_filters_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let weak = cx.entity().downgrade();
         let prefs = &self.state.prefs;
@@ -1656,6 +1658,7 @@ impl Inbox {
     }
 
     /// The choices under an open filter row.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn filter_options(
         &self,
         row: FilterRow,

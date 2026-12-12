@@ -233,6 +233,7 @@ fn card() -> gpui::Div {
 }
 
 impl Render for SessionReview {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.busy {
             return div().into_any_element();

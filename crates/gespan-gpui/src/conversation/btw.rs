@@ -1460,6 +1460,7 @@ impl Btw {
 }
 
 impl Render for Btw {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
         self.step_motion(now, window, cx);

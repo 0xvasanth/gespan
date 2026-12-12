@@ -483,6 +483,7 @@ impl BoardView {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_run_picker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let picker = self.run_picker.as_ref()?;
         let number = self.card(&picker.card_id).map_or(0, |card| card.number);

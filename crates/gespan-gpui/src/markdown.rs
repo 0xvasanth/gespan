@@ -526,6 +526,7 @@ fn inline_selected(
     }
 }
 #[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn rich_inline(
     runs: &[InlineRun],
     id: SharedString,
@@ -774,6 +775,7 @@ pub(crate) fn body(
 ) -> AnyElement {
     body_selected(row, id, tone, fade, now, None, None)
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(crate) fn body_selected(
     row: &MarkdownRow,
     id: SharedString,

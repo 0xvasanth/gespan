@@ -116,6 +116,7 @@ impl HarnessUpdates {
     }
 }
 impl Render for HarnessUpdates {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.is_visible() {
             return div().into_any_element();

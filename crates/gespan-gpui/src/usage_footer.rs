@@ -321,6 +321,7 @@ impl UsageFooter {
             .on_click(cx.listener(|this, _, window, cx| this.open_accounts(window, cx)))
             .into_any_element()
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn details(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         if self.show_accounts
             && let Some(center) = crate::accounts::get(cx)
@@ -865,6 +866,7 @@ fn chip_label(snapshot: &usage::Snapshot, remaining: bool, now: i64) -> String {
         .join(" · ")
 }
 impl Render for UsageFooter {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = &self.cache[index(self.kind)];
         let now = usage::now_ms();

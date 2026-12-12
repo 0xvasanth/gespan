@@ -748,6 +748,7 @@ impl Roadmap {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn drawer_view(&self, state_id: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         let flow = self.drawn.as_ref()?;
         let state = flow.states.iter().find(|s| s.id() == state_id)?;

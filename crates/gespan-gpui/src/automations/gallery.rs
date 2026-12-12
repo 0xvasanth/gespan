@@ -2,6 +2,7 @@ use super::*;
 use crate::glass;
 
 impl Automations {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_gallery(&self, cx: &mut Context<Self>) -> AnyElement {
         let categories = [
             ("popular", "Popular"),

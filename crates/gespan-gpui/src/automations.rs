@@ -147,6 +147,7 @@ struct ChoiceMenu {
     anchor: AnchorSlot,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct Automations {
     /// The gallery's selectable text.
     pub(crate) text: crate::selectable::SelectionScope,
@@ -1323,6 +1324,7 @@ fn ghost_button(
     glass::button(id, label, glass::Button::Ghost).role(Role::Button)
 }
 impl Render for Automations {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.filter.read(cx).content.to_lowercase();
         let visible: Vec<_> = self

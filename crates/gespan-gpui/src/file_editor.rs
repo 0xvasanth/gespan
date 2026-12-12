@@ -128,6 +128,7 @@ pub(crate) enum FileEvent {
     AddToChat(String),
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct FileEditor {
     pub path: String,
     git: Entity<ProjectGit>,
@@ -379,6 +380,7 @@ impl FileEditor {
             Some("md" | "mdx" | "markdown")
         )
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn load(&mut self, force: bool, cx: &mut Context<Self>) {
         if self.loading || self.saving {
             return;
@@ -997,6 +999,7 @@ impl FileEditor {
     }
 }
 impl gpui::Render for FileEditor {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ready = self.document.is_some();
         let controls = ready.then(|| {

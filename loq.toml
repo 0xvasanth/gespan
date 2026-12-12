@@ -34,7 +34,7 @@ max_lines = 1122
 
 [[rules]]
 path = "crates/gespan-browser/src/agent/tools.rs"
-max_lines = 1027
+max_lines = 1028
 
 [[rules]]
 path = "crates/gespan-browser/src/audit.rs"
@@ -46,7 +46,7 @@ max_lines = 1102
 
 [[rules]]
 path = "crates/gespan-browser/src/lib.rs"
-max_lines = 6928
+max_lines = 6932
 
 [[rules]]
 path = "crates/gespan-browser/src/link.rs"
@@ -54,7 +54,7 @@ max_lines = 2264
 
 [[rules]]
 path = "crates/gespan-browser/src/live.rs"
-max_lines = 1467
+max_lines = 1468
 
 [[rules]]
 path = "crates/gespan-browser/src/policy.rs"
@@ -74,11 +74,11 @@ max_lines = 1348
 
 [[rules]]
 path = "crates/gespan-browser/src/semantic/tests.rs"
-max_lines = 1867
+max_lines = 1868
 
 [[rules]]
 path = "crates/gespan-browser/src/targets.rs"
-max_lines = 2459
+max_lines = 2462
 
 [[rules]]
 path = "crates/gespan-core/src/automations.rs"
@@ -94,7 +94,7 @@ max_lines = 1076
 
 [[rules]]
 path = "crates/gespan-core/src/catalog.rs"
-max_lines = 1110
+max_lines = 1112
 
 [[rules]]
 path = "crates/gespan-core/src/checkpoint.rs"
@@ -126,11 +126,11 @@ max_lines = 1062
 
 [[rules]]
 path = "crates/gespan-core/src/flow/definition.rs"
-max_lines = 1719
+max_lines = 1720
 
 [[rules]]
 path = "crates/gespan-core/src/flow/diagram.rs"
-max_lines = 2603
+max_lines = 2604
 
 [[rules]]
 path = "crates/gespan-core/src/flow/runner.rs"
@@ -198,19 +198,19 @@ max_lines = 1762
 
 [[rules]]
 path = "crates/gespan-core/src/provider.rs"
-max_lines = 3423
+max_lines = 3425
 
 [[rules]]
 path = "crates/gespan-core/src/provider/acp.rs"
-max_lines = 3336
+max_lines = 3338
 
 [[rules]]
 path = "crates/gespan-core/src/provider/opencode.rs"
-max_lines = 1845
+max_lines = 1846
 
 [[rules]]
 path = "crates/gespan-core/src/provider/opencode/events.rs"
-max_lines = 1006
+max_lines = 1007
 
 [[rules]]
 path = "crates/gespan-core/src/provider/parked.rs"
@@ -218,11 +218,11 @@ max_lines = 1389
 
 [[rules]]
 path = "crates/gespan-core/src/provider/tasks.rs"
-max_lines = 1499
+max_lines = 1501
 
 [[rules]]
 path = "crates/gespan-core/src/remote.rs"
-max_lines = 1039
+max_lines = 1040
 
 [[rules]]
 path = "crates/gespan-core/src/remote/ssh.rs"
@@ -258,7 +258,7 @@ max_lines = 2001
 
 [[rules]]
 path = "crates/gespan-core/src/store/shared/blocks.rs"
-max_lines = 1169
+max_lines = 1170
 
 [[rules]]
 path = "crates/gespan-core/src/store/shared/tests.rs"
@@ -270,7 +270,7 @@ max_lines = 1651
 
 [[rules]]
 path = "crates/gespan-core/src/tool/presentation.rs"
-max_lines = 1272
+max_lines = 1273
 
 [[rules]]
 path = "crates/gespan-core/src/tool/tasks.rs"
@@ -282,15 +282,15 @@ max_lines = 1139
 
 [[rules]]
 path = "crates/gespan-gpui/src/accounts/ui.rs"
-max_lines = 1109
+max_lines = 1112
 
 [[rules]]
 path = "crates/gespan-gpui/src/automations.rs"
-max_lines = 1571
+max_lines = 1573
 
 [[rules]]
 path = "crates/gespan-gpui/src/automations/editor.rs"
-max_lines = 1872
+max_lines = 1875
 
 [[rules]]
 path = "crates/gespan-gpui/src/automations/layout_tests.rs"
@@ -298,11 +298,11 @@ max_lines = 1884
 
 [[rules]]
 path = "crates/gespan-gpui/src/board.rs"
-max_lines = 2156
+max_lines = 2159
 
 [[rules]]
 path = "crates/gespan-gpui/src/board/column.rs"
-max_lines = 1140
+max_lines = 1141
 
 [[rules]]
 path = "crates/gespan-gpui/src/board/detail.rs"
@@ -310,11 +310,11 @@ max_lines = 1597
 
 [[rules]]
 path = "crates/gespan-gpui/src/board/detail/view.rs"
-max_lines = 1636
+max_lines = 1641
 
 [[rules]]
 path = "crates/gespan-gpui/src/board/header.rs"
-max_lines = 1152
+max_lines = 1154
 
 [[rules]]
 path = "crates/gespan-gpui/src/board/swimlanes.rs"
@@ -334,27 +334,27 @@ max_lines = 1310
 
 [[rules]]
 path = "crates/gespan-gpui/src/browser_pane.rs"
-max_lines = 1372
+max_lines = 1373
 
 [[rules]]
 path = "crates/gespan-gpui/src/changes.rs"
-max_lines = 2200
+max_lines = 2203
 
 [[rules]]
 path = "crates/gespan-gpui/src/composer_completion.rs"
-max_lines = 1336
+max_lines = 1338
 
 [[rules]]
 path = "crates/gespan-gpui/src/conversation.rs"
-max_lines = 6033
+max_lines = 6040
 
 [[rules]]
 path = "crates/gespan-gpui/src/conversation/btw.rs"
-max_lines = 1973
+max_lines = 1974
 
 [[rules]]
 path = "crates/gespan-gpui/src/conversation/dictation.rs"
-max_lines = 1317
+max_lines = 1318
 
 [[rules]]
 path = "crates/gespan-gpui/src/conversation/follow_up.rs"
@@ -362,7 +362,7 @@ max_lines = 1258
 
 [[rules]]
 path = "crates/gespan-gpui/src/conversation/pilot.rs"
-max_lines = 1535
+max_lines = 1536
 
 [[rules]]
 path = "crates/gespan-gpui/src/decision_log.rs"
@@ -370,11 +370,11 @@ max_lines = 1187
 
 [[rules]]
 path = "crates/gespan-gpui/src/diff_view.rs"
-max_lines = 2800
+max_lines = 2803
 
 [[rules]]
 path = "crates/gespan-gpui/src/diff_view/review_threads.rs"
-max_lines = 1208
+max_lines = 1209
 
 [[rules]]
 path = "crates/gespan-gpui/src/editor_syntax.rs"
@@ -382,11 +382,11 @@ max_lines = 1159
 
 [[rules]]
 path = "crates/gespan-gpui/src/explorer.rs"
-max_lines = 1872
+max_lines = 1874
 
 [[rules]]
 path = "crates/gespan-gpui/src/file_editor.rs"
-max_lines = 1568
+max_lines = 1571
 
 [[rules]]
 path = "crates/gespan-gpui/src/flows/run_view.rs"
@@ -394,11 +394,11 @@ max_lines = 1091
 
 [[rules]]
 path = "crates/gespan-gpui/src/git_picker.rs"
-max_lines = 1201
+max_lines = 1203
 
 [[rules]]
 path = "crates/gespan-gpui/src/home.rs"
-max_lines = 1674
+max_lines = 1675
 
 [[rules]]
 path = "crates/gespan-gpui/src/import_dialog.rs"
@@ -406,15 +406,15 @@ max_lines = 1425
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox.rs"
-max_lines = 1811
+max_lines = 1813
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/checks.rs"
-max_lines = 1859
+max_lines = 1860
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/git_list.rs"
-max_lines = 1855
+max_lines = 1858
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/git_tests.rs"
@@ -422,23 +422,23 @@ max_lines = 1031
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/replies.rs"
-max_lines = 1089
+max_lines = 1090
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/ui.rs"
-max_lines = 3591
+max_lines = 3596
 
 [[rules]]
 path = "crates/gespan-gpui/src/input.rs"
-max_lines = 2454
+max_lines = 2455
 
 [[rules]]
 path = "crates/gespan-gpui/src/input/code.rs"
-max_lines = 2542
+max_lines = 2545
 
 [[rules]]
 path = "crates/gespan-gpui/src/markdown.rs"
-max_lines = 1425
+max_lines = 1427
 
 [[rules]]
 path = "crates/gespan-gpui/src/mobile/project.rs"
@@ -450,63 +450,63 @@ max_lines = 1159
 
 [[rules]]
 path = "crates/gespan-gpui/src/notes.rs"
-max_lines = 1172
+max_lines = 1174
 
 [[rules]]
 path = "crates/gespan-gpui/src/pickers.rs"
-max_lines = 2467
+max_lines = 2471
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/host.rs"
-max_lines = 1557
+max_lines = 1558
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/mod.rs"
-max_lines = 2066
+max_lines = 2069
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/panels.rs"
-max_lines = 1811
+max_lines = 1814
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/roadmap.rs"
-max_lines = 1704
+max_lines = 1705
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/schedule_ui.rs"
-max_lines = 1492
+max_lines = 1493
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/tests.rs"
-max_lines = 7623
+max_lines = 7625
 
 [[rules]]
 path = "crates/gespan-gpui/src/popover.rs"
-max_lines = 2404
+max_lines = 2406
 
 [[rules]]
 path = "crates/gespan-gpui/src/project_settings.rs"
-max_lines = 1041
+max_lines = 1042
 
 [[rules]]
 path = "crates/gespan-gpui/src/quick_composer.rs"
-max_lines = 2287
+max_lines = 2291
 
 [[rules]]
 path = "crates/gespan-gpui/src/report.rs"
-max_lines = 1336
+max_lines = 1337
 
 [[rules]]
 path = "crates/gespan-gpui/src/review.rs"
-max_lines = 2707
+max_lines = 2709
 
 [[rules]]
 path = "crates/gespan-gpui/src/runtime.rs"
-max_lines = 2636
+max_lines = 2637
 
 [[rules]]
 path = "crates/gespan-gpui/src/search.rs"
-max_lines = 1098
+max_lines = 1100
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/glass_tests.rs"
@@ -514,39 +514,39 @@ max_lines = 1189
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/mod.rs"
-max_lines = 1436
+max_lines = 1439
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/notification_preferences.rs"
-max_lines = 1399
+max_lines = 1402
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/pages/appearance.rs"
-max_lines = 1268
+max_lines = 1273
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/pages/connections.rs"
-max_lines = 1140
+max_lines = 1142
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/pages/herdr_machines.rs"
-max_lines = 1134
+max_lines = 1135
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/pages/mobile.rs"
-max_lines = 1479
+max_lines = 1482
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/widgets.rs"
-max_lines = 1300
+max_lines = 1301
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell.rs"
-max_lines = 13724
+max_lines = 13734
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/actions.rs"
-max_lines = 2461
+max_lines = 2462
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/app_views.rs"
@@ -554,7 +554,7 @@ max_lines = 1290
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/automation_runs.rs"
-max_lines = 1529
+max_lines = 1530
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/automation_runs_tests.rs"
@@ -602,15 +602,15 @@ max_lines = 1003
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/rail.rs"
-max_lines = 1342
+max_lines = 1344
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/session_groups.rs"
-max_lines = 3194
+max_lines = 3195
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/settings.rs"
-max_lines = 1680
+max_lines = 1681
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/sidebar_list.rs"
@@ -626,7 +626,7 @@ max_lines = 2231
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/terminal_dock.rs"
-max_lines = 1399
+max_lines = 1401
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/terminal_panes.rs"
@@ -638,7 +638,7 @@ max_lines = 1400
 
 [[rules]]
 path = "crates/gespan-gpui/src/terminal.rs"
-max_lines = 2160
+max_lines = 2161
 
 [[rules]]
 path = "crates/gespan-gpui/src/theme.rs"
@@ -646,39 +646,39 @@ max_lines = 1154
 
 [[rules]]
 path = "crates/gespan-gpui/src/transcript.rs"
-max_lines = 9283
+max_lines = 9293
 
 [[rules]]
 path = "crates/gespan-gpui/src/transcript/follow_tests.rs"
-max_lines = 2128
+max_lines = 2129
 
 [[rules]]
 path = "crates/gespan-gpui/src/transcript/tasks.rs"
-max_lines = 1721
+max_lines = 1723
 
 [[rules]]
 path = "crates/gespan-gpui/src/transcript/tools.rs"
-max_lines = 1347
+max_lines = 1348
 
 [[rules]]
 path = "crates/gespan-gpui/src/transcript/user_links.rs"
-max_lines = 1123
+max_lines = 1124
 
 [[rules]]
 path = "crates/gespan-gpui/src/usage_footer.rs"
-max_lines = 1245
+max_lines = 1247
 
 [[rules]]
 path = "crates/gespan-gpui/src/visuals.rs"
-max_lines = 1377
+max_lines = 1379
 
 [[rules]]
 path = "crates/gespan-gpui/src/visuals/charts.rs"
-max_lines = 1034
+max_lines = 1036
 
 [[rules]]
 path = "crates/gespan-gpui/src/workspace.rs"
-max_lines = 2429
+max_lines = 2430
 
 [[rules]]
 path = "crates/gespan-mcp-config/src/lib.rs"
@@ -702,11 +702,11 @@ max_lines = 1714
 
 [[rules]]
 path = "crates/mcp-hub/tests/servers.rs"
-max_lines = 1641
+max_lines = 1642
 
 [[rules]]
 path = "crates/mobile-link/src/transcript.rs"
-max_lines = 1630
+max_lines = 1632
 
 [[rules]]
 path = "crates/tracker-client/src/provider_boards/format/html.rs"

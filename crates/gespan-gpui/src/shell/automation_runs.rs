@@ -468,6 +468,7 @@ impl Shell {
             .detach();
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn launch_automation(
         &mut self,
         due: DueAutomationRun,

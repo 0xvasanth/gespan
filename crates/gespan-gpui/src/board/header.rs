@@ -238,6 +238,7 @@ impl BoardView {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let active = self.active_rows();
         let search_focus = self.search.focus_handle(cx);
@@ -796,6 +797,7 @@ impl BoardView {
 
     /// The filter builder: a "Where" row, then "and" rows, each with its
     /// field, "is" / "is not" and the values to pick; then Add filter.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_filter(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.filter_open {
             return None;

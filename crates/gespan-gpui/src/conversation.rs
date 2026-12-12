@@ -188,6 +188,7 @@ pub(crate) struct TicketChanged(pub(crate) crate::runtime::TicketChange);
 pub(crate) struct ChooseFolder(pub(crate) AnchorSlot);
 /// The review card asked to open the session's recorded changes.
 pub(crate) struct OpenSessionChanges(pub(crate) crate::review::ReviewTab);
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct Conversation {
     /// The thread's browser tabs, for the globe beside the pills.
     browser: browser::State,
@@ -721,6 +722,7 @@ impl Conversation {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn new(summary: Session, store: Database, cx: &mut Context<Self>) -> Self {
         let input = cx.new(input::Input::session_composer);
         // A new tab shows its folder's checkout from the first frame; the
@@ -1483,6 +1485,7 @@ impl Conversation {
     /// Starts a turn with `prompt`. `typed`: the user sent it themselves;
     /// every other launch (continuations, resumes, the app's and agents'
     /// sends) passes false and never carries the browser.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn launch_prompt(&mut self, prompt: String, typed: bool, cx: &mut Context<Self>) {
         // While on hold nothing starts: the prompt waits in the queue for Resume.
         if crate::hold::active(cx) {
@@ -3020,6 +3023,7 @@ impl Conversation {
         });
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn menu_items(
         &self,
         kind: ComposerMenu,
@@ -3359,6 +3363,7 @@ impl Conversation {
         runner.update(cx, |r, cx| r.configure(self.busy, name, color, cx));
         Some(runner)
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn composer(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let radius = 12.;
         let command = if self.follow_ups.draft_selected {
@@ -3697,6 +3702,7 @@ impl Conversation {
     fn project_branch(&self) -> Option<String> {
         crate::git_cache::get(&self.summary.cwd).and_then(|git| git.current)
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn workspace_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let draft = !self.summary.has_messages;
         let linked =
@@ -5619,6 +5625,7 @@ pub(super) mod menu_tests {
     }
 
     #[gpui::test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn workspace_existing_worktrees_open_as_a_submenu_and_preserve_the_draft(
         cx: &mut TestAppContext,
     ) {

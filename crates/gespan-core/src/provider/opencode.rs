@@ -502,6 +502,7 @@ fn connect(
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(super) fn run(
     mut request: Request,
     cancel: Arc<AtomicBool>,

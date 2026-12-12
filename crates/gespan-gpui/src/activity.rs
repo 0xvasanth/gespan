@@ -126,6 +126,7 @@ pub(crate) fn file_icon(path: &str, side: f32) -> AnyElement {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     crate::file_icons::file_type_icon(name, false, false, side)
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(crate) fn summary(tools: &[ToolCall], live: bool) -> (String, &'static str) {
     let mut order = Vec::new();
     let mut reads = HashSet::new();

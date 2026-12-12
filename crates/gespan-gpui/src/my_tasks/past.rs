@@ -820,6 +820,7 @@ impl MyTasks {
         Self::detail("my-tasks-past-detail", bar, card)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn decision_pane(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let shown = self.visible_decisions(cx);
         let Some(decision) = self.selected_decision(&shown).cloned() else {

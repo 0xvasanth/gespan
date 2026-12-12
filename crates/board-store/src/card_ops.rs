@@ -279,6 +279,7 @@ async fn board_name(ex: &mut Ex<'_>, board_id: &str) -> Result<Option<String>, S
         .map_err(err)
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 async fn move_card_to_board_in(
     ex: &mut Ex<'_>,
     card_id: &str,

@@ -93,3 +93,10 @@ were already too long, and their numbers only fall:
 - Never run `loq baseline` or `loq relax`, raise a number or add a file. CI also
   checks a pull request against main's limits, so it would fail anyway. Only the
   owner makes an exception, by merging over that failure.
+
+Clippy fails a function over 150 code lines, a struct with more than 7 bools and
+a function with more than 3 bool parameters (`clippy.toml`). Code that was
+already over is marked `#[expect(..., reason = "older than the limit")]`. Never
+add a mark, `allow` or raise a limit: split the code. When a marked item gets
+short enough, Clippy fails until you delete its mark. CI checks that a pull
+request has no more marks than main.

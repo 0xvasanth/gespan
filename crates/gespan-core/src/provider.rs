@@ -365,6 +365,7 @@ fn write_json(out: &mut impl Write, value: Value) -> Result<(), String> {
 }
 
 /// State machine is deliberately testable without spawning a provider.
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 struct Protocol {
     initialized: bool,
     compact: bool,
@@ -1098,6 +1099,7 @@ pub(super) fn configure_by_family(
 
 /// One provider process. `relaunch` is set, instead of reporting a failure,
 /// when Kiro exits before answering `initialize` and `fallback` was not tried.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn launch(
     request: Request,
     cancel: &Arc<AtomicBool>,

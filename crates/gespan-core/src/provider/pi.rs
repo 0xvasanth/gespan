@@ -284,6 +284,7 @@ impl Protocol {
             stdin,
         )
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn pi_frame(
         &mut self,
         v: Value,

@@ -90,6 +90,7 @@ impl TranscriptView {
         self.tool_in(tool, start, None, None, selection, cx)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn tool_in(
         &mut self,
         tool: ToolCall,

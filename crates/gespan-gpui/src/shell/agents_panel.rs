@@ -480,6 +480,7 @@ impl Shell {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn agents_panel(
         &mut self,
         agents: Vec<Agent>,

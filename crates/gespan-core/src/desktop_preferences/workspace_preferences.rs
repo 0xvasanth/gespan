@@ -3,6 +3,7 @@ use super::{reconcile_preference, DesktopPreferences};
 use serde_json::{json, Map, Value};
 
 impl DesktopPreferences {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn apply_preferences(
         &self,
         target: &mut Map<String, Value>,

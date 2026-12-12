@@ -249,6 +249,7 @@ pub(crate) fn project(blocks: &[Value]) -> Result<Vec<Row>, String> {
     }
     Ok(rows)
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn update(old: Option<&Value>, rows: &[Row]) -> Result<Value, String> {
     let mut block = old
         .cloned()

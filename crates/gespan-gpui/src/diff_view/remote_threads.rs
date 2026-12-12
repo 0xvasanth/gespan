@@ -334,6 +334,7 @@ impl DiffView {
     }
 
     /// One remote thread's card under its line.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn remote_card(
         &self,
         file: usize,

@@ -20,6 +20,7 @@ impl BoardView {
         self.settings_write(cx, |service| service.label_delete(id));
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_labels(&self, cx: &mut Context<Self>) -> AnyElement {
         let page = self.settings.as_ref();
         let merging = page.and_then(|page| page.merging.clone());

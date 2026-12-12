@@ -87,6 +87,7 @@ impl AccessMode {
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub struct Settings {
     /// Native remote control invocation, never saved as provider configuration.
     #[serde(skip)]

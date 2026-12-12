@@ -232,6 +232,7 @@ const GROUP: &str = "runs-row";
 /// A run as a row: its time (a spinner while it runs), what fired it and
 /// for what, the automation, project and duration, its error, its status
 /// chip and, under the pointer, "Open thread".
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(crate) fn run_row(
     row: &RunRow,
     text: &SelectionScope,

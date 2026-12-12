@@ -163,6 +163,7 @@ impl Shell {
         self.keep_my_task_answer(&key, answer, value);
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn collect_tasks(&self, cx: &App) -> Vec<TaskItem> {
         let now = gespan_core::time::now_ms();
         let turns = |key: &str| {
