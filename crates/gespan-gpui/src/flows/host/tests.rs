@@ -451,15 +451,7 @@ fn a_reply_over_12000_chars_still_parses_its_trailing_json_block() {
     let (mut host, mut driver) = (host(), Driver::default());
     start(&mut host, &mut driver);
     launch(&mut host, &mut driver, 100);
-    let settled = Settled::read(
-        &rows,
-        (
-            crate::runtime::outcome::TurnOutcome::Succeeded,
-            "Ready".into(),
-        ),
-        false,
-        None,
-    );
+    let settled = Settled::read(&rows, (true, "Ready".into()), false, None);
     finish(&mut host, &mut driver, 100, settled);
     assert!(driver.follow_ups.is_empty(), "no contract retry");
     let visit = &driver.visits()[0];

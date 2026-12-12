@@ -502,7 +502,7 @@ max_lines = 2709
 
 [[rules]]
 path = "crates/gespan-gpui/src/runtime.rs"
-max_lines = 2637
+max_lines = 2530
 
 [[rules]]
 path = "crates/gespan-gpui/src/search.rs"
@@ -559,10 +559,6 @@ max_lines = 1530
 [[rules]]
 path = "crates/gespan-gpui/src/shell/automation_runs_tests.rs"
 max_lines = 2172
-
-[[rules]]
-path = "crates/gespan-gpui/src/shell/flow_runs.rs"
-max_lines = 1109
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/flow_view_tests.rs"

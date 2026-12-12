@@ -41,7 +41,7 @@ pub(crate) struct Probe {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Settled {
     pub cancelled: bool,
-    /// The turn succeeded (`external_outcome`), and its message.
+    /// `external_report`: whether the turn succeeded, and its message.
     pub ok: bool,
     pub message: String,
     /// The untruncated reply the output contract is parsed from.
@@ -50,18 +50,17 @@ pub(crate) struct Settled {
 }
 
 impl Settled {
-    /// `outcome` is the conversation's `external_outcome`; the contract text
+    /// `outcome` is the conversation's `external_report`; the contract text
     /// comes from the full rows, not that message's 12,000-char excerpt.
     pub(crate) fn read(
         rows: &[Row],
-        outcome: (crate::runtime::outcome::TurnOutcome, String),
+        outcome: (bool, String),
         cancelled: bool,
         worktree: Option<String>,
     ) -> Self {
-        use crate::runtime::outcome::TurnOutcome;
         Self {
-            cancelled: cancelled || outcome.0 == TurnOutcome::Stopped,
-            ok: outcome.0.succeeded(),
+            cancelled,
+            ok: outcome.0,
             message: outcome.1,
             text: gespan_core::response::last_assistant_text(rows),
             worktree,

@@ -248,8 +248,6 @@ pub(crate) struct Conversation {
     pub(crate) turn_ends: u64,
     /// Turns the user typed, which start a fresh hop count for messages.
     pub(crate) typed_turns: u64,
-    /// How the last turn ended, until the next one starts. `None` before
-    /// any turn, and for work that is not a turn (`/compact`).
     pub(crate) last_outcome: Option<crate::runtime::outcome::TurnOutcome>,
     /// The running turn's policy, independent of the next composer's mode.
     pub(crate) app_read_only: bool,
@@ -1698,17 +1696,7 @@ impl Conversation {
                         }
                         let stopping = this.stopping;
                         if finished {
-                            let outcome = if stopping {
-                                crate::runtime::outcome::TurnOutcome::Stopped
-                            } else {
-                                update.outcome.clone().unwrap_or_else(|| {
-                                    crate::runtime::outcome::TurnOutcome::Failed(
-                                        update.status.clone(),
-                                    )
-                                })
-                            };
-                            this.roster_turn_ended(outcome.succeeded());
-                            this.record_turn_end(outcome);
+                            this.record_turn_end(&update, stopping);
                         }
                         // The final update settles accepted rows and storage.
                         // Ignore streaming notifications after the user stops.

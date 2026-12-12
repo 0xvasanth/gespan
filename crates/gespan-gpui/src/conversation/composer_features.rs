@@ -55,7 +55,16 @@ impl Conversation {
             self.last_roster = Some(fingerprint);
         }
     }
-    pub(crate) fn record_turn_end(&mut self, outcome: crate::runtime::outcome::TurnOutcome) {
+    /// The final update arrived: how the turn ended, until the next starts.
+    /// A stop the user asked for wins over what the runtime reported.
+    pub(crate) fn record_turn_end(&mut self, update: &crate::runtime::Update, stopping: bool) {
+        use crate::runtime::outcome::TurnOutcome;
+        let outcome = if stopping {
+            TurnOutcome::Stopped
+        } else {
+            (update.outcome.clone()).unwrap_or_else(|| TurnOutcome::Failed(update.status.clone()))
+        };
+        self.roster_turn_ended(outcome.succeeded());
         self.turn_ends += 1;
         self.last_outcome = Some(outcome);
     }
@@ -564,6 +573,15 @@ impl Conversation {
         let rows = self.transcript.read(cx).source_rows();
         let start = rows.iter().rposition(|row| row.role == "user").unwrap_or(0);
         gespan_core::response::prose(&rows[start..])
+    }
+    /// Its last turn was held: it has not finished, so nothing settles yet.
+    pub(crate) fn turn_held(&self) -> bool {
+        self.last_outcome == Some(crate::runtime::outcome::TurnOutcome::Held)
+    }
+    /// Whether the last turn succeeded, with its status and reply for reports.
+    pub(crate) fn external_report(&self, cx: &gpui::App) -> (bool, String) {
+        let (outcome, report) = self.external_outcome(cx);
+        (outcome.succeeded(), report)
     }
     /// How the last turn ended, with its status and reply for reports.
     /// Work that is not a turn (`/compact`) is judged by its status.

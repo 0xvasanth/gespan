@@ -230,10 +230,12 @@ fn end_turn(
     window
         .update(cx, |shell, _, cx| {
             let id = start_run(shell, &project, cx);
-            shell.automation_state.running.insert(
-                id,
-                Running::submitted_for_test(&format!("run-{id}"), "automation", &project),
-            );
+            shell
+                .automation_state
+                .running
+                .get_mut(&id)
+                .unwrap()
+                .submitting = false;
             shell.sessions[&id].update(cx, |view, _| {
                 view.submission_generation = 1;
                 view.busy = false;
