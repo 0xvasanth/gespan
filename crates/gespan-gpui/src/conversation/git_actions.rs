@@ -827,6 +827,46 @@ mod tests {
             .unwrap();
     }
 
+    #[gpui::test]
+    fn a_commit_on_hold_queues_its_whole_prompt(cx: &mut TestAppContext) {
+        use gespan_core::hold::HoldState;
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let mut summary = store.create("codex", "/missing/git-command").unwrap();
+        summary.provider = "fixture".into();
+        let window = cx.update(|cx| {
+            input::bind(cx);
+            crate::popover::bind(cx);
+            cx.set_global(crate::hold::Hold(Some(HoldState::new(1))));
+            cx.open_window(Default::default(), |_, cx| {
+                cx.new(|cx| {
+                    let mut view = Conversation::new(summary, Arc::new(Mutex::new(store)), cx);
+                    view.loaded = true;
+                    view.summary.has_messages = true;
+                    view
+                })
+            })
+            .unwrap()
+        });
+        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
+        window
+            .update(visual, |view, _, cx| {
+                view.input
+                    .update(cx, |input, cx| input.set_text("/commit".into(), cx));
+                view.send(cx);
+                assert!(!view.busy, "held: nothing starts");
+                let messages = &view.follow_ups.state.messages;
+                assert_eq!(messages.len(), 1);
+                assert_eq!(messages[0].text, GitAction::Commit.message());
+                // The agent gets the full instructions on Resume, not the label.
+                assert_eq!(
+                    messages[0].prepared_prompt.as_deref(),
+                    Some(GitAction::Commit.prompt().as_str())
+                );
+                assert!(!messages[0].steer, "a held message waits for Resume");
+            })
+            .unwrap();
+    }
+
     #[test]
     fn sent_actions_carry_their_icon() {
         assert_eq!(
