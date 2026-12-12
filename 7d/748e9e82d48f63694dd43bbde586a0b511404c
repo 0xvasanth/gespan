@@ -1,0 +1,46 @@
+crates/gespan-browser/src/resilience/races.rs
+  s_53117726eeae97::t_c24e8d42a5d188 50-53
+  s_53117726eeae97::t_8a64c4f83f1bc4 49
+crates/gespan-core/src/store.rs
+  s_53117726eeae97::t_3752736183f8b2 18
+crates/gespan-core/src/store/route.rs
+  s_53117726eeae97::t_a840f212d508dc 31-32,136,175-177,193-194,200,204-206
+  s_53117726eeae97::t_3752736183f8b2 121-126,308-349
+  s_53117726eeae97::t_44ad72380cee7d 104-105,119-120,127-135,137-138,350
+  s_53117726eeae97::t_8791d48a4bf4c5 139-140,351
+crates/gespan-gpui/src/shell/session_writes.rs
+  s_53117726eeae97::t_3752736183f8b2 38-44
+crates/gespan-browser/src/link.rs
+  s_53117726eeae97::t_b67541ad9ada96 44,984,988
+crates/gespan-browser/src/link/test_hooks.rs
+  s_53117726eeae97::t_c24e8d42a5d188 75-83
+crates/gespan-browser/src/lib.rs
+  s_53117726eeae97::t_8a64c4f83f1bc4 1143
+crates/gespan-gpui/src/runtime/remote/tests/store_lock.rs
+  s_53117726eeae97::t_c3d5a2f7580fd3 149-152
+  s_53117726eeae97::t_1b01d04a075773 1-3,9-10,16,19,22-26,34-37,55-57,61-62,79,81,83,93-95,98-99,110-113,116-117,128-130,142-147,153-154,162-181,189-190
+  s_53117726eeae97::t_3752736183f8b2 84,157-161,182-188
+  s_53117726eeae97::t_c436f3a2dd74da 148,155-156
+crates/gespan-gpui/src/shell/session_groups.rs
+  s_53117726eeae97::t_3752736183f8b2 676
+loq.toml
+  s_53117726eeae97::t_c24e8d42a5d188 53,253
+crates/gespan-browser/src/link/closing.rs
+  s_53117726eeae97::t_b67541ad9ada96 1-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d748e9e82d48f63694dd43bbde586a0b511404c",
+  "prompts": {},
+  "sessions": {
+    "s_53117726eeae97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a1a361e-5e28-4a3e-b491-fcc4b2834548",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
