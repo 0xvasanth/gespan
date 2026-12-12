@@ -2035,7 +2035,7 @@ fn item_prompt(
     let provider = crate::inbox::provider_label(&item.provider);
     let kind = if crate::inbox::is_tracker(&item.provider) || item.kind != "pr" {
         "issue"
-    } else if crate::pull_requests::features(&item.provider).merge_requests {
+    } else if item.host_features().merge_requests {
         "merge request"
     } else {
         "pull request"

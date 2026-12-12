@@ -203,6 +203,10 @@ pub trait Source: Sync {
     fn banked_resets(&self) -> bool {
         false
     }
+    /// Its usage depends on the model the agent runs, so asking needs one.
+    fn per_model(&self) -> bool {
+        false
+    }
     /// Spends one banked reset; `credit` picks which, else the provider's
     /// next. Blocking.
     fn consume_reset(
@@ -217,6 +221,10 @@ pub trait Source: Sync {
 /// Whether Gespan can read usage for `kind` at all.
 pub fn has_usage(kind: Kind) -> bool {
     kind.spec().usage.is_some()
+}
+/// Whether reading `kind`'s usage needs the model it runs.
+pub fn usage_per_model(kind: Kind) -> bool {
+    kind.spec().usage.is_some_and(|source| source.per_model())
 }
 fn source(kind: Kind) -> Result<&'static dyn Source, FetchError> {
     kind.spec().usage.ok_or_else(|| {

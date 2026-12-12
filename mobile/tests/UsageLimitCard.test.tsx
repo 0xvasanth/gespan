@@ -4,7 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { UsageLimitCard } from "@/features/sessions/UsageLimitCard";
 import type { UsageLimitState } from "@/features/workspace/types";
 
-const desktop = vi.hoisted(() => ({ connected: true, recoverUsage: vi.fn() }));
+const RESUME = ["session.resumeUsage", "session.resumeUsageAtReset"];
+const desktop = vi.hoisted(() => ({
+  connected: true,
+  recoverUsage: vi.fn(),
+  catalog: { methods: [] as string[] },
+}));
 vi.mock("@/features/connection/ConnectionProvider", () => ({
   useConnection: () => desktop,
 }));
@@ -56,6 +61,7 @@ const buttons = () => Array.from(container.querySelectorAll("button"));
 beforeEach(() => {
   vi.clearAllMocks();
   desktop.connected = true;
+  desktop.catalog = { methods: RESUME };
   desktop.recoverUsage.mockResolvedValue(undefined);
   container = document.createElement("div");
   root = createRoot(container);
@@ -136,4 +142,14 @@ it("suppresses duplicate taps, reports errors and permits retry", async () => {
   });
   expect(desktop.recoverUsage).toHaveBeenCalledTimes(2);
   expect(container.textContent).not.toContain("Desktop is still opening");
+});
+it("hides what a desktop that doesn't answer resuming can't do", () => {
+  desktop.catalog = { methods: [] };
+  render();
+  expect(buttons()).toHaveLength(0);
+  expect(container.textContent).toContain(state.resetLabel);
+  expect(container.textContent).toContain("Continue this conversation on your desktop.");
+  desktop.catalog = { methods: ["session.resumeUsage"] };
+  render();
+  expect(buttons().map((button) => button.textContent)).toEqual(["Resume"]);
 });

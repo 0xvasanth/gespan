@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useConnection } from "@/features/connection/ConnectionProvider";
+import { advertises } from "@/features/connection/methods";
 import type { UsageLimitState } from "@/features/workspace/types";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { themedStyles } from "@/ui/theme";
@@ -14,7 +15,9 @@ export function UsageLimitCard({
   state: UsageLimitState;
 }) {
   const styles = useStyles();
-  const { connected } = useConnection();
+  const { connected, catalog } = useConnection();
+  const canResume = advertises(catalog, "session.resumeUsage");
+  const canResumeAtReset = advertises(catalog, "session.resumeUsageAtReset");
   const { recoverUsage } = useWorkspace();
   const pending = useRef(false);
   const [sending, setSending] = useState(false);
@@ -41,6 +44,9 @@ export function UsageLimitCard({
         Your conversation is saved. {state.resetLabel}
       </Text>
       <Text style={styles.hint}>{state.limitation}</Text>
+      {!canResume && !canResumeAtReset ? (
+        <Text style={styles.hint}>Continue this conversation on your desktop.</Text>
+      ) : null}
       {!connected ? (
         <Text style={styles.hint}>
           Reconnect to desktop to change continuation settings.
@@ -52,30 +58,34 @@ export function UsageLimitCard({
         </Text>
       ) : null}
       <View style={styles.controls}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={disabled || !state.canResume}
-          onPress={() => void run()}
-          style={disabled || !state.canResume ? styles.dimmed : undefined}
-        >
-          <Text style={styles.action}>{sending ? "Updating…" : "Resume"}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityState={{
-            checked: state.resumeAtReset,
-            disabled: disabled || !state.canAutoResume,
-          }}
-          disabled={disabled || !state.canAutoResume}
-          onPress={() => void run(!state.resumeAtReset)}
-          style={disabled || !state.canAutoResume ? styles.dimmed : undefined}
-        >
-          <Text style={styles.action}>
-            {state.resumeAtReset
-              ? "Cancel automatic resume"
-              : "Resume at reset"}
-          </Text>
-        </Pressable>
+        {canResume ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={disabled || !state.canResume}
+            onPress={() => void run()}
+            style={disabled || !state.canResume ? styles.dimmed : undefined}
+          >
+            <Text style={styles.action}>{sending ? "Updating…" : "Resume"}</Text>
+          </Pressable>
+        ) : null}
+        {canResumeAtReset ? (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{
+              checked: state.resumeAtReset,
+              disabled: disabled || !state.canAutoResume,
+            }}
+            disabled={disabled || !state.canAutoResume}
+            onPress={() => void run(!state.resumeAtReset)}
+            style={disabled || !state.canAutoResume ? styles.dimmed : undefined}
+          >
+            <Text style={styles.action}>
+              {state.resumeAtReset
+                ? "Cancel automatic resume"
+                : "Resume at reset"}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

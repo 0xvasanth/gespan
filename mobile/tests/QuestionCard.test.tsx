@@ -15,6 +15,7 @@ const workspace = vi.hoisted(() => ({
   pairing: { desktop: { fingerprint: "desktop" } },
   command: vi.fn(),
   nextUpdates: vi.fn(),
+  methods: ["session.answerQuestion", "session.keepQuestionOpen"] as string[],
 }));
 vi.mock("react-native", () => {
   const View = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -80,7 +81,7 @@ vi.mock("@/features/workspace/WorkspaceProvider", async (importOriginal) => {
 vi.mock("@/features/connection/ConnectionProvider", () => ({
   useConnection: () => ({
     pairing: workspace.pairing,
-    catalog: { projects: [], pilots: [], sessions: [] },
+    catalog: { projects: [], pilots: [], sessions: [], methods: workspace.methods },
     selection: { projectIds: [], pilotIds: [] },
     command: workspace.command,
     refresh: async () => {},
@@ -135,6 +136,7 @@ describe("question card", () => {
     vi.clearAllMocks();
     workspace.real = false;
     workspace.nativeTranscript = false;
+    workspace.methods = ["session.answerQuestion", "session.keepQuestionOpen"];
     vi.stubGlobal("__DEV__", false);
     workspace.answerQuestion.mockResolvedValue(undefined);
     workspace.keepQuestionOpen.mockResolvedValue(undefined);
@@ -201,6 +203,28 @@ describe("question card", () => {
     expect(button("Send").disabled).toBe(true);
     await act(async () => { touch(); });
     expect(workspace.command.mock.calls.filter(([method]) => method === "session.keepQuestionOpen")).toHaveLength(2);
+  });
+
+  it("asks for the answer on the desktop when the desktop can't take it from the phone", async () => {
+    workspace.methods = [];
+    render({ requestId: 9, questions: [colour], autoResolveAt: Date.now() + 30_000 });
+    expect(host.textContent).toContain("Which colour?");
+    expect(host.textContent).toContain("Answer this on your desktop.");
+    expect(host.querySelectorAll("button")).toHaveLength(0);
+    const card = host.querySelector("section");
+    if (card) act(() => card.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(workspace.keepQuestionOpen).not.toHaveBeenCalled();
+  });
+
+  it("answers but never asks to keep a question open when only answering is taken", async () => {
+    workspace.methods = ["session.answerQuestion"];
+    render({ requestId: 10, questions: [colour], autoResolveAt: Date.now() + 30_000 });
+    const card = host.querySelector("section")!;
+    act(() => card.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(workspace.keepQuestionOpen).not.toHaveBeenCalled();
+    await press("RedWarm");
+    await press("Send");
+    expect(workspace.answerQuestion).toHaveBeenCalledTimes(1);
   });
 
   it("sends the chosen option once one is picked", async () => {

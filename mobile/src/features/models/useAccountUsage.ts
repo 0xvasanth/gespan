@@ -24,12 +24,19 @@ type UsageResponse = { accounts: Record<string, AccountUsageSnapshot> };
 export function useAccountUsage(
   projectId: string | undefined,
   provider: string | undefined,
+  /** What the desktop's agent list says; older desktops don't say, and
+   *  report usage only for Claude and Codex. */
+  hasUsage?: boolean,
+  /** The model it runs, for an agent whose usage depends on it. */
+  model?: string,
 ) {
   const { command, pairing } = useConnection();
   const desktop = pairing?.desktop.fingerprint;
   const enabled =
-    !!projectId && (provider === "claude" || provider === "codex");
-  const key = `${desktop}\n${projectId}\n${provider}`;
+    !!projectId &&
+    (hasUsage ?? (provider === "claude" || provider === "codex"));
+  // Whether usage is on is part of the key, so turning it off drops what was read.
+  const key = `${desktop}\n${projectId}\n${provider}\n${model ?? ""}\n${enabled}`;
   const [state, setState] = useState<{
     key: string;
     accounts: UsageResponse["accounts"];
@@ -65,6 +72,7 @@ export function useAccountUsage(
       const result = command<UsageResponse>("accounts.usage", {
         projectId,
         provider,
+        ...(model ? { model } : {}),
         ...(refresh ? { refresh: true } : {}),
       })
         .then(
@@ -98,7 +106,7 @@ export function useAccountUsage(
       pending.current = { key, refresh, result };
       return result;
     },
-    [command, enabled, key, projectId, provider],
+    [command, enabled, key, model, projectId, provider],
   );
 
   useEffect(() => {

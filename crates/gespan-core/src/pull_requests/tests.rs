@@ -409,7 +409,7 @@ fn an_unknown_provider_is_never_asked_as_github() {
         data_dir: dir.path().to_path_buf(),
         cwd: PathBuf::from(REMOTE),
     };
-    for provider in ["", "bitbucket"] {
+    for provider in ["bitbucket", "GitHub"] {
         let unknown = item(provider, "pr");
         let want = format!("{provider} is not a git host");
         assert_eq!(service.status(provider).err().unwrap(), want);
@@ -433,6 +433,57 @@ fn an_unknown_provider_is_never_asked_as_github() {
         .unwrap_err();
     assert!(error.contains("Azure DevOps"), "{error}");
     assert!(calls.borrow().is_empty());
+}
+
+#[test]
+fn an_old_row_with_no_provider_is_github() {
+    // Rows saved before the provider was stored have it empty: they were all
+    // GitHub, and must still open, review and post there.
+    let calls = remote_host(|command| match command {
+        "git_github_work_item_details" => json!({"body": "Hi", "author": "dana"}),
+        "git_github_work_item_thread" => json!({"comments": [], "commits": []}),
+        "git_github_work_item_comment" => json!("https://github.com/acme/web/pull/42#c1"),
+        "git_github_pr_diff" => {
+            json!({"additions": 1, "deletions": 0, "files": [], "patch": "", "truncated": false})
+        }
+        "git_github_pr_checks" => json!({"headOid": "abc", "checks": []}),
+        "git_github_pr_review" => Value::Null,
+        other => panic!("unexpected {other}"),
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let service = Service {
+        data_dir: dir.path().to_path_buf(),
+        cwd: PathBuf::from(REMOTE),
+    };
+    let old = item("", "pr");
+    assert_eq!(old.provider_id(), Ok("github"));
+    assert!(old.host_features().checks, "an old row still shows checks");
+    assert_eq!(service.details(&old).unwrap().body, "Hi");
+    service.thread(&old).unwrap();
+    service
+        .comment(&old, "Thanks".into(), String::new())
+        .unwrap();
+    assert_eq!(service.diff(&old).unwrap().additions, 1);
+    assert_eq!(service.checks(&old).unwrap().head_oid, "abc");
+    service
+        .submit_review(&old, Verdict::Approve, "LGTM", &[])
+        .unwrap();
+    let asked: Vec<String> = calls.borrow().iter().map(|(c, _)| c.clone()).collect();
+    assert_eq!(asked.len(), 6, "every call reached GitHub: {asked:?}");
+}
+
+#[test]
+fn a_rows_provider_id_names_its_git_host() {
+    for provider in ["github", "gitlab", "azuredevops"] {
+        assert_eq!(item(provider, "pr").provider_id(), Ok(provider));
+    }
+    for other in ["bitbucket", "linear", "jira", " github"] {
+        assert_eq!(
+            item(other, "pr").provider_id(),
+            Err(format!("{other} is not a git host"))
+        );
+        assert_eq!(item(other, "pr").host_features(), HostFeatures::default());
+    }
 }
 
 #[test]
