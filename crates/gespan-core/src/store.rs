@@ -14,6 +14,8 @@ mod pilots;
 mod provider_ids;
 mod remote;
 mod remote_legacy;
+mod route;
+pub use route::{archive, delete, load, patch, Connect, SessionPatch};
 pub(crate) mod schema;
 pub use remote::{RemoteProject, RemoteSession, RemoteUpload};
 pub(crate) use shared::handle as desktop_session_handle;
@@ -336,22 +338,14 @@ impl Store {
     pub fn load_before(&self, session: i64, before: i64, all: bool) -> Result<HistoryPage, String> {
         self.shared_load_before(session, before, all)
     }
+    /// A local session's transcript. A remote one is on its host: read it
+    /// with [`load`], which calls the host with the store unlocked.
     pub fn load(&self, session: i64) -> Result<Transcript, String> {
-        if let Some(remote) = self.remote_session(session)? {
-            let Some(id) = remote.session_id.as_deref() else {
-                return Ok(Transcript::default());
-            };
-            let client = crate::remote::default_connections()?;
-            let machine = remote.machine(&client)?;
-            let mut snapshot = client.load_session(&machine.id, id, None)?;
-            crate::remote::attachments::qualify_snapshot(
-                &mut snapshot,
-                &remote.project.environment_id,
-                id,
-            );
-            return Self::project_remote_history(&snapshot).map(|(history, _)| history);
+        match self.route(session)? {
+            route::Route::Local => self.shared_load(session),
+            route::Route::Unsent => Ok(Transcript::default()),
+            route::Route::Remote { .. } => Err("Remote transcripts load via store::load".into()),
         }
-        self.shared_load(session)
     }
     /// Drops a conversation's transcript rows from `start` on.
     pub fn trim_rows(&mut self, session: i64, start: usize) -> Result<(), String> {
@@ -375,21 +369,19 @@ impl Store {
         }
         self.shared_write_rows(session, start, rows, message_id)
     }
-    /// Archiving preserves the transcript, provider context and configuration,
-    /// and ends the session's tool access.
-    pub fn set_archived(&self, id: i64, archived: bool) -> Result<(), String> {
-        self.write_archived(id, archived)?;
+    /// For the store's tests: everything else uses [`archive`], which keeps
+    /// the transcript and settings and calls a remote host unlocked.
+    #[cfg(test)]
+    pub(crate) fn set_archived(&self, id: i64, archived: bool) -> Result<(), String> {
+        let patch = SessionPatch {
+            archived: Some(archived),
+            ..SessionPatch::default()
+        };
+        self.patch_locked(id, &patch)?;
         if archived {
-            crate::tool_servers::revoke(id);
-            crate::browser::session_deleted(id);
+            route::end_access(id);
         }
         Ok(())
-    }
-    fn write_archived(&self, id: i64, archived: bool) -> Result<(), String> {
-        if self.remote_session(id)?.is_some() {
-            return self.patch_remote_session(id, serde_json::json!({"archived": archived}));
-        }
-        self.shared_patch(id, &[("archived", serde_json::json!(archived))])
     }
     pub fn set_pinned(&self, ids: &[i64], pinned: bool) -> Result<(), String> {
         let any_remote = ids
@@ -400,11 +392,7 @@ impl Store {
             .any(|remote| remote);
         if any_remote {
             for id in ids {
-                if self.remote_session(*id)?.is_some() {
-                    self.patch_remote_session(*id, serde_json::json!({"pinned": pinned}))?;
-                } else {
-                    self.set_pinned(&[*id], pinned)?;
-                }
+                self.patch_locked(*id, &SessionPatch::pinned(pinned))?;
             }
             return Ok(());
         }
@@ -425,19 +413,7 @@ impl Store {
         id: i64,
         item: Option<&crate::session_groups::WorkItem>,
     ) -> Result<(), String> {
-        if self.remote_session(id)?.is_some() {
-            return self.patch_remote_session(id, serde_json::json!({"linkedWorkItem": item}));
-        }
-        self.shared_patch(
-            id,
-            &[(
-                "linked_work_item_json",
-                item.map(shared::encode)
-                    .transpose()?
-                    .map(serde_json::Value::String)
-                    .unwrap_or(serde_json::Value::Null),
-            )],
-        )
+        self.patch_locked(id, &SessionPatch::work_item(item.cloned()))
     }
     /// A project's folders and folded groups.
     pub fn groups(&self, cwd: &str) -> Result<crate::session_groups::Groups, String> {
@@ -481,17 +457,16 @@ impl Store {
             .collect();
         self.shared_fire_reminders(&due, now)
     }
-    /// Deletes the conversation, its settings and reminder for good.
-    /// Removes the session and ends its tool access.
-    pub fn delete(&mut self, id: i64) -> Result<(), String> {
+    /// Deletes the conversation, its settings and reminder for good, and ends
+    /// its tool access. Outside the store, [`delete`] also tells the host.
+    pub(crate) fn delete(&mut self, id: i64) -> Result<(), String> {
         self.remove_session(id)?;
-        crate::tool_servers::revoke(id);
-        crate::browser::session_deleted(id);
+        route::end_access(id);
         Ok(())
     }
-    fn remove_session(&mut self, id: i64) -> Result<(), String> {
+    fn remove_session(&self, id: i64) -> Result<(), String> {
         if self.remote_session(id)?.is_some() {
-            return self.delete_remote_session(id);
+            return self.forget_remote_session(id);
         }
         self.shared_delete(id)
     }
@@ -544,10 +519,7 @@ impl Store {
         self.shared_patch(id, &[("provider_session_id", serde_json::Value::Null)])
     }
     pub fn title(&self, id: i64, title: &str) -> Result<(), String> {
-        if self.remote_session(id)?.is_some() {
-            return self.patch_remote_session(id, serde_json::json!({"title": title}));
-        }
-        self.shared_patch(id, &[("title", serde_json::json!(title))])
+        self.patch_locked(id, &SessionPatch::title(title))
     }
     /// A late generated title cannot replace a manual rename or recreate a deleted session.
     pub fn replace_title(&self, id: i64, expected: &str, title: &str) -> Result<bool, String> {

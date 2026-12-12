@@ -46,11 +46,11 @@ max_lines = 1102
 
 [[rules]]
 path = "crates/gespan-browser/src/lib.rs"
-max_lines = 6932
+max_lines = 6915
 
 [[rules]]
 path = "crates/gespan-browser/src/link.rs"
-max_lines = 2264
+max_lines = 2171
 
 [[rules]]
 path = "crates/gespan-browser/src/live.rs"
@@ -250,7 +250,7 @@ max_lines = 1548
 
 [[rules]]
 path = "crates/gespan-core/src/store.rs"
-max_lines = 1157
+max_lines = 1152
 
 [[rules]]
 path = "crates/gespan-core/src/store/shared.rs"
@@ -322,7 +322,7 @@ max_lines = 1253
 
 [[rules]]
 path = "crates/gespan-gpui/src/board/tests.rs"
-max_lines = 8766
+max_lines = 8763
 
 [[rules]]
 path = "crates/gespan-gpui/src/board/tests/link_run.rs"
@@ -606,7 +606,7 @@ max_lines = 1344
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/session_groups.rs"
-max_lines = 3195
+max_lines = 3171
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/settings.rs"

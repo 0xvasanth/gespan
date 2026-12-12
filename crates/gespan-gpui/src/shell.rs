@@ -89,6 +89,7 @@ mod session_loading;
 mod session_preview;
 mod session_shortcuts;
 mod session_worktree;
+mod session_writes;
 mod settings;
 mod shortcuts;
 mod sidebar_list;
@@ -144,7 +145,7 @@ use crate::{
     usage_footer::UsageFooter,
     workspace::{DockSide, TitleTab, VisitHistory, Workspace, project_name},
 };
-use gespan_core::{provider::Kind, store::Session};
+use gespan_core::{provider::Kind, remote::default_connections, store::Session};
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, ClipboardItem, Context, CursorStyle, DispatchPhase, Entity,
     FocusHandle, Focusable, FontWeight, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -2245,10 +2246,9 @@ impl Shell {
         }
         self.close_preview(cx);
         let archived = !self.session_metadata(id, cx).summary.archived;
-        let store = self.store.clone();
-        let work = cx
-            .background_executor()
-            .spawn(async move { locked(&store)?.set_archived(id, archived) });
+        let db = self.store.clone();
+        let archive = move || gespan_core::store::archive(&db, default_connections, id, archived);
+        let work = cx.background_executor().spawn(async move { archive() });
         cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update_in(cx, |this, window, cx| {

@@ -794,8 +794,8 @@ impl Shell {
                     cwd: String::new(),
                 }));
             };
+            let rows = gespan_core::store::load(&store, default_connections, id)?.rows;
             let store = locked(&store)?;
-            let rows = store.load(id)?.rows;
             let settings = store.agent_settings(id)?.unwrap_or_default();
             let (harness, cwd) = match summary {
                 Some(summary) => (summary.provider, summary.cwd),
@@ -1106,7 +1106,7 @@ impl Shell {
                 if let Some(view) = self.sessions.get(&id) {
                     view.update(cx, |v, cx| v.rename(title.clone(), cx));
                 }
-                self.store_write("rename the session", cx, move |s| s.title(id, &title));
+                self.save_title(id, title, cx);
                 self.invalidate_chrome(cx);
                 cx.notify();
                 Ok(reply)

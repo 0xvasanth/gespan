@@ -1,4 +1,5 @@
 use super::*;
+mod store_lock;
 use gespan_core::remote::{Connections, Machine};
 use std::{
     io::{BufRead, BufReader, Write},

@@ -209,7 +209,7 @@ impl Conversation {
             );
             cx.background_executor()
                 .spawn(async move {
-                    let _ = locked(&store).and_then(|s| s.title(id, &title));
+                    let _ = store::patch(&store, connect, id, &SessionPatch::title(title));
                 })
                 .detach();
         }

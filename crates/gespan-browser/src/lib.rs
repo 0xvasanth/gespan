@@ -65,6 +65,7 @@
 //! settings; see that module's docs.
 
 pub mod agent;
+mod attempt;
 pub mod audit;
 pub mod devservers;
 pub mod diagnostics;
@@ -285,13 +286,9 @@ fn with_db<T>(embedder: &dyn Embedder, f: impl FnOnce(&BrowserDb) -> T) -> Optio
 pub struct BrowserHost {
     policy: Arc<Policy>,
     link: Link,
-    connection: Mutex<ConnectionInfo>,
-    /// `generation + 1` of the connection attempt running now, 0 when none.
-    connecting: AtomicU64,
-    /// Bumped by every toggle change. An attempt from an older generation
-    /// (OFF, or OFF→ON, happened while it ran) neither reports its state nor
-    /// keeps a socket it opened.
-    generation: AtomicU64,
+    attempt: Mutex<attempt::Attempt>,
+    #[cfg(test)]
+    pauses: attempt::Pauses,
     /// How long the browser's consent dialog may stay unanswered, in ms.
     consent_timeout_ms: AtomicU64,
     /// [`ASK_WAIT`]; shorter in tests.
@@ -304,10 +301,6 @@ pub struct BrowserHost {
     unused_close: AtomicU64,
     /// A Gespan browser shutting down in the background (OFF, mode change).
     closing: Mutex<Option<thread::JoinHandle<()>>>,
-    /// Whether an agent request may still start a connection attempt that
-    /// shows the browser's consent dialog. One per drop: restored when a connection is established or the toggle goes
-    /// ON, spent by the first automatic attempt that reaches the browser.
-    auto_dialog: AtomicBool,
     /// Profile folder of the Gespan browser (managed mode).
     profile: Mutex<Option<PathBuf>>,
     managed: Mutex<Option<ManagedBrowser>>,
@@ -403,22 +396,15 @@ impl BrowserHost {
         let host = Arc::new(BrowserHost {
             policy,
             link,
-            connection: Mutex::new(ConnectionInfo {
-                state: ConnectionState::Off,
-                browser: None,
-                detail: Some("Browser access is off.".into()),
-                since_ms: now_ms(),
-                last_error: None,
-            }),
-            connecting: AtomicU64::new(0),
-            generation: AtomicU64::new(0),
+            attempt: Mutex::new(attempt::Attempt::new()),
+            #[cfg(test)]
+            pauses: attempt::Pauses::default(),
             consent_timeout_ms: AtomicU64::new(CONSENT_TIMEOUT.as_millis() as u64),
             ask_wait_ms: AtomicU64::new(ASK_WAIT.as_millis() as u64),
             attach_wait_ms: AtomicU64::new(ATTACH_WAIT.as_millis() as u64),
             unused_grace_ms: AtomicU64::new(UNUSED_CLOSE_GRACE.as_millis() as u64),
             unused_close: AtomicU64::new(0),
             closing: Mutex::new(None),
-            auto_dialog: AtomicBool::new(true),
             profile: Mutex::new(None),
             managed: Mutex::new(None),
             force_window: AtomicBool::new(false),
@@ -538,10 +524,13 @@ impl BrowserHost {
     // --- state for the UI ------------------------------------------------------
 
     pub fn connection(&self) -> ConnectionInfo {
-        self.connection
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.attempt().state.clone()
+    }
+
+    /// The attempt lock. Taken after the policy lock, never before it, and
+    /// released before [`Self::emit_state`], which reads both.
+    fn attempt(&self) -> std::sync::MutexGuard<'_, attempt::Attempt> {
+        self.attempt.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn state(&self) -> BrowserState {
@@ -568,18 +557,7 @@ impl BrowserHost {
         browser: Option<BrowserInfo>,
         last_error: Option<String>,
     ) {
-        {
-            let mut connection = self.connection.lock().unwrap_or_else(|e| e.into_inner());
-            connection.state = state;
-            connection.detail = detail;
-            connection.browser = browser;
-            connection.since_ms = now_ms();
-            if state == ConnectionState::Connected {
-                connection.last_error = None;
-            } else if last_error.is_some() {
-                connection.last_error = last_error;
-            }
-        }
+        self.attempt().set(state, detail, browser, last_error);
         self.emit_state();
     }
 
@@ -615,7 +593,7 @@ impl BrowserHost {
         let (detach, agent_pages) = {
             let mut policy = self.policy.write();
             if policy.toggle_on != on {
-                self.generation.fetch_add(1, Ordering::AcqRel);
+                self.attempt().next_generation();
             }
             let agent_pages: Vec<TargetId> = policy
                 .leases()
@@ -626,7 +604,7 @@ impl BrowserHost {
         };
         self.persist_enabled(on);
         if on {
-            self.auto_dialog.store(true, Ordering::Release);
+            self.attempt().restore_dialog();
             self.event("toggle_on", Actor::User, None, None);
             if self.mode() == BrowserMode::Attach {
                 self.connect();
@@ -682,7 +660,7 @@ impl BrowserHost {
     fn restore_toggle(&self) {
         {
             let mut policy = self.policy.write();
-            self.generation.fetch_add(1, Ordering::AcqRel);
+            self.attempt().next_generation();
             policy.set_toggle(true);
         }
         self.event("toggle_on", Actor::System, None, Some("remembered"));
@@ -892,7 +870,7 @@ impl BrowserHost {
                 thread::sleep(grace);
                 // A start still running (the warm-up) ends first.
                 let deadline = Instant::now() + launch::START_TIMEOUT;
-                while host.connecting.load(Ordering::Acquire) != 0 && Instant::now() < deadline {
+                while host.attempt().running() && Instant::now() < deadline {
                     thread::sleep(Duration::from_millis(100));
                 }
                 if host.unused_close.load(Ordering::Acquire) == ticket {
@@ -920,8 +898,7 @@ impl BrowserHost {
             .name("browser-empty".into())
             .spawn(move || {
                 thread::sleep(grace);
-                if host.unused_close.load(Ordering::Acquire) == ticket
-                    && host.connecting.load(Ordering::Acquire) == 0
+                if host.unused_close.load(Ordering::Acquire) == ticket && !host.attempt().running()
                 {
                     host.close_if_empty();
                 }
@@ -1129,38 +1106,26 @@ impl BrowserHost {
             if !policy.toggle_on && !for_user {
                 return;
             }
-            self.generation.load(Ordering::Acquire)
+            // One attempt per generation, started under the switch it reads.
+            match self.attempt().start() {
+                Some(generation) => generation,
+                None => return,
+            }
         };
-        let mine = generation + 1;
-        let running = self.connecting.load(Ordering::Acquire);
-        // One attempt per generation; a stale one (from before a toggle
-        // change) does not hold up the new one.
-        if running == mine
-            || self
-                .connecting
-                .compare_exchange(running, mine, Ordering::AcqRel, Ordering::Acquire)
-                .is_err()
-        {
-            return;
-        }
         let host = self.clone();
         let spawned = thread::Builder::new()
             .name("browser-connect".into())
             .spawn(move || {
                 host.run_connect(automatic, generation);
-                let _ =
-                    host.connecting
-                        .compare_exchange(mine, 0, Ordering::AcqRel, Ordering::Acquire);
+                host.attempt().finish(generation);
             });
         if spawned.is_err() {
-            let _ = self
-                .connecting
-                .compare_exchange(mine, 0, Ordering::AcqRel, Ordering::Acquire);
+            self.attempt().finish(generation);
         }
     }
 
     fn current(&self, generation: u64) -> bool {
-        self.generation.load(Ordering::Acquire) == generation
+        self.attempt().current(generation)
     }
 
     /// [`Self::set_connection`] for a connection attempt: dropped when the
@@ -1173,8 +1138,18 @@ impl BrowserHost {
         browser: Option<BrowserInfo>,
         last_error: Option<String>,
     ) {
-        if self.current(generation) {
-            self.set_connection(state, detail, browser, last_error);
+        let reported = {
+            let mut attempt = self.attempt();
+            #[cfg(test)]
+            self.pauses.at(attempt::Pause::Reporting);
+            let current = attempt.current(generation);
+            if current {
+                attempt.set(state, detail, browser, last_error);
+            }
+            current
+        };
+        if reported {
+            self.emit_state();
         }
     }
 
@@ -1254,7 +1229,7 @@ impl BrowserHost {
                 None,
             ),
             Located::Found { .. }
-                if automatic && !self.auto_dialog.swap(false, Ordering::AcqRel) =>
+                if automatic && !self.attempt().take_dialog() =>
             {
                 // Discovery is harmless; another consent dialog is not.
                 self.event(
@@ -1478,8 +1453,8 @@ impl BrowserHost {
         }
         let consent_timeout =
             Duration::from_millis(self.consent_timeout_ms.load(Ordering::Acquire));
-        match self.link.open(ws_url, consent_timeout) {
-            Ok(()) => {}
+        let opened = match self.link.open(ws_url, consent_timeout) {
+            Ok(opened) => opened,
             Err(OpenError::AlreadyOpen) => return,
             Err(OpenError::ConsentTimeout) => {
                 self.event("consent_timeout", Actor::Error, None, None);
@@ -1528,10 +1503,13 @@ impl BrowserHost {
                 );
                 return;
             }
-        }
+        };
+        #[cfg(test)]
+        self.pauses.at(attempt::Pause::Opened);
         if !self.current(generation) {
-            // The toggle moved while the user was answering the dialog.
-            self.link.close(Vec::new(), OFF_DETACH_BUDGET);
+            // The toggle moved while the user was answering the dialog. Only
+            // this attempt's link closes: a newer attempt may own the link now.
+            self.link.close_if(opened, Vec::new(), OFF_DETACH_BUDGET);
             return;
         }
         let version = self
@@ -1547,7 +1525,7 @@ impl BrowserHost {
             .map(|(_, major)| major)
             .unwrap_or(0);
         if !discovery::version_supported(major) {
-            self.link.close(Vec::new(), OFF_DETACH_BUDGET);
+            self.link.close_if(opened, Vec::new(), OFF_DETACH_BUDGET);
             self.event("unsupported_version", Actor::Error, None, Some(&product));
             self.attempt_state(
                 generation,
@@ -1599,7 +1577,7 @@ impl BrowserHost {
             Method::TargetSetDiscoverTargets,
             json!({ "discover": true }),
         ));
-        self.auto_dialog.store(true, Ordering::Release);
+        self.attempt().restore_dialog();
         self.event("connected", Actor::User, None, Some(&product));
         self.attempt_state(
             generation,
@@ -1657,9 +1635,16 @@ impl BrowserHost {
             ClosedBy::Error => Actor::Error,
         };
         self.event("disconnected", actor, None, Some(&format!("{by:?}")));
-        let current = self.connection().state;
-        if current != ConnectionState::Off || toggle_on {
-            self.set_connection(state, Some(detail.into()), None, None);
+        let reported = {
+            let mut attempt = self.attempt();
+            let report = attempt.state.state != ConnectionState::Off || toggle_on;
+            if report {
+                attempt.set(state, Some(detail.into()), None, None);
+            }
+            report
+        };
+        if reported {
+            self.emit_state();
         }
     }
 
@@ -2444,7 +2429,7 @@ impl BrowserHost {
             if changed {
                 // An attempt for the old kind of browser neither reports
                 // nor keeps what it started.
-                self.generation.fetch_add(1, Ordering::AcqRel);
+                self.attempt().next_generation();
             }
             policy.settings = settings.clone();
             (changed, policy.toggle_on)
@@ -2638,9 +2623,7 @@ impl BrowserHost {
         let deadline = Instant::now() + budget;
         while Instant::now() < deadline {
             let connection = self.connection();
-            if connection.state == ConnectionState::Connected
-                || self.connecting.load(Ordering::Acquire) == 0
-            {
+            if connection.state == ConnectionState::Connected || !self.attempt().running() {
                 return connection;
             }
             thread::sleep(Duration::from_millis(100));
@@ -6628,7 +6611,7 @@ mod tests {
                 eventually(|| !profile.exists()),
                 "the private profile stays"
             );
-            assert!(eventually(|| host.connecting.load(Ordering::Acquire) == 0));
+            assert!(eventually(|| !host.attempt().running()));
             assert!(host.managed.lock().unwrap().is_none());
             // The cancelled start reports nothing over the new state.
             let expected = if mode_change {

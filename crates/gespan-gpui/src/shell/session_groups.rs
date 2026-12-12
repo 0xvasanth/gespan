@@ -11,7 +11,7 @@ use gespan_core::{
         Entry, FixedFolder, Groups, WorkItem, build_list, format_reminder, navigation_ids,
         parse_github_work_item, reminder_at, reminder_presets,
     },
-    store::Reminder,
+    store::{Reminder, SessionPatch},
     tickets::{Resolved, TicketError, TicketRef, Tracker, parse_ticket},
 };
 use gpui::EventEmitter;
@@ -356,30 +356,6 @@ impl Shell {
         self.invalidate_chrome(cx);
         cx.notify();
     }
-    pub(super) fn store_write(
-        &mut self,
-        what: &'static str,
-        cx: &mut Context<Self>,
-        write: impl FnOnce(&mut gespan_core::store::Store) -> Result<(), String> + Send + 'static,
-    ) {
-        let store = self.store.clone();
-        let previous = self.group_writes.take();
-        self.group_writes = Some(cx.spawn(async move |this, cx| {
-            if let Some(previous) = previous {
-                previous.await;
-            }
-            let work = cx
-                .background_executor()
-                .spawn(async move { write(&mut *locked(&store)?) });
-            if let Err(error) = work.await {
-                let _ = this.update(cx, |this, cx| {
-                    this.error = Some(format!("Could not {what}: {error}"));
-                    cx.notify();
-                });
-            }
-        }));
-    }
-
     /// The project's sidebar entries, reminders first.
     pub(super) fn session_entries(&self, ids: &[i64], cx: &App) -> Vec<Entry> {
         let (groups, fixed) = self.sidebar_groups(cx);
@@ -697,7 +673,7 @@ impl Shell {
                         view.update(cx, |s, _| s.summary.pinned = pinned);
                     }
                 }
-                self.store_write("pin the session", cx, move |s| s.set_pinned(&ids, pinned));
+                self.session_patch("pin the session", ids, SessionPatch::pinned(pinned), cx);
                 self.invalidate_chrome(cx);
             }
             "rename" => self.start_rename(RenameTarget::Session(id), window, cx),
@@ -1002,7 +978,7 @@ impl Shell {
                 previous.await;
             }
             let work = cx.background_executor().spawn(async move {
-                locked(&store)?.delete(id)?;
+                gespan_core::store::delete(&store, default_connections, id)?;
                 // Drop the session's recorded turns and their Git refs.
                 if let Some(checkpoints) = gespan_core::checkpoint::store() {
                     let _ = checkpoints.exclusive(|c| c.forget(&id.to_string()));
@@ -1175,7 +1151,7 @@ impl Shell {
                                 s.rename(name.clone(), cx);
                             });
                         }
-                        self.store_write("rename the session", cx, move |s| s.title(id, &name));
+                        self.save_title(id, name, cx);
                     }
                 }
                 RenameTarget::Folder(folder) => {
@@ -1565,12 +1541,12 @@ impl Shell {
             self.stale_tickets.remove(&id);
             self.ticket_drafts.remove(&id);
         }
-        self.store_write("link the session", cx, move |s| {
-            s.set_work_item(id, item.as_ref())?;
-            // A running turn's ticket tools follow the new link at once.
-            crate::runtime::ticket_scope::changed(Some(id));
-            Ok(())
-        });
+        self.session_patch(
+            "link the session",
+            vec![id],
+            SessionPatch::work_item(item),
+            cx,
+        );
         self.invalidate_chrome(cx);
     }
     /// Reads the linked ticket's title and status. Runs on link, on open and

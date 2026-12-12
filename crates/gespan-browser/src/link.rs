@@ -41,6 +41,8 @@ use tungstenite::{Message, WebSocket};
 use super::diagnostics::Diagnostics;
 use super::policy::{GateError, Policy, RequestCtx};
 use super::protocol::{ActionResult, Outcome, Reason, MAX_REPLY_BYTES};
+#[cfg(test)]
+mod test_hooks;
 
 /// Largest CDP message we accept (screenshots and AX trees)
 pub const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
@@ -512,6 +514,11 @@ pub enum ClosedBy {
     Error,
 }
 
+/// One opening of the link, from [`Link::open`]: what [`Link::close_if`]
+/// closes, and nothing opened after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkToken(u64);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenError {
     AlreadyOpen,
@@ -843,6 +850,8 @@ type ClosedHook = Box<dyn Fn(ClosedBy) + Send + Sync>;
 struct LinkInner {
     policy: Arc<Policy>,
     status: Mutex<LinkStatus>,
+    /// Counts openings, set with `status` going to `Connecting`.
+    opening: AtomicU64,
     tx: Mutex<Option<mpsc::Sender<LinkMsg>>>,
     /// The write side of the open connection; `None` while closed.
     wire: Mutex<Option<Arc<Wire>>>,
@@ -891,6 +900,7 @@ impl Link {
             inner: Arc::new(LinkInner {
                 policy,
                 status: Mutex::new(LinkStatus::Closed),
+                opening: AtomicU64::new(0),
                 tx: Mutex::new(None),
                 wire: Mutex::new(None),
                 stream: Mutex::new(None),
@@ -946,14 +956,15 @@ impl Link {
     /// Blocking: TCP connect, then the WebSocket upgrade, which Chrome 144+
     /// holds until the user answers the consent dialog. On success
     /// the link thread is running and the status is `Open`.
-    pub fn open(&self, ws_url: &str, consent_timeout: Duration) -> Result<(), OpenError> {
-        {
+    pub fn open(&self, ws_url: &str, consent_timeout: Duration) -> Result<LinkToken, OpenError> {
+        let token = {
             let mut status = self.inner.status.lock().unwrap_or_else(|e| e.into_inner());
             if *status != LinkStatus::Closed {
                 return Err(OpenError::AlreadyOpen);
             }
             *status = LinkStatus::Connecting;
-        }
+            LinkToken(self.inner.opening.fetch_add(1, Ordering::AcqRel) + 1)
+        };
         self.inner.aborted.store(false, Ordering::Release);
         let result = self.handshake(ws_url, consent_timeout);
         match result {
@@ -966,7 +977,7 @@ impl Link {
                     .name("browser-link".into())
                     .spawn(move || run(socket, rx, inner))
                     .map_err(|e| OpenError::Unreachable(e.to_string()))?;
-                Ok(())
+                Ok(token)
             }
             Err(error) => {
                 *self.inner.status.lock().unwrap_or_else(|e| e.into_inner()) = LinkStatus::Closed;
@@ -1173,6 +1184,20 @@ impl Link {
         Subscription { inner }
     }
 
+    /// [`Self::close`], if the link is still the opening `token` names. A
+    /// late close from an older attempt then never closes a newer link: a
+    /// newer opening starts only once this one is `Closed`.
+    pub fn close_if(&self, token: LinkToken, detach: Vec<CdpSessionId>, budget: Duration) {
+        {
+            let status = self.inner.status.lock().unwrap_or_else(|e| e.into_inner());
+            let opening = self.inner.opening.load(Ordering::Acquire);
+            if opening != token.0 || *status == LinkStatus::Closed {
+                return;
+            }
+        }
+        self.close(detach, budget);
+    }
+
     /// Graceful close used by OFF and by the UI "Prekini": detach the given
     /// sessions (system commands, total `budget`), send a Close frame, shut
     /// the socket. Blocks until the link thread has finished or `budget`
@@ -1253,124 +1278,6 @@ impl Link {
         {
             let _ = stream.shutdown(std::net::Shutdown::Both);
         }
-    }
-
-    #[cfg(test)]
-    pub fn write_log(&self) -> Vec<(u64, Instant)> {
-        self.inner
-            .write_log
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    /// Arrange a write the browser will not read: `stall` stops the fake
-    /// reading, then an agent click far larger than the socket buffering is
-    /// sent on its own thread. Returns once that thread is in the socket
-    /// write. Both ends' buffers are pinned small (the fake's receive buffer
-    /// by `start_stalling`, this stream's send buffer here): left to
-    /// autotune, Windows loopback takes in even a 48 MiB frame.
-    #[cfg(test)]
-    pub(crate) fn start_stalled_write(
-        &self,
-        stall: &super::testing::Stall,
-        ctx: &RequestCtx,
-        session: &CdpSessionId,
-    ) -> thread::JoinHandle<Result<Value, CdpError>> {
-        use super::testing::{set_socket_buffer, SocketBuffer, STALL_SOCKET_BUFFER};
-        let send_buffer = {
-            let stream = self.inner.stream.lock().unwrap_or_else(|e| e.into_inner());
-            let stream = stream.as_ref().expect("link open");
-            set_socket_buffer(stream, SocketBuffer::Send, STALL_SOCKET_BUFFER)
-                .expect("size the link's send buffer")
-        };
-        // Well past what macOS lets a loopback socket autotune its buffers
-        // to (several MiB each way), and under MAX_MESSAGE_BYTES: at 8 MiB
-        // the macOS runner sometimes took the whole frame and never stalled.
-        let pad = 32 * 1024 * 1024;
-        let buffered = send_buffer + stall.receive_buffer();
-        assert!(
-            pad >= 8 * buffered,
-            "a {pad}-byte frame is too close to the {buffered} bytes the sockets buffer"
-        );
-        stall.arm();
-        let _version = self
-            .request_system(Command::browser(Method::BrowserGetVersion, json!({})))
-            .expect("link open");
-        stall.wait();
-        let (about_tx, about_rx) = mpsc::channel();
-        self.on_before_write(about_tx);
-        let link = self.clone();
-        let ctx = ctx.clone();
-        let session = session.clone();
-        let action = thread::spawn(move || {
-            link.send(
-                &ctx,
-                Command::in_session(
-                    &session,
-                    Method::InputDispatchMouseEvent,
-                    json!({
-                        "type": "mousePressed",
-                        "x": 1,
-                        "y": 1,
-                        "pad": "x".repeat(pad),
-                    }),
-                ),
-            )
-        });
-        // Wait for the action's own frame, the only one at least `pad` long.
-        // Any frame the host writes while the action thread is still building
-        // its padded command also passes the hook, and it fits the empty
-        // socket buffers at once: checking after that one saw a finished
-        // write, not a stall. Encoding the pad takes a second or more in a
-        // debug build, hence the long wait.
-        let wait_until = Instant::now() + Duration::from_secs(30);
-        loop {
-            let left = wait_until.saturating_duration_since(Instant::now());
-            let (_, len) = about_rx
-                .recv_timeout(left)
-                .expect("the action reached its write");
-            if len >= pad {
-                break;
-            }
-        }
-        *self
-            .inner
-            .before_write
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        // Confirm the stall instead of trusting the size: a frame the socket
-        // buffers could take would be out in a few ms. This fails loudly
-        // rather than letting a stall test pass without a stall.
-        let check = Instant::now() + Duration::from_millis(100);
-        while Instant::now() < check {
-            assert!(
-                self.write_in_progress(),
-                "the write finished: the socket did not stall"
-            );
-            thread::sleep(Duration::from_millis(5));
-        }
-        action
-    }
-
-    /// Whether a frame's bytes are going to the socket right now.
-    #[cfg(test)]
-    pub(crate) fn write_in_progress(&self) -> bool {
-        self.inner
-            .wire
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .is_some_and(|wire| wire.writing.load(Ordering::Acquire))
-    }
-
-    #[cfg(test)]
-    fn on_before_write(&self, tx: mpsc::Sender<(u64, usize)>) {
-        *self
-            .inner
-            .before_write
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(tx);
     }
 
     #[cfg(test)]

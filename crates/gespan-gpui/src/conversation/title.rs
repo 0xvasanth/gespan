@@ -121,7 +121,7 @@ impl Conversation {
         let id = self.summary.id;
         cx.background_executor()
             .spawn(async move {
-                let _ = locked(&store).and_then(|s| s.set_work_item(id, Some(&item)));
+                let _ = store::patch(&store, connect, id, &SessionPatch::work_item(Some(item)));
             })
             .detach();
         cx.emit(SessionChanged);

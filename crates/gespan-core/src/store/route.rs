@@ -1,0 +1,280 @@
+//! Session changes that may reach a remote host. A host call is a network
+//! round trip, so it never runs with the store locked: each function locks to
+//! find the session's [`Route`], unlocks to call the host, then locks again,
+//! re-reads the session and applies only its own fields. Re-reading keeps
+//! what others saved meanwhile, such as a prompt queued in the outbox.
+//! Ending a session's tool and browser access also runs unlocked.
+use super::{remote::RemoteSession, Store};
+use crate::remote::{Connections, Machine};
+use crate::session_groups::WorkItem;
+use crate::transcript::Transcript;
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+/// Where a change to a session goes.
+pub(crate) enum Route {
+    /// A session saved on this computer.
+    Local,
+    /// A remote session the host has not created yet: only its binding here
+    /// changes, and the queued create carries it to the host.
+    Unsent,
+    /// A session the host owns.
+    Remote {
+        session_id: String,
+        environment: String,
+        project_id: String,
+    },
+}
+
+/// The host connections. Asked for only when a session is remote, so local
+/// sessions work without them.
+pub trait Connect: FnOnce() -> Result<Arc<Connections>, String> {}
+impl<F: FnOnce() -> Result<Arc<Connections>, String>> Connect for F {}
+
+/// The metadata fields one change sets; `None` leaves a field alone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SessionPatch {
+    pub title: Option<String>,
+    pub archived: Option<bool>,
+    pub pinned: Option<bool>,
+    /// `Some(None)` unlinks the session's work item.
+    pub work_item: Option<Option<WorkItem>>,
+}
+
+impl SessionPatch {
+    pub fn title(title: impl Into<String>) -> Self {
+        Self {
+            title: Some(title.into()),
+            ..Self::default()
+        }
+    }
+    pub fn pinned(pinned: bool) -> Self {
+        Self {
+            pinned: Some(pinned),
+            ..Self::default()
+        }
+    }
+    pub fn work_item(item: Option<WorkItem>) -> Self {
+        Self {
+            work_item: Some(item),
+            ..Self::default()
+        }
+    }
+    fn archived(archived: bool) -> Self {
+        Self {
+            archived: Some(archived),
+            ..Self::default()
+        }
+    }
+    /// The host's `sessions.update` parameters, by their wire names.
+    fn wire(&self) -> Value {
+        let mut params = json!({});
+        if let Some(title) = &self.title {
+            params["title"] = json!(title);
+        }
+        if let Some(archived) = self.archived {
+            params["archived"] = json!(archived);
+        }
+        if let Some(pinned) = self.pinned {
+            params["pinned"] = json!(pinned);
+        }
+        if let Some(item) = &self.work_item {
+            params["linkedWorkItem"] = json!(item);
+        }
+        params
+    }
+    fn apply(&self, remote: &mut RemoteSession) {
+        let summary = &mut remote.summary;
+        if let Some(title) = &self.title {
+            summary.title.clone_from(title);
+        }
+        if let Some(archived) = self.archived {
+            summary.archived = archived;
+        }
+        if let Some(pinned) = self.pinned {
+            summary.pinned = pinned;
+        }
+        if let Some(item) = &self.work_item {
+            summary.work_item.clone_from(item);
+        }
+    }
+}
+
+/// Archives or restores a session. Archiving ends its tool and browser
+/// access, before the store records it.
+pub fn archive(
+    db: &Mutex<Store>,
+    connect: impl Connect,
+    id: i64,
+    archived: bool,
+) -> Result<(), String> {
+    update(db, connect, id, &SessionPatch::archived(archived), || {
+        if archived {
+            end_access(id);
+        }
+    })
+}
+
+/// Changes a session's title, pin or work item.
+pub fn patch(
+    db: &Mutex<Store>,
+    connect: impl Connect,
+    id: i64,
+    patch: &SessionPatch,
+) -> Result<(), String> {
+    update(db, connect, id, patch, || {})
+}
+
+/// Deletes a session for good, on its host too, and ends its access.
+pub fn delete(db: &Mutex<Store>, connect: impl Connect, id: i64) -> Result<(), String> {
+    let route = lock(db)?.route(id)?;
+    if let Route::Remote {
+        session_id,
+        environment,
+        project_id,
+    } = &route
+    {
+        let client = connect()?;
+        let params = json!({"sessionId": session_id, "projectId": project_id});
+        client.request(
+            &machine(&client, environment)?.id,
+            "sessions.delete",
+            params,
+        )?;
+    }
+    lock(db)?.remove_session(id)?;
+    end_access(id);
+    Ok(())
+}
+
+/// A session's transcript; a remote one is read from its host.
+pub fn load(db: &Mutex<Store>, connect: impl Connect, id: i64) -> Result<Transcript, String> {
+    let (session_id, environment) = match lock(db)?.route(id)? {
+        Route::Local => return lock(db)?.load(id),
+        Route::Unsent => return Ok(Transcript::default()),
+        Route::Remote {
+            session_id,
+            environment,
+            ..
+        } => (session_id, environment),
+    };
+    let client = connect()?;
+    let mut snapshot =
+        client.load_session(&machine(&client, &environment)?.id, &session_id, None)?;
+    crate::remote::attachments::qualify_snapshot(&mut snapshot, &environment, &session_id);
+    Store::project_remote_history(&snapshot).map(|(history, _)| history)
+}
+
+/// The host part of a change, then `before_write`, then the store's part.
+fn update(
+    db: &Mutex<Store>,
+    connect: impl Connect,
+    id: i64,
+    patch: &SessionPatch,
+    before_write: impl FnOnce(),
+) -> Result<(), String> {
+    let route = lock(db)?.route(id)?;
+    send(&route, connect, patch)?;
+    before_write();
+    lock(db)?.write_patch(id, &route, patch)
+}
+
+fn send(route: &Route, connect: impl Connect, patch: &SessionPatch) -> Result<(), String> {
+    let Route::Remote {
+        session_id,
+        environment,
+        project_id,
+    } = route
+    else {
+        return Ok(());
+    };
+    let client = connect()?;
+    let mut params = patch.wire();
+    params["sessionId"] = json!(session_id);
+    params["projectId"] = json!(project_id);
+    client.request(
+        &machine(&client, environment)?.id,
+        "sessions.update",
+        params,
+    )?;
+    Ok(())
+}
+
+pub(super) fn machine(client: &Connections, environment: &str) -> Result<Machine, String> {
+    client
+        .list()?
+        .into_iter()
+        .find(|machine| machine.environment_id == environment)
+        .ok_or_else(|| {
+            "Machine is no longer connected. Reconnect in Settings → Connections.".into()
+        })
+}
+
+pub(super) fn end_access(id: i64) {
+    crate::tool_servers::revoke(id);
+    crate::browser::session_deleted(id);
+}
+
+fn lock(db: &Mutex<Store>) -> Result<MutexGuard<'_, Store>, String> {
+    db.lock().map_err(|_| "Session store is unavailable".into())
+}
+
+impl Store {
+    pub(crate) fn route(&self, id: i64) -> Result<Route, String> {
+        Ok(match self.remote_session(id)? {
+            None => Route::Local,
+            Some(RemoteSession {
+                session_id: None, ..
+            }) => Route::Unsent,
+            Some(RemoteSession {
+                session_id: Some(session_id),
+                project,
+                ..
+            }) => Route::Remote {
+                session_id,
+                environment: project.environment_id,
+                project_id: project.project_id,
+            },
+        })
+    }
+    /// The store's part of a change the host (if any) has accepted. A remote
+    /// session is read again, so only the patch's fields change.
+    fn write_patch(&self, id: i64, route: &Route, patch: &SessionPatch) -> Result<(), String> {
+        if let Route::Local = route {
+            return self.patch_local(id, patch);
+        }
+        let mut remote = self
+            .remote_session(id)?
+            .ok_or("Remote session no longer exists")?;
+        patch.apply(&mut remote);
+        self.save_remote_session(&remote)
+    }
+    fn patch_local(&self, id: i64, patch: &SessionPatch) -> Result<(), String> {
+        let mut fields = Vec::new();
+        if let Some(title) = &patch.title {
+            fields.push(("title", json!(title)));
+        }
+        if let Some(archived) = patch.archived {
+            fields.push(("archived", json!(archived)));
+        }
+        if let Some(item) = &patch.work_item {
+            let encoded = item.as_ref().map(super::shared::encode).transpose()?;
+            fields.push(("linked_work_item_json", json!(encoded)));
+        }
+        if !fields.is_empty() {
+            self.shared_patch(id, &fields)?;
+        }
+        match patch.pinned {
+            Some(pinned) => self.shared_pins(&[id], pinned),
+            None => Ok(()),
+        }
+    }
+    /// [`patch`] for a caller that holds the store, so a remote host is
+    /// called under the lock. The store's own setters only: new code uses
+    /// [`patch`], which calls the host unlocked.
+    pub(super) fn patch_locked(&self, id: i64, patch: &SessionPatch) -> Result<(), String> {
+        let route = self.route(id)?;
+        send(&route, crate::remote::default_connections, patch)?;
+        self.write_patch(id, &route, patch)
+    }
+}
