@@ -346,7 +346,7 @@ max_lines = 1338
 
 [[rules]]
 path = "crates/gespan-gpui/src/conversation.rs"
-max_lines = 6040
+max_lines = 6039
 
 [[rules]]
 path = "crates/gespan-gpui/src/conversation/btw.rs"
@@ -502,7 +502,7 @@ max_lines = 2709
 
 [[rules]]
 path = "crates/gespan-gpui/src/runtime.rs"
-max_lines = 2530
+max_lines = 2526
 
 [[rules]]
 path = "crates/gespan-gpui/src/search.rs"

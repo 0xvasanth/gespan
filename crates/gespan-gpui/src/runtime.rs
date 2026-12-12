@@ -1376,12 +1376,8 @@ fn run_turn_using(
         })
         .flatten();
     // Decided before `result` is consumed below; a save error is added after.
-    let ended = outcome::TurnOutcome::decide(
-        history_loaded,
-        cancel.load(Ordering::Relaxed),
-        &result,
-        None,
-    );
+    let ended =
+        outcome::TurnOutcome::decide(history_loaded, cancel.load(Ordering::Relaxed), &result);
     let mut save_error: Option<String> = None;
     let (start, rows, mut status) = if !history_loaded {
         // A rejected preflight has no row baseline. Writing an error at row 0

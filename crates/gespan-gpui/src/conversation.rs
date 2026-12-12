@@ -1994,7 +1994,6 @@ impl Conversation {
     }
     fn begin_turn(&mut self, cx: &mut Context<Self>) {
         self.held = None;
-        self.last_outcome = None;
         self.submission_generation = self.submission_generation.wrapping_add(1);
         if !self.summary.has_messages {
             self.composer_motion.capture(self.composer_anchor.get());

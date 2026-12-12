@@ -25,7 +25,6 @@ impl TurnOutcome {
         history_loaded: bool,
         cancelled: bool,
         result: &Result<T, String>,
-        save_error: Option<&str>,
     ) -> Self {
         // A hold can also set the cancel flag, so it is read first.
         if result
@@ -41,12 +40,11 @@ impl TurnOutcome {
         {
             return Self::Stopped;
         }
-        match (history_loaded, result, save_error) {
-            (false, Err(error), _) => Self::Rejected(error.clone()),
-            (false, Ok(_), _) => Self::Rejected("Conversation was not loaded".into()),
-            (true, Err(error), _) => Self::Failed(error.clone()),
-            (true, Ok(_), Some(error)) => Self::Failed(error.to_owned()),
-            (true, Ok(_), None) => Self::Succeeded,
+        match (history_loaded, result) {
+            (false, Err(error)) => Self::Rejected(error.clone()),
+            (false, Ok(_)) => Self::Rejected("Conversation was not loaded".into()),
+            (true, Err(error)) => Self::Failed(error.clone()),
+            (true, Ok(_)) => Self::Succeeded,
         }
     }
     /// A success whose rows, metadata or handoff could not be saved is a
@@ -57,8 +55,9 @@ impl TurnOutcome {
             (outcome, _) => outcome,
         }
     }
-    /// What a remote host's final state means: it reports only its status.
-    pub(crate) fn from_remote_status(status: &str) -> Self {
+    /// What a status alone says, where no outcome was reported: a remote
+    /// host's final state, or work that is not a turn (`/compact`).
+    pub(crate) fn from_status(status: &str) -> Self {
         if status == "Ready" {
             Self::Succeeded
         } else {
@@ -78,82 +77,51 @@ impl TurnOutcome {
 mod tests {
     use super::TurnOutcome::{self, *};
 
-    fn decide(
-        loaded: bool,
-        cancelled: bool,
-        result: Result<(), &str>,
-        save: Option<&str>,
-    ) -> TurnOutcome {
-        TurnOutcome::decide(loaded, cancelled, &result.map_err(str::to_owned), save)
+    fn decide(loaded: bool, cancelled: bool, result: Result<(), &str>) -> TurnOutcome {
+        TurnOutcome::decide(loaded, cancelled, &result.map_err(str::to_owned))
     }
 
     #[test]
     fn each_way_a_turn_ends_has_one_outcome() {
-        assert_eq!(decide(true, false, Ok(()), None), Succeeded);
+        assert_eq!(decide(true, false, Ok(())), Succeeded);
+        assert_eq!(decide(true, false, Err("boom")), Failed("boom".into()));
+        assert_eq!(decide(true, true, Err("Stopped")), Stopped);
+        assert_eq!(decide(true, true, Ok(())), Stopped);
+        assert_eq!(decide(true, false, Err("Held")), Held);
+        // A hold can also set the cancel flag: still held, not stopped.
+        assert_eq!(decide(true, true, Err("Held")), Held);
+        let refused = Rejected("Conversation was not loaded".into());
         assert_eq!(
-            decide(true, false, Err("boom"), None),
-            Failed("boom".into())
+            decide(false, false, Err("Conversation was not loaded")),
+            refused
         );
-        assert_eq!(decide(true, true, Err("Stopped"), None), Stopped);
-        assert_eq!(decide(true, true, Ok(()), None), Stopped);
-        assert_eq!(decide(true, false, Err("Held"), None), Held);
-        // A hold also sets the cancel flag in some paths: still held, not stopped.
-        assert_eq!(decide(true, true, Err("Held"), None), Held);
-        assert_eq!(
-            decide(false, false, Err("Conversation was not loaded"), None),
-            Rejected("Conversation was not loaded".into())
-        );
-        assert_eq!(
-            decide(false, false, Ok(()), None),
-            Rejected("Conversation was not loaded".into())
-        );
+        assert_eq!(decide(false, false, Ok(())), refused);
         // Stopped before history loaded is still the user's stop.
-        assert_eq!(decide(false, true, Err("Stopped"), None), Stopped);
+        assert_eq!(decide(false, true, Err("Stopped")), Stopped);
     }
 
     #[test]
     fn a_turn_whose_save_fails_is_not_a_success() {
-        assert_eq!(
-            decide(true, false, Ok(()), Some("Saving failed: disk full")),
-            Failed("Saving failed: disk full".into())
-        );
-        // The agent's own error comes first; the save error is part of the status.
-        assert_eq!(
-            decide(true, false, Err("boom"), Some("Saving failed: disk full")),
-            Failed("boom".into())
-        );
-        // A stop or hold stays one even if saving failed.
-        assert_eq!(
-            decide(true, true, Ok(()), Some("Saving failed: disk full")),
-            Stopped
-        );
-        assert_eq!(
-            decide(true, false, Err("Held"), Some("Saving failed: disk full")),
-            Held
-        );
-    }
-
-    #[test]
-    fn a_save_error_found_after_deciding_fails_only_a_success() {
-        let saved = |o: TurnOutcome| o.with_save_error(Some("Saving failed: x".into()));
-        assert_eq!(saved(Succeeded), Failed("Saving failed: x".into()));
+        let saved = |o: TurnOutcome| o.with_save_error(Some("Saving failed: disk full".into()));
+        assert_eq!(saved(Succeeded), Failed("Saving failed: disk full".into()));
+        // The agent's own error, a stop or a hold stays what it was.
+        assert_eq!(saved(Failed("boom".into())), Failed("boom".into()));
         assert_eq!(saved(Stopped), Stopped);
         assert_eq!(saved(Held), Held);
-        assert_eq!(saved(Failed("boom".into())), Failed("boom".into()));
         assert_eq!(Succeeded.with_save_error(None), Succeeded);
     }
 
     #[test]
-    fn a_remote_turn_is_judged_by_its_hosts_status() {
-        assert_eq!(TurnOutcome::from_remote_status("Ready"), Succeeded);
+    fn a_status_alone_is_ready_or_a_failure() {
+        assert_eq!(TurnOutcome::from_status("Ready"), Succeeded);
         assert_eq!(
-            TurnOutcome::from_remote_status("Host offline"),
+            TurnOutcome::from_status("Host offline"),
             Failed("Host offline".into())
         );
     }
 
     #[test]
-    fn only_a_success_counts_as_one() {
+    fn only_a_success_counts_as_one_and_only_errors_as_failures() {
         assert!(Succeeded.succeeded());
         for other in [Failed("x".into()), Stopped, Held, Rejected("x".into())] {
             assert!(!other.succeeded(), "{other:?}");

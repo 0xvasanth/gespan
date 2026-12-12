@@ -423,12 +423,11 @@ impl Pilots {
         if view.busy {
             return;
         }
-        let (outcome, status) = view.external_outcome(cx);
         // Held, not finished: the review answers after Resume.
-        if outcome == crate::runtime::outcome::TurnOutcome::Held {
+        if view.turn_held() {
             return;
         }
-        let ok = outcome.succeeded();
+        let (ok, status) = view.external_report(cx);
         let reply = gespan_core::response::prose(view.pilot_rows(cx));
         let (kind, text) = if !ok {
             let status = status.lines().next().unwrap_or_default().trim().to_owned();

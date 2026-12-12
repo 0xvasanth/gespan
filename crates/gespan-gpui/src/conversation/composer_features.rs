@@ -578,23 +578,27 @@ impl Conversation {
     pub(crate) fn turn_held(&self) -> bool {
         self.last_outcome == Some(crate::runtime::outcome::TurnOutcome::Held)
     }
-    /// Whether the last turn succeeded, with its status and reply for reports.
+    /// Whether the last turn ended without an error, with its status and
+    /// reply for reports. A stop is the user's choice, not a failure.
     pub(crate) fn external_report(&self, cx: &gpui::App) -> (bool, String) {
         let (outcome, report) = self.external_outcome(cx);
-        (outcome.succeeded(), report)
+        (!outcome.failed(), report)
     }
-    /// How the last turn ended, with its status and reply for reports.
-    /// Work that is not a turn (`/compact`) is judged by its status.
+    /// How the last turn ended, with its status and reply for reports. It
+    /// stays until the next turn ends, so a parent always hears of it; an
+    /// error shown since (a refused launch, a failed `/compact`) wins.
     pub(crate) fn external_outcome(
         &self,
         cx: &gpui::App,
     ) -> (crate::runtime::outcome::TurnOutcome, String) {
+        use crate::runtime::outcome::TurnOutcome;
         let rows = self.transcript.read(cx).source_rows();
         let start = rows.iter().rposition(|row| row.role == "user").unwrap_or(0);
         let text = gespan_core::response::prose(&rows[start..]);
-        let outcome = self.last_outcome.clone().unwrap_or_else(|| {
-            crate::runtime::outcome::TurnOutcome::from_remote_status(&self.status)
-        });
+        let outcome = match self.last_outcome.clone() {
+            Some(outcome) if self.status == "Ready" || outcome.failed() => outcome,
+            _ => TurnOutcome::from_status(&self.status),
+        };
         (
             outcome,
             gespan_core::response::limit(&format!("{}\n{}", self.status, text), 12_000),

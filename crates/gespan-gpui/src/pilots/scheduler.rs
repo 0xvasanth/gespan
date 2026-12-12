@@ -760,9 +760,7 @@ impl Pilots {
             return;
         }
         // Held, not finished: the habit run reports after Resume.
-        if self.running[&session].view.read(cx).last_outcome
-            == Some(crate::runtime::outcome::TurnOutcome::Held)
-        {
+        if self.running[&session].view.read(cx).turn_held() {
             return;
         }
         let run = self.running.remove(&session).unwrap();
@@ -777,8 +775,7 @@ impl Pilots {
             }
         };
         cx.emit(completion);
-        let (outcome, mut text) = run.view.read(cx).external_outcome(cx);
-        let mut ok = outcome.succeeded();
+        let (mut ok, mut text) = run.view.read(cx).external_report(cx);
         if let Some(error) = run.failure {
             ok = false;
             text = error;

@@ -15,7 +15,7 @@ fn update(status: impl Into<String>, finished: bool) -> Update {
     let status = status.into();
     Update {
         // Only a final update says how the turn ended.
-        outcome: finished.then(|| super::outcome::TurnOutcome::from_remote_status(&status)),
+        outcome: finished.then(|| super::outcome::TurnOutcome::from_status(&status)),
         status,
         finished,
         ..Default::default()
