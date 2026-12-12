@@ -1,21 +1,18 @@
-//! Groups the title strip's tabs by project: a group sits where its first tab is, and
-//! tabs with no project stay loose in place.
+//! Title strip order helpers: keeping each project's tabs side by side in
+//! `title_order`, and picking the tabs left idle long enough to close.
 use std::collections::HashMap;
 use std::hash::Hash;
 
-/// A tab with no project, or one project's tabs drawn together.
+/// A tab with no project, or one project's tabs side by side.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum StripEntry<T> {
+enum StripEntry<T> {
     Loose(T),
     Group { project: String, tabs: Vec<T> },
 }
 
 /// `project_of` returns None for tabs drawn on their own (App tabs).
 /// A group sits where its first tab is; its tabs keep their relative order.
-pub(crate) fn entries<T: Clone>(
-    order: &[T],
-    project_of: impl Fn(&T) -> Option<String>,
-) -> Vec<StripEntry<T>> {
+fn entries<T: Clone>(order: &[T], project_of: impl Fn(&T) -> Option<String>) -> Vec<StripEntry<T>> {
     let mut out: Vec<StripEntry<T>> = Vec::new();
     let mut group_at: HashMap<String, usize> = HashMap::new();
     for tab in order {

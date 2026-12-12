@@ -1,7 +1,6 @@
 //! All title-strip commands operate on the same visible, ordered snapshot.
 use super::*;
-use crate::settings::TabLayout;
-use crate::strip_groups::{StripEntry, entries, idle, make_contiguous};
+use crate::strip_groups::{idle, make_contiguous};
 use crate::workspace::TitleTab;
 use gespan_core::files::path_key;
 
@@ -57,14 +56,7 @@ impl Shell {
         if std::mem::take(&mut self.skip_tab_click) {
             return;
         }
-        // A Pilot tab of a peeking group belongs to that project, not this one.
-        let peeked = self.strip_peek.as_ref().and_then(|project| {
-            self.workspace.title_order.iter().find(|tab| {
-                matches!(tab, TitleTab::Pilot { id: pilot, project: p, .. }
-                    if pilot == id && path_key(p) == path_key(project))
-            })
-        });
-        let tab = peeked.cloned().unwrap_or_else(|| self.pilot_tab(id.into()));
+        let tab = self.pilot_tab(id.into());
         self.open_title_tab(&tab, window, cx);
     }
     pub(super) fn tab_scope(&self) -> String {
@@ -195,56 +187,30 @@ impl Shell {
             .collect()
     }
 
-    /// The strip's layout: always every project's tabs, ungrouped, but a test
-    /// can still drive the grouped and this-project strips.
-    pub(super) fn tab_layout(&self) -> TabLayout {
-        #[cfg(test)]
-        if let Some(layout) = self.tab_layout_override {
-            return layout;
-        }
-        self.workspace.preferences.tab_layout()
-    }
-
-    /// Drives the strip in `layout`, as the old Top bar tabs setting did.
-    #[cfg(test)]
-    pub(super) fn set_tab_layout_override(
-        &mut self,
-        layout: Option<TabLayout>,
-        cx: &mut Context<Self>,
-    ) {
-        self.tab_layout_override = layout;
-        self.invalidate_chrome(cx);
-        cx.notify();
-    }
-
-    /// The strip for every project: each project's tabs as one group, where
-    /// its first tab is, and app tabs loose between them.
-    pub(super) fn strip_entries(&self, cx: &App) -> Vec<StripEntry<TitleTab>> {
-        self.strip_frame(cx).0
-    }
-
-    /// [`Self::strip_entries`], with each grouped tab's project worked out
-    /// once so a frame can look it up again.
-    pub(super) fn strip_frame(
-        &self,
-        cx: &App,
-    ) -> (Vec<StripEntry<TitleTab>>, HashMap<TitleTab, String>) {
-        let layout = self.tab_layout();
-        let tabs = match layout {
-            TabLayout::Project => self.strip_tabs(cx),
-            TabLayout::All | TabLayout::Grouped => self.global_strip_tabs(cx),
-        };
+    /// [`Self::global_strip_tabs`], with each tab's project worked out once
+    /// so a frame can look it up again.
+    pub(super) fn strip_frame(&self, cx: &App) -> (Vec<TitleTab>, HashMap<TitleTab, String>) {
+        let tabs = self.global_strip_tabs(cx);
         let projects: HashMap<TitleTab, String> = tabs
             .iter()
             .filter_map(|tab| Some((tab.clone(), self.tab_project(tab, cx)?)))
             .collect();
-        let entries = match layout {
-            TabLayout::Grouped => entries(&tabs, |tab| projects.get(tab).cloned()),
-            TabLayout::Project | TabLayout::All => {
-                tabs.into_iter().map(StripEntry::Loose).collect()
-            }
-        };
-        (entries, projects)
+        (tabs, projects)
+    }
+
+    /// A strip child's bounds as drawn, after the strip's scroll.
+    fn drawn_bounds(&self, ix: usize) -> Option<Bounds<Pixels>> {
+        let offset = self.tab_scroll.offset();
+        self.tab_scroll.bounds_for_item(ix).map(|b| Bounds {
+            origin: gpui::point(b.origin.x + offset.x, b.origin.y),
+            size: b.size,
+        })
+    }
+
+    /// Where `tab` was last drawn in the strip.
+    pub(super) fn strip_tab_bounds(&self, tab: &TitleTab) -> Option<Bounds<Pixels>> {
+        let ix = self.strip_children.iter().position(|child| child == tab)?;
+        self.drawn_bounds(ix)
     }
 
     /// `tab`'s project from a frame's `projects`, else worked out, as for a
@@ -341,8 +307,6 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Opening a tab ends any peek; its group is the open one now.
-        self.strip_peek = None;
         let before = self.workspace.project.clone();
         self.open_title_tab_in_place(tab, window, cx);
         // Another project's tab moves the sidebar to that project, as
@@ -553,18 +517,7 @@ impl Shell {
         let pins_left = before
             .iter()
             .any(|tab| !closing.contains(tab) && self.workspace.pinned_tabs.contains(tab));
-        // Closing a whole group may name a tab of another project to open.
-        let elsewhere = preferred.clone().filter(|tab| {
-            !before.contains(tab)
-                && !closing.contains(tab)
-                && self.workspace.title_order.contains(tab)
-                && self.tab_drawable(tab, cx)
-        });
-        let next = if !replace {
-            None
-        } else if elsewhere.is_some() {
-            elsewhere
-        } else if pins_left && !strip_left {
+        let next = if !replace || (pins_left && !strip_left) {
             None
         } else {
             preferred
@@ -801,45 +754,14 @@ impl Shell {
         })
     }
 
-    /// Moves `tab` to slot `to` among its own kind: a grouped tab among its
-    /// group's tabs, a loose tab among the strip's top-level entries. A tab
-    /// never leaves its group, and nothing lands inside another group.
+    /// Moves `tab` to slot `to` of the strip's tabs, every project's.
     pub(super) fn reorder_title_tab(&mut self, tab: &TitleTab, to: usize, cx: &App) {
-        let entries = self.strip_entries(cx);
-        for (ix, entry) in entries.iter().enumerate() {
-            match entry {
-                StripEntry::Loose(loose) if loose == tab => {
-                    return self.reorder_entry(ix, to, cx);
-                }
-                StripEntry::Group { tabs, .. } => {
-                    if let Some(from) = tabs.iter().position(|t| t == tab) {
-                        let mut tabs = tabs.clone();
-                        let moved = tabs.remove(from);
-                        tabs.insert(to.min(tabs.len()), moved);
-                        return self.write_strip_order(tabs);
-                    }
-                }
-                StripEntry::Loose(_) => {}
-            }
-        }
-    }
-
-    /// Moves the strip's top-level entry `from` (a loose tab, or a whole
-    /// group with its tabs in their order) to entry slot `to`.
-    pub(super) fn reorder_entry(&mut self, from: usize, to: usize, cx: &App) {
-        let mut entries = self.strip_entries(cx);
-        if from >= entries.len() {
+        let mut tabs = self.global_strip_tabs(cx);
+        let Some(from) = tabs.iter().position(|t| t == tab) else {
             return;
-        }
-        let moved = entries.remove(from);
-        entries.insert(to.min(entries.len()), moved);
-        let tabs = entries
-            .into_iter()
-            .flat_map(|entry| match entry {
-                StripEntry::Loose(tab) => vec![tab],
-                StripEntry::Group { tabs, .. } => tabs,
-            })
-            .collect();
+        };
+        let moved = tabs.remove(from);
+        tabs.insert(to.min(tabs.len()), moved);
         self.write_strip_order(tabs);
     }
 

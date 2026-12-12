@@ -828,12 +828,14 @@ fn palette_rows(
         .unwrap()
 }
 
-fn modifier() -> &'static str {
+/// A shortcut as the palette labels it: `mac` on macOS, `other` elsewhere.
+fn keys(mac: &str, other: &str) -> String {
     if cfg!(target_os = "macos") {
-        "cmd"
+        mac
     } else {
-        "ctrl"
+        other
     }
+    .into()
 }
 
 /// ⌘O switches project; the row says so and shows the key the keymap gives it.
@@ -841,11 +843,10 @@ fn modifier() -> &'static str {
 fn the_palette_shows_switch_project_with_its_key(cx: &mut TestAppContext) {
     cx.update(super::super::bind_keys);
     let (window, _, _) = crate::shell::tests::window(cx);
-    let label = crate::settings::shortcut_label;
     let rows = palette_rows(window, ">switch project", cx);
     assert_eq!(
         rows.first(),
-        Some(&("Switch project".into(), label(&format!("{}-o", modifier())))),
+        Some(&("Switch project".into(), keys("⌘O", "Ctrl+O"))),
         "{rows:?}"
     );
     assert!(
@@ -854,10 +855,10 @@ fn the_palette_shows_switch_project_with_its_key(cx: &mut TestAppContext) {
     );
     // New has two chords: the first one shows.
     let rows = palette_rows(window, ">new conversation", cx);
-    assert_eq!(rows[0].1, label(&format!("{}-n", modifier())));
+    assert_eq!(rows[0].1, keys("⌘N", "Ctrl+N"));
     // Hold shows the keys of the shortcut that holds.
     let rows = palette_rows(window, ">hold everything", cx);
-    assert_eq!(rows[0].1, label(&format!("{}-shift-h", modifier())));
+    assert_eq!(rows[0].1, keys("⌘⇧H", "Ctrl+Shift+H"));
     // A command with no binding shows none.
     let rows = palette_rows(window, ">go to board", cx);
     assert_eq!(rows[0], ("Go to board".into(), String::new()));
@@ -875,11 +876,5 @@ fn a_rebound_shortcut_shows_in_the_palette(cx: &mut TestAppContext) {
         crate::settings::apply_keybindings(&prefs, cx);
     });
     let rows = palette_rows(window, ">toggle sidebar", cx);
-    assert_eq!(
-        rows[0],
-        (
-            "Toggle sidebar".into(),
-            crate::settings::shortcut_label("alt-j")
-        )
-    );
+    assert_eq!(rows[0], ("Toggle sidebar".into(), keys("⌥J", "Alt+J")));
 }

@@ -514,7 +514,7 @@ max_lines = 1189
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/mod.rs"
-max_lines = 1439
+max_lines = 1438
 
 [[rules]]
 path = "crates/gespan-gpui/src/settings/notification_preferences.rs"
@@ -542,7 +542,7 @@ max_lines = 1301
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell.rs"
-max_lines = 13734
+max_lines = 13522
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/actions.rs"
@@ -617,10 +617,6 @@ path = "crates/gespan-gpui/src/shell/surface_tests.rs"
 max_lines = 1310
 
 [[rules]]
-path = "crates/gespan-gpui/src/shell/tab_groups_tests.rs"
-max_lines = 2231
-
-[[rules]]
 path = "crates/gespan-gpui/src/shell/terminal_dock.rs"
 max_lines = 1401
 
@@ -630,7 +626,7 @@ max_lines = 1118
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/title_tabs.rs"
-max_lines = 1400
+max_lines = 1322
 
 [[rules]]
 path = "crates/gespan-gpui/src/terminal.rs"
