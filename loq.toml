@@ -542,7 +542,7 @@ max_lines = 1301
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell.rs"
-max_lines = 13522
+max_lines = 13521
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/actions.rs"
@@ -590,7 +590,7 @@ max_lines = 1886
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/notifications.rs"
-max_lines = 1599
+max_lines = 1597
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/orchestration.rs"
@@ -626,7 +626,7 @@ max_lines = 1118
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/title_tabs.rs"
-max_lines = 1322
+max_lines = 1291
 
 [[rules]]
 path = "crates/gespan-gpui/src/terminal.rs"

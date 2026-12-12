@@ -368,15 +368,16 @@ impl Shell {
 
     /// Advance banners and the Dock badge while an occluded window skips render.
     fn process_notification_inputs(&mut self, cx: &mut Context<Self>) {
-        self.reconcile_notification_inputs(true, cx);
+        let chats = self.notification_chats(cx);
+        self.reconcile_inputs(&chats, cx);
+        self.refresh_my_tasks(cx);
     }
 
-    /// The one place that turns the chats' waiting inputs into the Dock badge
+    /// The one place that turns `chats`' waiting inputs into the Dock badge
     /// and an announcement each, worded the same whoever calls it. Render
-    /// passes `refresh_tasks: false`: My tasks refreshes from events.
-    fn reconcile_notification_inputs(&mut self, refresh_tasks: bool, cx: &mut Context<Self>) {
-        let snapshots: Vec<_> = self
-            .notification_chats(cx)
+    /// calls it too, so it leaves My tasks to the event path.
+    fn reconcile_inputs(&mut self, chats: &[Entity<Conversation>], cx: &mut Context<Self>) {
+        let snapshots: Vec<_> = chats
             .iter()
             .map(|view| {
                 let chat = view.read(cx);
@@ -417,9 +418,6 @@ impl Shell {
                 );
             }
         }
-        if refresh_tasks {
-            self.refresh_my_tasks(cx);
-        }
     }
 
     pub(super) fn notice_session_visible(&self, id: i64, cx: &App) -> bool {
@@ -457,7 +455,7 @@ impl Shell {
         let views = self.notification_chats(cx);
         let mut completed = Vec::new();
         let mut live_ids = HashSet::new();
-        for view in views {
+        for view in &views {
             let chat = view.read(cx);
             let id = chat.summary.id;
             live_ids.insert(id);
@@ -479,7 +477,7 @@ impl Shell {
         self.notification_state
             .responding
             .retain(|id| live_ids.contains(id));
-        self.reconcile_notification_inputs(false, cx);
+        self.reconcile_inputs(&views, cx);
         for (summary, body) in completed {
             self.deliver_session_notice(
                 &summary,

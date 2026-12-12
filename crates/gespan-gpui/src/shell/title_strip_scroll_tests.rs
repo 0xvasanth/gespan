@@ -361,6 +361,11 @@ fn reordering_moves_only_the_dragged_tab(cx: &mut TestAppContext) {
             let after = shell.global_strip_tabs(cx);
             assert_eq!(after[0], last);
             assert_eq!(after.len(), before.len());
+            assert_eq!(
+                after[1..],
+                before[..before.len() - 1],
+                "the rest keep their order"
+            );
             assert!(after.contains(&TitleTab::Session(other)));
             assert!(after.contains(&TitleTab::Session(here)));
         })

@@ -355,6 +355,15 @@ fn a_tab_waiting_on_another_machine_needs_you(cx: &mut TestAppContext) {
         })
         .unwrap();
     assert_eq!(status, tab_colors::TabStatus::NeedsYou);
+    // A tab restored in the background has only its summary loaded.
+    let status = window
+        .update(cx, |shell, _, cx| {
+            shell.sessions.remove(&other);
+            assert!(shell.session_summaries.contains_key(&other));
+            shell.tab_status(other, cx)
+        })
+        .unwrap();
+    assert_eq!(status, tab_colors::TabStatus::NeedsYou);
 }
 
 #[test]
