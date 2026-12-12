@@ -174,6 +174,10 @@ impl Conversation {
     /// Returns whether anything was sent.
     pub(crate) fn resume_from_hold(&mut self, reason: Reason, cx: &mut Context<Self>) -> bool {
         self.held = None;
+        // Released: what waited on the hold settles now, or with the next turn.
+        if self.turn_held() {
+            self.last_outcome = None;
+        }
         self.hold_requested = false;
         self.hold_interrupted = false;
         // A turn left waiting (an approval, background work) goes on.
@@ -253,6 +257,20 @@ mod tests {
             .detach()
         });
         seen
+    }
+
+    #[gpui::test]
+    fn resume_releases_a_held_outcome_so_nothing_waits_forever(cx: &mut TestAppContext) {
+        let window = conversation(cx);
+        window
+            .update(cx, |view, _, cx| {
+                view.last_outcome = Some(crate::runtime::outcome::TurnOutcome::Held);
+                assert!(view.turn_held());
+                // Nothing to continue: Resume starts no turn.
+                view.resume_from_hold(Reason::Idle, cx);
+                assert!(!view.turn_held(), "released, what waited can settle");
+            })
+            .unwrap();
     }
 
     #[gpui::test]

@@ -67,6 +67,17 @@ impl TurnOutcome {
     pub(crate) fn succeeded(&self) -> bool {
         matches!(self, Self::Succeeded)
     }
+    /// What a parent hears in the orchestrator tree. A held turn has not
+    /// ended for the parent, so it reports nothing.
+    pub(crate) fn tree_outcome(&self) -> Option<gespan_core::orchestrator::tree::Outcome> {
+        use gespan_core::orchestrator::tree::Outcome;
+        match self {
+            Self::Succeeded => Some(Outcome::Finished),
+            Self::Failed(_) | Self::Rejected(_) => Some(Outcome::Failed),
+            Self::Stopped => Some(Outcome::Cancelled),
+            Self::Held => None,
+        }
+    }
     /// It went wrong: not a success, and not the user's stop or hold.
     pub(crate) fn failed(&self) -> bool {
         matches!(self, Self::Failed(_) | Self::Rejected(_))
@@ -118,6 +129,16 @@ mod tests {
             TurnOutcome::from_status("Host offline"),
             Failed("Host offline".into())
         );
+    }
+
+    #[test]
+    fn a_parent_hears_each_ending_except_a_hold() {
+        use gespan_core::orchestrator::tree::Outcome;
+        assert_eq!(Succeeded.tree_outcome(), Some(Outcome::Finished));
+        assert_eq!(Failed("x".into()).tree_outcome(), Some(Outcome::Failed));
+        assert_eq!(Rejected("x".into()).tree_outcome(), Some(Outcome::Failed));
+        assert_eq!(Stopped.tree_outcome(), Some(Outcome::Cancelled));
+        assert_eq!(Held.tree_outcome(), None);
     }
 
     #[test]

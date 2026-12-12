@@ -707,7 +707,7 @@ impl Shell {
             };
             let view = view.read(cx);
             let idle = !view.external_submission_pending();
-            let (success, report) = view.external_report(cx);
+            let (success, report) = view.external_success(cx);
             let Some(live) = self.orchestrations.get_mut(&lead) else {
                 continue;
             };

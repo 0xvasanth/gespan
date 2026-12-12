@@ -41,7 +41,8 @@ pub(crate) struct Probe {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Settled {
     pub cancelled: bool,
-    /// `external_report`: whether the turn succeeded, and its message.
+    /// `external_report`: the turn did not fail (a stop is not a failure),
+    /// and its message.
     pub ok: bool,
     pub message: String,
     /// The untruncated reply the output contract is parsed from.

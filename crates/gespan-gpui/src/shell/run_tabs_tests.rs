@@ -254,10 +254,16 @@ fn a_hold_never_ends_an_automation_run(cx: &mut TestAppContext) {
     let held = end_turn(window, TurnOutcome::Held, cx);
     let done = end_turn(window, TurnOutcome::Succeeded, cx);
     window
-        .update(cx, |shell, _, _| {
+        .update(cx, |shell, _, cx| {
             // Held, the run waits for Resume; it is not succeeded or failed.
             assert!(shell.automation_state.running.contains_key(&held));
             assert!(!shell.automation_state.running.contains_key(&done));
+            // Resumed and finished, the held run ends too.
+            shell.sessions[&held].update(cx, |view, _| {
+                view.last_outcome = Some(TurnOutcome::Failed("boom".into()));
+            });
+            shell.automation_session_changed(held, cx);
+            assert!(!shell.automation_state.running.contains_key(&held));
         })
         .unwrap();
 }

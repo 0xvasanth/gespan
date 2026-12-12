@@ -649,6 +649,26 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_held_turn_settles_like_a_stop(cx: &mut TestAppContext) {
+        let s = setup(cx, None);
+        let mut tracker = TurnTracker::default();
+        observe(cx, &s, &mut tracker, update(false, false, true));
+        let held = TurnUpdate {
+            outcome: Some(crate::runtime::outcome::TurnOutcome::Held),
+            ..update(true, false, true)
+        };
+        observe(cx, &s, &mut tracker, held);
+        // Not done and not failed: only that it started.
+        assert_eq!(
+            state(&s),
+            (
+                "In Progress".to_string(),
+                vec!["started".into(), "moved".into()]
+            )
+        );
+    }
+
+    #[gpui::test]
     fn a_turn_for_a_pilot_also_moves_the_pilots_card(cx: &mut TestAppContext) {
         let s = setup(cx, Some(("pilot", "p-1")));
         cx.update(|cx| turn_started(&s.store, s.session, Some("p-1".into()), 1, cx));

@@ -69,16 +69,8 @@ impl Conversation {
         self.last_outcome = Some(outcome);
     }
     /// What the orchestrator tree reports to a parent about the last turn.
-    /// A held turn has not ended for the parent, so it reports nothing.
     pub(crate) fn last_tree_outcome(&self) -> Option<gespan_core::orchestrator::tree::Outcome> {
-        use crate::runtime::outcome::TurnOutcome;
-        use gespan_core::orchestrator::tree::Outcome;
-        match self.last_outcome.as_ref()? {
-            TurnOutcome::Succeeded => Some(Outcome::Finished),
-            TurnOutcome::Failed(_) | TurnOutcome::Rejected(_) => Some(Outcome::Failed),
-            TurnOutcome::Stopped => Some(Outcome::Cancelled),
-            TurnOutcome::Held => None,
-        }
+        self.last_outcome.as_ref()?.tree_outcome()
     }
     pub(crate) fn forget_roster_sent(&mut self) {
         self.last_roster = None;
@@ -583,6 +575,12 @@ impl Conversation {
     pub(crate) fn external_report(&self, cx: &gpui::App) -> (bool, String) {
         let (outcome, report) = self.external_outcome(cx);
         (!outcome.failed(), report)
+    }
+    /// Whether the last turn truly succeeded, for work that others build on:
+    /// a stopped worker must not unlock the tasks that wait for it.
+    pub(crate) fn external_success(&self, cx: &gpui::App) -> (bool, String) {
+        let (outcome, report) = self.external_outcome(cx);
+        (outcome.succeeded(), report)
     }
     /// How the last turn ended, with its status and reply for reports. It
     /// stays until the next turn ends, so a parent always hears of it; an
