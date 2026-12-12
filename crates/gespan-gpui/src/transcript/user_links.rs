@@ -451,6 +451,7 @@ impl TranscriptView {
         .detach();
     }
     /// The open chip's card, above it (GithubWorkItemCard).
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn work_item_card(
         &mut self,
         window: &mut Window,

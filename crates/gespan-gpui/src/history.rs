@@ -615,6 +615,7 @@ fn over_base(alpha: f32) -> Hsla {
 
 /// The row SVG and index.css's `.git-history-item` cutouts: strokes in the
 /// background colour, cleared or tinted on hover and selection.
+#[expect(clippy::fn_params_excessive_bools, reason = "older than the limit")]
 fn paint_graph(
     graph: &RowGraph,
     bounds: Bounds<gpui::Pixels>,

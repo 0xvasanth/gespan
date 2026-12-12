@@ -62,12 +62,14 @@ pub fn key(item: &Item) -> String {
 }
 
 /// Providers the agent cannot read with a local CLI get the description with
-/// the context. GitHub items are read through `gh`.
+/// the context.
 pub fn wants_description(item: &Item) -> bool {
     match item.provider.as_str() {
         "linear" | "jira" => true,
-        "gitlab" | "azuredevops" => matches!(item.kind.as_str(), "issue" | "pr"),
-        _ => false,
+        provider => {
+            let host = crate::pull_requests::features(provider);
+            host.git_host && !host.cli && matches!(item.kind.as_str(), "issue" | "pr")
+        }
     }
 }
 

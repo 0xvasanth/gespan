@@ -2,7 +2,7 @@
 //! GitHub's calls are answered by a fake remote host, so nothing reaches
 //! the network; GitLab and Azure DevOps run against an empty data folder,
 //! where they have no connection.
-use super::{HostFactory, GIT_HOSTS};
+use super::{features, HostFactory, HostFeatures, GIT_HOSTS};
 use crate::files::remote::TEST_HOST;
 use crate::inbox::{Filters, Item, Service, Verdict};
 use serde_json::{json, Value};
@@ -316,4 +316,196 @@ fn only_github_previews_links() {
             .linked_details(Path::new("/tmp"), "acme/web", "pr", 1)
             .is_err());
     }
+}
+
+#[test]
+fn each_host_says_what_the_app_may_show_for_it() {
+    let github = features("github");
+    assert!(github.checks && github.actions && github.repo_events && github.cli);
+    let gitlab = features("gitlab");
+    assert!(gitlab.git_host && gitlab.issue_threads && gitlab.agent_reviews);
+    assert!(
+        !gitlab.checks && !gitlab.actions && !gitlab.repo_events && !gitlab.cli,
+        "nothing the host's other methods refuse is offered"
+    );
+    let azure = features("azuredevops");
+    assert!(azure.git_host && !azure.issue_threads && !azure.comment_events);
+    assert_eq!((gitlab.noun(), gitlab.sign()), ("Merge request", '!'));
+    for provider in ["github", "azuredevops", "linear"] {
+        let host = features(provider);
+        assert_eq!((host.noun(), host.sign()), ("Pull request", '#'));
+    }
+    for other in ["linear", "jira", "plane", "", "GitHub"] {
+        assert_eq!(features(other), HostFeatures::default(), "{other:?}");
+    }
+}
+
+#[test]
+fn a_host_refuses_what_its_features_leave_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = Path::new("/nonexistent/checkout");
+    for provider in ["gitlab", "azuredevops"] {
+        let host = factory(dir.path()).require(provider).unwrap();
+        let pr = item(provider, "pr");
+        assert!(host.checks(&pr).is_err(), "{provider}");
+        assert!(host.check_details(&pr, "1").is_err(), "{provider}");
+        assert!(host.action(&pr, "merge").is_err(), "{provider}");
+        assert!(host.assigned_issues(cwd, "acme/web", 5).is_err());
+        assert!(host.branch_pull_request(cwd).is_err(), "{provider}");
+        assert_eq!(
+            host.create_pull_request(cwd, "T", "B", "main", "fix")
+                .unwrap_err(),
+            "This host's pull requests can't be opened from Gespan yet"
+        );
+        assert!(host.pull_request_card(cwd, None, 1).is_err());
+    }
+}
+
+#[test]
+fn a_remote_checkouts_pull_request_is_opened_and_found_on_its_machine() {
+    let calls = remote_host(|command| match command {
+        "git_github_repo" => json!("acme/web"),
+        "git_pr_status" => {
+            json!({"number": 4, "title": "Fix", "url": "u", "state": "open"})
+        }
+        "git_pr_create" => json!("https://github.com/acme/web/pull/5"),
+        other => panic!("unexpected {other}"),
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let github = factory(dir.path()).require("github").unwrap();
+    let cwd = Path::new(REMOTE);
+    assert_eq!(github.checkout_repository(cwd).unwrap(), "acme/web");
+    assert_eq!(
+        github.branch_pull_request(cwd).unwrap().map(|pr| pr.number),
+        Some(4)
+    );
+    assert_eq!(
+        github
+            .create_pull_request(cwd, "Title", "Body", "main", "fix")
+            .unwrap(),
+        "https://github.com/acme/web/pull/5"
+    );
+    let calls = calls.borrow();
+    for (_, args) in calls.iter() {
+        assert_eq!(args["cwd"], "/home/me/web");
+    }
+    let args = &calls[2].1;
+    assert_eq!(
+        (&args["title"], &args["body"], &args["base"], &args["head"]),
+        (
+            &json!("Title"),
+            &json!("Body"),
+            &json!("main"),
+            &json!("fix")
+        )
+    );
+}
+
+#[test]
+fn an_unknown_provider_is_never_asked_as_github() {
+    let calls = remote_host(|command| panic!("GitHub was asked: {command}"));
+    let dir = tempfile::tempdir().unwrap();
+    let service = Service {
+        data_dir: dir.path().to_path_buf(),
+        cwd: PathBuf::from(REMOTE),
+    };
+    for provider in ["", "bitbucket"] {
+        let unknown = item(provider, "pr");
+        let want = format!("{provider} is not a git host");
+        assert_eq!(service.status(provider).err().unwrap(), want);
+        assert_eq!(service.details(&unknown).err().unwrap(), want);
+        assert_eq!(service.thread(&unknown).err().unwrap(), want);
+        assert_eq!(service.checks(&unknown).err().unwrap(), want);
+        assert_eq!(service.check_details(&unknown, "1").err().unwrap(), want);
+        assert_eq!(service.rerun_failed(&unknown, &[]).unwrap_err(), want);
+        assert_eq!(
+            service
+                .comment(&unknown, "Hi".into(), String::new())
+                .unwrap_err(),
+            want
+        );
+        assert_eq!(service.action(&unknown, "merge").err().unwrap(), want);
+    }
+    // Azure DevOps is never answered with the GitHub account either.
+    use crate::inbox::events::{EventSource, LiveEvents};
+    let error = LiveEvents::new(service)
+        .login("azuredevops", REMOTE)
+        .unwrap_err();
+    assert!(error.contains("Azure DevOps"), "{error}");
+    assert!(calls.borrow().is_empty());
+}
+
+#[test]
+fn drafts_and_review_context_go_to_the_forge_they_name() {
+    use crate::review_draft::{DraftReview, Findings, Handle};
+    use crate::review_policy::{Forge, ReviewTarget};
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = Path::new("/nonexistent/checkout");
+    let gitlab = ReviewTarget {
+        forge: Forge::GitLab,
+        repo: "acme/web".into(),
+        number: 7,
+    };
+    let host = gitlab.forge.host(dir.path(), cwd).unwrap();
+    assert_eq!(host.provider(), "gitlab");
+    // No GitLab token is saved, so each call stops there.
+    assert!(host.review_context(&gitlab).is_err());
+    assert!(host
+        .create_draft_review(&gitlab, Findings::default(), false)
+        .is_err());
+    let draft = DraftReview {
+        forge: Forge::GitLab,
+        repo: "acme/web".into(),
+        number: 7,
+        url: String::new(),
+        handle: Handle::Gitlab { note_ids: vec![1] },
+        body: String::new(),
+        inline: vec![],
+        outside: 0,
+        submitted: false,
+    };
+    assert!(host.submit_draft_review(&draft).is_err());
+    // GitHub won't submit GitLab's draft, and Azure DevOps holds none.
+    let hosts = factory(dir.path());
+    assert_eq!(
+        hosts
+            .require("github")
+            .unwrap()
+            .submit_draft_review(&draft)
+            .unwrap_err(),
+        "The draft review does not match its forge"
+    );
+    assert_eq!(
+        hosts
+            .require("azuredevops")
+            .unwrap()
+            .submit_draft_review(&draft)
+            .unwrap_err(),
+        "This host can't hold a draft review yet"
+    );
+}
+
+#[test]
+fn a_review_of_a_pull_request_too_large_to_diff_still_reads_its_files() {
+    use crate::review_policy::{Forge, ReviewTarget};
+    let target = ReviewTarget {
+        forge: Forge::GitHub,
+        repo: "acme/web".into(),
+        number: 7,
+    };
+    let context = super::github_review_context(&target, |args, _| match args[..2] {
+        ["pr", "view"] => Ok(r#"{"title":"Big","author":{"login":"dana"}}"#.into()),
+        ["pr", "diff"] => Err("HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000) too_large".into()),
+        ["api", "--paginate"] => Ok(
+            r#"{"filename":"a.rs","previous_filename":null,"status":"modified","patch":"@@ -1 +1 @@\n-a\n+b"}"#
+                .into(),
+        ),
+        _ => panic!("{args:?}"),
+    })
+    .unwrap();
+    assert_eq!(
+        (context.title.as_str(), context.author.as_str()),
+        ("Big", "dana")
+    );
+    assert!(context.patch.contains("+b"), "{}", context.patch);
 }

@@ -976,6 +976,7 @@ impl Element for Grid {
         style.size.height = gpui::relative(1.).into();
         (window.request_layout(style, [], cx), ())
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn prepaint(
         &mut self,
         _: Option<&GlobalElementId>,

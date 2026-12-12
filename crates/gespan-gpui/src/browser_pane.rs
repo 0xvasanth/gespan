@@ -781,6 +781,7 @@ fn pull(live: &LivePane) -> Pulled {
 }
 
 impl Render for BrowserPane {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_size(window, cx);
         let toolbar = div()

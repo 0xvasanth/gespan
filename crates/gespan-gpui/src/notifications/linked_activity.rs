@@ -61,6 +61,7 @@ impl LinkedActivity {
     }
 }
 impl Render for LinkedActivity {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(card) = self.card.clone() else {
             return div().into_any_element();

@@ -20,6 +20,7 @@ pub(in crate::settings) fn version_pill(action: &Action, current: bool) -> Optio
 }
 
 impl SettingsView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn general_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let p = self.prefs.clone();
         let alerts = vec![

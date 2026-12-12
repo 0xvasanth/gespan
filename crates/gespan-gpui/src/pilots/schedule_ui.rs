@@ -499,6 +499,7 @@ impl Pilots {
             self.field(key, key, value, false, cx);
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn schedule_form(
         &mut self,
         pilot: &Pilot,

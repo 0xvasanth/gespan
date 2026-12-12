@@ -4,6 +4,7 @@ use crate::theme::content;
 use gpui::{AnyElement, Context, SharedString, div, prelude::*, px};
 
 impl SettingsView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn chat_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let p = self.prefs.clone();
         let transcript =

@@ -155,6 +155,7 @@ impl Conversation {
         });
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn sign_in_card(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let failed = self.signed_out_turn(cx)?;
         let center = crate::accounts::get(cx);

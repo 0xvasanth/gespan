@@ -27,10 +27,10 @@ impl ComposerCard {
 }
 
 fn kind_label(item: &Item) -> &'static str {
-    match (item.kind.as_str(), item.provider.as_str()) {
-        ("pr", "gitlab") => "Merge request",
-        ("pr", _) => "Pull request",
-        _ => "Issue",
+    if item.kind == "pr" {
+        gespan_core::pull_requests::features(&item.provider).noun()
+    } else {
+        "Issue"
     }
 }
 
@@ -97,6 +97,7 @@ impl Conversation {
             }
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn composer_card_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let card = self.composer_card.as_ref()?;
         let (top, title, source, labels, url, name) = match card {

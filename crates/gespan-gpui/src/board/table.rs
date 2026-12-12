@@ -229,6 +229,7 @@ impl BoardView {
         false
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn table_cell(&self, card: &Card, column: &Column, cx: &mut Context<Self>) -> AnyElement {
         let number = card.number;
         let extras = self.extras.get(&card.id).cloned().unwrap_or_default();

@@ -1,6 +1,7 @@
 //! The editor's two-row Find/Replace panel.
 use super::*;
 impl FileEditor {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn search_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let count = if self.search_invalid {
             "Invalid regex".into()

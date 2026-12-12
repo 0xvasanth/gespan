@@ -312,6 +312,7 @@ impl Node {
         self.validate_with(0, &mut budget)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn validate_with(&self, depth: usize, budget: &mut Budget) -> Result<(), String> {
         budget.nodes += 1;
         if budget.nodes > MAX_NODES || depth > 16 {

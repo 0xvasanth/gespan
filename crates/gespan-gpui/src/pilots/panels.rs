@@ -351,6 +351,7 @@ impl LookEditor {
     }
 }
 impl gpui::Render for LookEditor {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // PilotMenu: the name, MascotPicker and the inline ColorPicker, each
         // ten columns wide.
@@ -982,6 +983,7 @@ impl Pilots {
     }
     /// Setup: a page in the chat's place (not a modal), with General, Soul
     /// and Memory down a left column and the chosen one at full width.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn setup_page(
         &mut self,
         pilot: &Pilot,
@@ -1167,6 +1169,7 @@ impl Pilots {
     }
     /// Setup › General: Identity, Model and permissions, Projects and
     /// Conversation, each a glass card in one 760px column.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn general_settings(
         &mut self,
         pilot: &Pilot,

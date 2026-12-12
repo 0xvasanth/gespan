@@ -254,6 +254,7 @@ impl AppearanceControls {
     }
 }
 impl Render for AppearanceControls {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let current = self.appearance.color(&self.project);
         let shown = self.appearance.mascot(&self.project);

@@ -26,3 +26,6 @@ ureq = { workspace = true, features = ["json", "tls"] }
 [dev-dependencies]
 axum = { workspace = true, features = ["http1", "tokio", "json", "query"] }
 tempfile.workspace = true
+
+[lints]
+workspace = true

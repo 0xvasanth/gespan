@@ -2,6 +2,7 @@ use gpui::{AssetSource, Result, SharedString};
 use std::borrow::Cow;
 pub(crate) struct Assets;
 impl AssetSource for Assets {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         let bytes:&'static [u8]=match path{
    "pencil-edit-02"=>include_bytes!("../assets/hugeicons/pencil-edit-02.svg"),

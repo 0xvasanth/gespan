@@ -111,6 +111,7 @@ impl BoardView {
         self.settings_write(cx, |service| service.field_delete(id));
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_fields(&self, cx: &mut Context<Self>) -> AnyElement {
         let deleting = self
             .settings

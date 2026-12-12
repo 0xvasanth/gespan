@@ -21,6 +21,7 @@ impl Accounts {
         })
     }
     /// The provider sign-in panel, embedded in the usage popover.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn footer_auth_panel(
         &self,
         kind: Kind,

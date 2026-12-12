@@ -13,3 +13,6 @@ ureq = { workspace = true, features = ["tls"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

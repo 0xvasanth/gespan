@@ -25,3 +25,6 @@ gespan-tracker-secrets.workspace = true
 gespan-tracker-secrets = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 tempfile.workspace = true
+
+[lints]
+workspace = true

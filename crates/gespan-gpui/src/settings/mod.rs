@@ -274,6 +274,7 @@ fn scale_step(percent: u32) -> u32 {
         .map_or(0, |(ix, _)| ix as u32)
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct SettingsView {
     /// The page's selectable text: row descriptions and notes.
     pub(crate) text: crate::selectable::SelectionScope,
@@ -388,6 +389,7 @@ impl Focusable for SettingsView {
 }
 
 impl SettingsView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn new(
         section: Section,
         prefs: Preferences,
@@ -911,6 +913,7 @@ impl SettingsView {
 
     /// The settings search: atop the settings nav, or in the header while
     /// the nav is collapsed.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn search_field(&mut self, in_nav: bool, cx: &mut Context<Self>) -> AnyElement {
         let results = model::search(&self.search_query, cx.compositor_name());
         let open = !self.search_query.trim().is_empty();

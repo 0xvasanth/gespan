@@ -164,6 +164,7 @@ impl TranscriptView {
         }))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn git_card_row(
         &mut self,
         card: &GitCard,

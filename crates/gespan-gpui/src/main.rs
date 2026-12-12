@@ -262,6 +262,7 @@ fn fatal(echo: bool, code: i32, message: &str) -> ! {
     }
     exit(code)
 }
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn main() {
     // Before anything loads a DLL: only the app's folder and System32. A
     // failure is logged once diagnostics start; release builds have no console.

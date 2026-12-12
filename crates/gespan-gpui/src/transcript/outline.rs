@@ -154,6 +154,7 @@ impl TranscriptView {
         });
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn outline(
         &mut self,
         window: &mut Window,

@@ -77,6 +77,7 @@ fn quiet_button(id: &'static str, label: impl Into<SharedString>) -> gpui::State
 }
 
 impl BoardView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(in crate::board) fn render_card_detail(
         &self,
         cx: &mut Context<Self>,
@@ -279,6 +280,7 @@ impl BoardView {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_properties(
         &self,
         detail: &CardDetail,
@@ -732,6 +734,7 @@ impl BoardView {
             .children(field_rows.into_iter().flatten())
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_picker(
         &self,
         detail: &CardDetail,
@@ -1216,6 +1219,7 @@ impl BoardView {
             }))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_subtasks(&self, detail: &CardDetail, cx: &mut Context<Self>) -> impl IntoElement {
         let total = detail.subtasks.len();
         let done = detail.subtasks.iter().filter(|s| s.done).count();
@@ -1402,6 +1406,7 @@ impl BoardView {
             })
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_tabs(&self, detail: &CardDetail, cx: &mut Context<Self>) -> impl IntoElement {
         let activity_count = detail.activity_badge();
         let tab = |id: &'static str, label: &'static str, count: String, on: bool| {

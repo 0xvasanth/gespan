@@ -9,6 +9,12 @@ version = "0.3.6"
 edition = "2021"
 license = "MIT"
 
+# Every crate takes these (`[lints] workspace = true`); limits in clippy.toml.
+[workspace.lints.clippy]
+too_many_lines = "warn"
+struct_excessive_bools = "warn"
+fn_params_excessive_bools = "warn"
+
 [workspace.dependencies]
 # Every crate takes its dependency versions from here (`dep.workspace = true`)
 # and adds only its own features. Crates that turn default features off here

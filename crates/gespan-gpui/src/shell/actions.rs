@@ -917,6 +917,7 @@ impl Shell {
     }
 
     /// The Add/Edit action dialog, centred over the window.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn action_modal(
         &self,
         window: &Window,

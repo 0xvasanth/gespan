@@ -34,6 +34,7 @@ fn face_control(
 }
 
 impl BoardView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_card(
         &self,
         card: &Card,

@@ -407,19 +407,6 @@ impl Service {
         }
     }
 
-    /// Reruns a GitLab or Azure DevOps merge request's failed pipeline jobs,
-    /// and says what was started. GitHub uses [`Service::rerun_failed`] with
-    /// the workflow runs its checks name.
-    pub fn rerun_failed_pipeline(&self, item: &Item) -> Result<String, String> {
-        if item.kind != "pr" {
-            return Err("Only pull requests have checks to rerun".into());
-        }
-        match self.hosts().host(&item.provider) {
-            Some(host) => host.rerun_failed(item),
-            None => Err("Rerun GitHub checks with their workflow runs".into()),
-        }
-    }
-
     /// The open pull requests of a repository added by hand in Settings ›
     /// Git, which no open project points at. Rows have no `project_path`.
     pub fn list_added_repo(&self, provider: &str, repo: &str) -> Result<Vec<Item>, String> {

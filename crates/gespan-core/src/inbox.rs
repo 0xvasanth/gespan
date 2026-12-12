@@ -28,7 +28,7 @@ pub use gespan_tracker_client::credentials::plane;
 use crate::{
     desktop_preferences::DesktopPreferences,
     files::remote as remote_workspace,
-    pull_requests::{HostFactory, PullRequestHost},
+    pull_requests::{features, HostFactory, PullRequestHost},
     session_groups::GithubWorkItem,
     store::Store,
 };
@@ -809,9 +809,9 @@ pub(crate) fn github_account(project: &Path) -> &str {
         .unwrap_or("")
 }
 
-/// The projects GitHub can be asked about. Without a local `gh` account, the
-/// projects on other machines still answer with theirs.
-fn github_reachable(signed_in: bool, projects: &[PathBuf]) -> Vec<PathBuf> {
+/// The projects a host with an account per machine can be asked about.
+/// Without one here, the projects on other machines still answer with theirs.
+fn reachable(signed_in: bool, projects: &[PathBuf]) -> Vec<PathBuf> {
     projects
         .iter()
         .filter(|project| signed_in || remote_workspace::is_remote(project))
@@ -856,7 +856,7 @@ fn collect_repo_items(
             Err(_) => continue,
         };
         for repo in repos {
-            let account = if provider == "github" {
+            let account = if features(provider).machine_accounts {
                 github_account(project)
             } else {
                 ""
@@ -1013,12 +1013,8 @@ impl Service {
             "linear" => convert(linear::linear_status(self.data_dir.clone())?),
             "jira" => convert(jira::jira_status(self.data_dir.clone())?),
             "plane" => plane_connection(plane::plane_status(self.data_dir.clone())?),
-            // Anything else is a git host; an unknown name asks GitHub.
-            _ => self
-                .git_host(provider)
-                .or_else(|| self.git_host("github"))
-                .expect("GitHub is a git host")
-                .status(),
+            // Anything else is a git host.
+            _ => self.hosts().require(provider)?.status(),
         }
     }
     /// Hands out git hosts for this service's data folder and cwd.
@@ -1050,10 +1046,7 @@ impl Service {
                 email,
                 token,
             )?),
-            _ => match self.git_host(provider) {
-                Some(host) => host.connect(url, token),
-                None => self.status("github"),
-            },
+            _ => self.hosts().require(provider)?.connect(url, token),
         }
     }
     pub fn list(&self, projects: &[PathBuf], state: &ViewState) -> Snapshot {
@@ -1073,8 +1066,10 @@ impl Service {
             };
             let connected = status.connected;
             snapshot.connections.insert(provider.into(), status);
-            let github = (provider == "github").then(|| github_reachable(connected, projects));
-            if !connected && github.as_ref().is_none_or(Vec::is_empty) {
+            let reachable = features(provider)
+                .machine_accounts
+                .then(|| reachable(connected, projects));
+            if !connected && reachable.as_ref().is_none_or(Vec::is_empty) {
                 continue;
             }
             let result: Result<Vec<Item>, String> = (|| {
@@ -1136,7 +1131,7 @@ impl Service {
                 }
                 let fetch = collect_repo_items(
                     provider,
-                    &active_first(github.as_deref().unwrap_or(projects), &self.cwd),
+                    &active_first(reachable.as_deref().unwrap_or(projects), &self.cwd),
                     |project| host.repositories(project),
                     |project, repo, kind| {
                         host.work_items(
@@ -1223,21 +1218,12 @@ impl Service {
                 self.data_dir.clone(),
                 item.identifier.clone(),
             )?),
-            _ => self.host_of(item).details(item),
+            _ => self.host_of(item)?.details(item),
         }
     }
-    /// The git host an item is on; an item with no provider is GitHub's.
-    fn host_of(&self, item: &Item) -> Box<dyn PullRequestHost> {
-        self.git_host(&item.provider)
-            .or_else(|| self.git_host("github"))
-            .expect("GitHub is a git host")
-    }
-    fn project<'a>(&'a self, item: &'a Item) -> &'a Path {
-        if item.project_path.is_empty() {
-            &self.cwd
-        } else {
-            Path::new(&item.project_path)
-        }
+    /// The git host an item is on.
+    fn host_of(&self, item: &Item) -> Result<Box<dyn PullRequestHost>, String> {
+        self.hosts().require(&item.provider)
     }
     pub fn thread(&self, item: &Item) -> Result<Thread, String> {
         match item.provider.as_str() {
@@ -1249,7 +1235,7 @@ impl Service {
                 self.data_dir.clone(),
                 item.identifier.clone(),
             )?),
-            _ => self.host_of(item).thread(item),
+            _ => self.host_of(item)?.thread(item),
         }
     }
     pub fn comment(&self, item: &Item, body: String, reply_to: String) -> Result<String, String> {
@@ -1260,7 +1246,7 @@ impl Service {
             "jira" => {
                 jira::jira_issue_comment(self.data_dir.clone(), item.identifier.clone(), body)
             }
-            _ => self.host_of(item).comment(item, body, reply_to),
+            _ => self.host_of(item)?.comment(item, body, reply_to),
         }
     }
     /// Marks a review thread resolved, or open again, on its host.
@@ -1285,10 +1271,10 @@ impl Service {
         }
     }
     pub fn checks(&self, item: &Item) -> Result<Checks, String> {
-        self.host_of(item).checks(item)
+        self.host_of(item)?.checks(item)
     }
     pub fn action(&self, item: &Item, action: &str) -> Result<Item, String> {
-        self.host_of(item).action(item, action)
+        self.host_of(item)?.action(item, action)
     }
 }
 pub(super) fn run_git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -1342,6 +1328,17 @@ fn command_output(
     ))
 }
 
+/// A command that failed without a word, named without its arguments: those
+/// can hold what the user wrote.
+fn command_failed(program: &str, args: &[&str]) -> String {
+    let command: Vec<_> = args
+        .iter()
+        .take_while(|arg| !arg.starts_with('-'))
+        .copied()
+        .collect();
+    format!("{program} {} failed", command.join(" "))
+}
+
 fn run_command(
     program: &str,
     root: &Path,
@@ -1362,12 +1359,33 @@ fn run_command(
     let _ = binary;
     let (success, stdout, stderr) = command_output(program, root, args)?;
     if !success {
-        return Err(if stderr.is_empty() { stdout } else { stderr });
+        return Err([stderr, stdout]
+            .into_iter()
+            .find(|text| !text.is_empty())
+            .unwrap_or_else(|| command_failed(program, args)));
     }
     if stdout.is_empty() && !allow_empty {
         Err(format!("{program} returned no output"))
     } else {
         Ok(stdout)
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    #[test]
+    fn silent_command_failures_name_the_command_not_its_arguments() {
+        assert_eq!(
+            super::command_failed(
+                "gh",
+                &["pr", "create", "--title", "Secret title", "--base", "main"]
+            ),
+            "gh pr create failed"
+        );
+        assert_eq!(
+            super::command_failed("gh", &["repo", "view", "--json", "nameWithOwner"]),
+            "gh repo view failed"
+        );
     }
 }
 
@@ -2286,9 +2304,9 @@ mod remote_github_tests {
         let local = PathBuf::from("/code/web");
         let remote = PathBuf::from(PROJECT);
         let projects = [local.clone(), remote.clone()];
-        assert_eq!(github_reachable(true, &projects), projects);
-        assert_eq!(github_reachable(false, &projects), [remote]);
-        assert!(github_reachable(false, &[local]).is_empty());
+        assert_eq!(reachable(true, &projects), projects);
+        assert_eq!(reachable(false, &projects), [remote]);
+        assert!(reachable(false, &[local]).is_empty());
     }
 
     #[test]
@@ -2410,7 +2428,7 @@ mod remote_github_tests {
         let runs = ["5".to_string(), "6".to_string()];
         let asked = service().rerun_failed(&item(), &runs);
         TEST_HOST.set(None);
-        assert_eq!(asked, Ok(2));
+        assert_eq!(asked.unwrap(), ci_repair::rerun_notice(2));
         assert_eq!(
             *calls.borrow(),
             ["5", "6"].map(|run| (

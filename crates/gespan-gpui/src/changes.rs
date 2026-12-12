@@ -1058,6 +1058,7 @@ impl Changes {
             })
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn commit_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let index = self.git.read(cx).index.clone();
         let has_files = index.as_ref().is_some_and(|i| !i.files.is_empty());
@@ -1223,6 +1224,7 @@ impl Changes {
             .when_some(index, |d, index| d.child(self.sync_actions(&index, cx)))
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn sync_actions(&self, index: &DiffIndex, cx: &mut Context<Self>) -> AnyElement {
         if index.remote.is_none() {
             return div().into_any_element();
@@ -1407,6 +1409,7 @@ impl Changes {
             cx.notify();
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn line(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let index = self.git.read(cx).index.clone();
         let files = index.as_ref().map_or(&[][..], |i| &i.files[..]);

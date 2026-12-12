@@ -1,8 +1,10 @@
 //! GitLab over HTTPS with the token saved in Settings.
-use super::PullRequestHost;
+use super::{HostFeatures, PullRequestHost};
 use crate::inbox::{
     self, gitlab as gl, Details, Diff, Filters, Item, LineComment, Status, Thread, Verdict,
 };
+use crate::review_draft::{self, DraftReview, Findings};
+use crate::review_policy::ReviewTarget;
 use std::path::{Path, PathBuf};
 
 pub(super) struct GitLab {
@@ -29,6 +31,17 @@ fn with_provider(mut items: Vec<Item>) -> Vec<Item> {
 impl PullRequestHost for GitLab {
     fn provider(&self) -> &'static str {
         "gitlab"
+    }
+
+    fn features(&self) -> HostFeatures {
+        HostFeatures {
+            git_host: true,
+            merge_requests: true,
+            issue_threads: true,
+            comment_events: true,
+            agent_reviews: true,
+            ..Default::default()
+        }
     }
 
     fn status(&self) -> Result<Status, String> {
@@ -152,7 +165,23 @@ impl PullRequestHost for GitLab {
         gl::gitlab_submit_review(self.dir(), &item.repo, item.number, verdict, body, comments)
     }
 
-    fn rerun_failed(&self, item: &Item) -> Result<String, String> {
+    /// The whole pipeline: GitLab picks its failed jobs.
+    fn rerun_failed(&self, item: &Item, _runs: &[String]) -> Result<String, String> {
         gl::gitlab_rerun_failed(self.dir(), &item.repo, item.number)
+    }
+
+    fn create_draft_review(
+        &self,
+        target: &ReviewTarget,
+        findings: Findings,
+        _submit: bool,
+    ) -> Result<DraftReview, String> {
+        let mut api = gl::GitlabApi::connect(&self.data_dir)?;
+        review_draft::gitlab_create(target, findings, &mut api)
+    }
+
+    fn submit_draft_review(&self, draft: &DraftReview) -> Result<(), String> {
+        let mut api = gl::GitlabApi::connect(&self.data_dir)?;
+        review_draft::gitlab_submit(draft, &mut api)
     }
 }

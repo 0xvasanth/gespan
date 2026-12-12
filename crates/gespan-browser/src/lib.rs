@@ -1443,6 +1443,7 @@ impl BrowserHost {
 
     /// Open the socket (consent dialog), check the version,
     /// read the target list once, start the event pump.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub fn connect_endpoint(self: &Arc<Self>, candidate: Candidate, ws_url: &str, generation: u64) {
         let managed = candidate.channel == launch::CHANNEL;
         if managed {
@@ -2866,6 +2867,7 @@ impl BrowserHost {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn run_action(
         &self,
         ctx: &RequestCtx,
@@ -6036,6 +6038,7 @@ mod tests {
     /// agent's tab stays in the background, and the live view still gets
     /// moving pictures, and a click and typed text reach the page.
     #[test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn live_view_of_a_background_tab_in_a_real_chrome() {
         let Some(exe) = std::env::var_os("GESPAN_TEST_CHROME") else {
             return;
@@ -6283,6 +6286,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn console_network_and_signals_reach_the_agent() {
         let server = noisy_fake();
         let dir = profile_for(&server);

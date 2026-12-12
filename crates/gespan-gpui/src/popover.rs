@@ -1303,6 +1303,7 @@ impl Menu {
         }
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn row(
         &self,
         ix: usize,
@@ -1633,6 +1634,7 @@ impl Menu {
     }
 }
 impl Render for Menu {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let style = self.style;
         let rows: Vec<AnyElement> = self

@@ -540,8 +540,7 @@ fn github_refuses_a_bad_head_or_a_gitlab_target_before_writing() {
 fn github_submit_sends_the_pending_review_as_a_comment_review() {
     let mut gh = FakeGh::new(vec![Ok(HEAD), Ok(PR_DIFF), Ok(REVIEW), Ok("{}")]);
     let draft = create_github(&mut gh, sample_findings()).unwrap();
-    let mut no_gitlab = || -> Result<Box<dyn GitlabHttp>, String> { panic!("GitLab not used") };
-    submit(&draft, &mut |a, i| gh.run(a, i), &mut no_gitlab).unwrap();
+    github_submit(&draft, &mut |a, i| gh.run(a, i)).unwrap();
     assert_eq!(
         gh.args(3),
         [
@@ -704,25 +703,16 @@ fn gitlab_without_diff_refs_or_a_diff_leaves_one_summary_note() {
 fn gitlab_submit_publishes_only_gespans_own_notes() {
     let mut fake = gitlab_fake();
     let draft = gitlab_create(&gitlab(), sample_findings(), &mut fake).unwrap();
-    let mut opened = Some(fake);
-    let mut gh = FakeGh::new(vec![]);
-    let mut open = || -> Result<Box<dyn GitlabHttp>, String> {
-        Ok(Box::new(opened.take().expect("opened once")))
+    let Handle::Gitlab { note_ids } = &draft.handle else {
+        panic!("not a GitLab draft");
     };
-    // Routed to GitLab, never to `gh`.
-    submit(&draft, &mut |a, i| gh.run(a, i), &mut open).unwrap();
-    assert!(gh.calls.is_empty());
-
-    assert!(opened.is_none());
-    // The exact calls, through a fake that keeps them.
-    let mut fake = gitlab_fake();
-    gitlab_submit(&draft, &[105, 101], &mut fake).unwrap();
+    gitlab_submit(&draft, &mut fake).unwrap();
     assert_eq!(
         fake.puts,
-        [
-            format!("{MR_PATH}/draft_notes/105/publish"),
-            format!("{MR_PATH}/draft_notes/101/publish")
-        ]
+        note_ids
+            .iter()
+            .map(|id| format!("{MR_PATH}/draft_notes/{id}/publish"))
+            .collect::<Vec<_>>()
     );
 }
 
@@ -732,9 +722,12 @@ fn a_draft_whose_handle_does_not_match_its_forge_is_not_submitted() {
     let mut draft = gitlab_create(&gitlab(), sample_findings(), &mut fake).unwrap();
     draft.handle = Handle::Github { review_id: 1 };
     let mut gh = FakeGh::new(vec![]);
-    let mut no_gitlab = || -> Result<Box<dyn GitlabHttp>, String> { panic!("not opened") };
-    assert!(submit(&draft, &mut |a, i| gh.run(a, i), &mut no_gitlab).is_err());
+    // The forge says GitLab, the handle says GitHub: neither sends it.
+    let mut fake = gitlab_fake();
+    assert!(github_submit(&draft, &mut |a, i| gh.run(a, i)).is_err());
+    assert!(gitlab_submit(&draft, &mut fake).is_err());
     assert!(gh.calls.is_empty());
+    assert!(fake.puts.is_empty());
 }
 
 #[test]

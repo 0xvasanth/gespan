@@ -1066,6 +1066,7 @@ impl ReviewPane {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn load_active(&mut self, cx: &mut Context<Self>) {
         if !self.visible || self.deferred {
             return;
@@ -1340,6 +1341,7 @@ impl ReviewPane {
     }
 
     /// WorkingTreeDiff's and CommitDiff's file models.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn publish(&mut self, cx: &mut Context<Self>) {
         let ix = self.state.active;
         let Some(source) = self.sources.get(ix) else {

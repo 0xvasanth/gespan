@@ -26,6 +26,7 @@
     "set-version": "node scripts/bump-version.mjs",
     "dev": "node scripts/dev.mjs",
     "bench": "node scripts/bench.mjs",
+    "check:file-sizes": "bash scripts/check-file-sizes.sh",
     "test:scripts": "node --test scripts/dev.test.mjs scripts/bench.test.mjs scripts/bundle-macos.test.mjs scripts/cargo-workspaces.test.mjs scripts/dependencies.test.mjs scripts/desktop-release.test.mjs scripts/fetch-herdr.test.mjs scripts/fetch-sherpa-onnx.test.mjs scripts/package.test.mjs scripts/readme-release.test.mjs scripts/worktree-setup.test.mjs",
     "build": "node scripts/build.mjs",
     "test:rust": "cargo test --locked -p gespan-tracker-client && cargo test --locked -p gespan-board-store && bun run test:app",

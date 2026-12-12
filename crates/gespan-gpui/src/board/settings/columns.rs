@@ -130,6 +130,7 @@ impl BoardView {
         });
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn render_columns(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(detail) = &self.detail else {
             return div().into_any_element();

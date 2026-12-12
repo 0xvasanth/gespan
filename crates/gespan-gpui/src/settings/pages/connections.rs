@@ -28,6 +28,7 @@ const TOKEN: &str = "Host token";
 const ANSWER: &str = "SSH password or passphrase";
 
 #[derive(Default)]
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(in crate::settings) struct ConnectionsState {
     adding: bool,
     url: bool,
@@ -736,6 +737,7 @@ impl SettingsView {
         self.connections.removing = removing.map(str::to_owned);
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn connections_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         self.initialize_connection_fields(cx);
         let busy = self.connections.busy;

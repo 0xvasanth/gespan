@@ -206,6 +206,7 @@ impl Watch {
 
     /// Watch the page for up to `window` (bounded by the action deadline)
     /// and assemble `observed`.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub fn finish(mut self, run: &Run<'_>, window: Duration) -> Result<Observed, Fail> {
         let main_frame = run.lease(|l| l.main_frame_id.clone())?;
         let is_main = |frame: Option<&str>| match (frame, main_frame.as_deref()) {

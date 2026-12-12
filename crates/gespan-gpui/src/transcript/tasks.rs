@@ -354,6 +354,7 @@ fn disclosure(
         .into_any_element()
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn agent(
     view: &mut TranscriptView,
     call: &ToolCall,
@@ -733,6 +734,7 @@ pub(crate) fn prose_summary(text: &str) -> String {
         .join(" ")
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn agent_trail(
     view: &mut TranscriptView,
     parent: &ToolCall,

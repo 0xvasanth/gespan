@@ -68,6 +68,7 @@ impl SettingsView {
     /// Settings › Pull requests: which repositories Pull requests lists, review requests from
     /// other repos, how it opens, Notify me and bot folding. Hosts are
     /// connected in Connections.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn inbox_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(inbox) = self.ctx.inbox.clone() else {
             return vec![

@@ -135,6 +135,7 @@ fn badge(label: String, kind: Badge) -> AnyElement {
 }
 
 impl Pilots {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn document_list(&mut self, pilot: &Pilot, cx: &mut Context<Self>) -> AnyElement {
         // This run's documents need the Pilot's runs, which History loads.
         self.shown_history(&pilot.id, cx);

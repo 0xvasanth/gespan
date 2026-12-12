@@ -426,6 +426,7 @@ fn opus(
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn astra(out: &mut Vec<Shape>, elapsed: f32, p: f32, width: f32, height: f32, light: bool) {
     const STAR: u32 = 0xd8c9a2;
     let (bright, dust) = if light {
