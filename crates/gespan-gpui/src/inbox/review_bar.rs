@@ -344,6 +344,7 @@ impl Inbox {
     /// The review bar: what is drafted and "Submit review". The panel it
     /// opens takes an optional summary (with its tone and Polish), the
     /// verdict, and sends it all with the line comments.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn review_bar_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.review_open() {
             return None;

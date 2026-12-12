@@ -263,6 +263,7 @@ fn pilot_pending_messages_show_thinking_and_keep_the_same_height_on_delivery(
 }
 
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn pilot_steered_bubbles_align_and_stay_together_after_the_answer_and_reload(
     cx: &mut TestAppContext,
 ) {

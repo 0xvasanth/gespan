@@ -135,6 +135,7 @@ fn result(value: Value) -> Response {
     Response::Result(json!({ "result": { "type": "object", "value": value } }))
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn respond(
     model: &Mutex<Model>,
     received: &Received,

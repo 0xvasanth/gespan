@@ -937,6 +937,7 @@ fn red() -> gpui::Hsla {
 
 /// DictationBar: the level meter and live caption, the download prompt, or
 /// the last error. `None` while there is nothing to show.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub(crate) fn bar(
     dictation: &Entity<Dictation>,
     input: &Entity<Input>,

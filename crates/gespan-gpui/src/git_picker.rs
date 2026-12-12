@@ -778,6 +778,7 @@ impl GitPicker {
         }
         cx.emit(Picked::Dismissed);
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_blocked(&self, blocked: &Blocked, cx: &mut Context<Self>) -> AnyElement {
         let busy = !blocked.idle();
         let generating = blocked.generating.is_some();
@@ -967,6 +968,7 @@ impl GitPicker {
     }
 }
 impl gpui::Render for GitPicker {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(blocked) = &self.blocked {
             return self.render_blocked(blocked, cx);

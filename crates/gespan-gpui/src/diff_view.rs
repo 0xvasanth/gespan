@@ -1144,6 +1144,7 @@ impl DiffView {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(row) = self.rows.get(ix).cloned() else {
             return div().into_any_element();
@@ -1614,6 +1615,7 @@ fn tool_button(
 }
 
 impl Render for DiffView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_narrow(cx);
         if self.files.is_empty() {
@@ -2323,6 +2325,7 @@ pub(super) mod tests {
     /// there as a pending card to edit or delete. Elsewhere a line comment is
     /// still text for the chat.
     #[gpui::test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn review_comments_pick_a_range_and_stay_inline_as_drafts(cx: &mut gpui::TestAppContext) {
         use gespan_core::inbox::Side;
         let original = "a\nb\nc\nd\ne\n";

@@ -806,6 +806,7 @@ impl BoardView {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_column_box(
         &self,
         index: usize,

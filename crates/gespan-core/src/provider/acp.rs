@@ -909,6 +909,7 @@ impl Protocol {
         }
         Err(format!("{}: {detail}", kind.label()))
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn acp_frame(
         &mut self,
         v: Value,
@@ -1316,6 +1317,7 @@ impl Protocol {
         events.append(&mut self.acp.notices);
         Ok(events)
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn acp_update(&mut self, update: &Value, events: &mut Vec<Event>) {
         if self.request.kind == Kind::Hermes {
             if let Some(dispatch) = background_dispatch(update) {

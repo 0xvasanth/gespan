@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct Preferences {
     // General
     pub sounds: bool,

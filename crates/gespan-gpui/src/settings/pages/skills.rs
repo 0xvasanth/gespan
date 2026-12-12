@@ -193,6 +193,7 @@ impl SettingsView {
         }));
         cx.notify();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn skills_page(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let query = self.skill_query.trim().to_lowercase();
         let skills = self

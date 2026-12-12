@@ -1708,6 +1708,7 @@ impl Shell {
         .detach();
     }
     /// LinkSessionWorkItemDialog, centred over the window.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn link_modal(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let dialog = self.link_dialog.as_ref()?;
         let heading = match (dialog.id, &dialog.card, dialog.editing) {

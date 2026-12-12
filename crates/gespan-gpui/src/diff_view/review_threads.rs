@@ -604,6 +604,7 @@ impl DiffView {
             .map(|c| c.author.clone())
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn editor_box(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let editor = self.review.editor.as_ref()?;
         {

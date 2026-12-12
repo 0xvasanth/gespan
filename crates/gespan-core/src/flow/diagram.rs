@@ -245,6 +245,7 @@ struct Edge {
 /// Lays `flow` out. Never panics on an invalid Flow: duplicate state ids keep
 /// the first, transitions to unknown states are dropped, and a missing
 /// `initial` leaves every state in the unreachable rank.
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 pub fn build(flow: &Flow) -> Diagram {
     // Node indices: 0 is Start, then the states, then the terminal pills.
     let mut states: Vec<&FlowState> = Vec::new();

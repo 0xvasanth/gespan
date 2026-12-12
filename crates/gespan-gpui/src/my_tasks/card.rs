@@ -155,6 +155,7 @@ impl MyTasks {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn card(&mut self, task: &TaskItem, cx: &mut Context<Self>) -> AnyElement {
         let mut buttons: Vec<AnyElement> = Vec::new();
         let mut body: Vec<AnyElement> = Vec::new();

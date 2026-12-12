@@ -413,6 +413,7 @@ impl SettingsView {
     }
 
     /// The Add connection picker: search, category chips and every service.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(in crate::settings) fn services_picker_overlay(
         &mut self,
         cx: &mut Context<Self>,

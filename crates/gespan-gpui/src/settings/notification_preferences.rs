@@ -652,6 +652,7 @@ impl SettingsView {
             )
             .into_any_element()
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn project_notification_settings(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let projects = self.notification_projects();
         let all_ids: Vec<_> = projects.iter().map(|p| p.id.clone()).collect();
@@ -1048,6 +1049,7 @@ impl SettingsView {
             Some(glass_secondary("notification-select-projects",if selecting {"Done"} else {"Select projects"},false,projects.is_empty()).child(if selecting {"Done"} else {"Select projects"})
                 .on_click(cx.listener(|this,_,_,cx| {this.notification_state.selecting = !this.notification_state.selecting;this.notification_state.selected.clear();cx.notify();})).into_any_element()),rows)
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn notification_overlay(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut overlays = Vec::new();
         if let Some(menu) = &self.notification_state.menu {
@@ -1207,6 +1209,7 @@ impl SettingsView {
     }
 }
 impl SettingsView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn mute_calendar(&self, custom: &CustomMute, cx: &mut Context<Self>) -> AnyElement {
         let today = Local::now().date_naive();
         let month = custom.month;

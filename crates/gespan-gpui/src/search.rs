@@ -634,6 +634,7 @@ impl Render for SearchView {
     }
 }
 impl SearchView {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let suggesting = self.query.is_empty();
         let mut list: Vec<AnyElement> = vec![];
@@ -880,6 +881,7 @@ mod tests {
         }
     }
     #[gpui::test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn app_search_debounce_scope_keyboard_and_stale_results(cx: &mut TestAppContext) {
         let dir = TempDir::new();
         std::fs::write(

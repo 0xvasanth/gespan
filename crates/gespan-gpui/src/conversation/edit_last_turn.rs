@@ -153,6 +153,7 @@ impl Conversation {
 
     /// Called before ordinary send consumes composer text or attachments.
     /// Returns true while this edit owns the submission (including rejection).
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn submit_edited(&mut self, cx: &mut Context<Self>) -> bool {
         if self.editing_last_turn.active || self.editing_last_turn.blocked {
             return true;

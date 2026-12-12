@@ -913,6 +913,7 @@ fn effort_name(value: &str) -> String {
     crate::conversation::effort_name(value)
 }
 impl QuickComposer {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn header(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let new = self.workspace.new_worktree;
         let linked = self.workspace.tree.is_some();
@@ -1159,6 +1160,7 @@ impl QuickComposer {
                 .into_any_element(),
         )
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn toolbar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let supported = self.attachments_supported();
         let name = model_display_name(
@@ -1628,6 +1630,7 @@ impl QuickComposer {
             .into_any_element()
     }
     /// The quick model selector's footer: fast mode, the effort, and a reset.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn effort(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let model = self
             .models
@@ -1854,6 +1857,7 @@ impl QuickComposer {
     }
 }
 impl Render for QuickComposer {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (height, fade, held) = self.picker_motion(window, cx);
         self.fit(height, window, cx);

@@ -62,6 +62,7 @@ impl Rect {
 /// What `actionability.js` reports.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub struct Facts {
     pub connected: bool,
     /// The ref is a text node (a full snapshot's static text); the state

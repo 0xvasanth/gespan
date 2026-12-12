@@ -337,6 +337,7 @@ impl MediaPreview {
     }
 }
 impl gpui::Render for MediaPreview {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(not(target_os = "macos"))]
         let _ = window;

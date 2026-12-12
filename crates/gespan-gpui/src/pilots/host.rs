@@ -419,6 +419,7 @@ impl Pilots {
         })
         .detach();
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn app_call_ready(
         &mut self,
         call: Call,

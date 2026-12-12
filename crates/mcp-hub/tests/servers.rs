@@ -161,6 +161,7 @@ fn fixture_server() {
 /// with `refused` in its URI, and keeps tool lists for `FIXTURE_TTL_MS`
 /// (none by default) in `FIXTURE_SCOPE` (`private` by default).
 #[test]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn sessionless_fixture_server() {
     let Some(name) = std::env::var_os(FIXTURE) else {
         return;

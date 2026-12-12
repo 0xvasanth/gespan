@@ -32,6 +32,7 @@ impl Conversation {
         true
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn compact_context(&mut self, cx: &mut Context<Self>) {
         if !self.history_ready() {
             self.defer_history_action(|this, cx| this.compact_context(cx), cx);

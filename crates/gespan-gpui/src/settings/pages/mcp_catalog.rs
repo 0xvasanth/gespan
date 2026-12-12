@@ -301,6 +301,7 @@ impl SettingsView {
         .detach();
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn catalog_row(&mut self, ix: usize, entry: Entry, cx: &mut Context<Self>) -> AnyElement {
         let project = self.selected_project.clone();
         let here = !entry.disabled_projects.contains(&project);

@@ -363,6 +363,7 @@ impl Pilots {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn history_list(&mut self, pilot: &Pilot, cx: &mut Context<Self>) -> AnyElement {
         self.shown_history(&pilot.id, cx);
         let filter = self.field(

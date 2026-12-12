@@ -136,6 +136,7 @@ impl Shell {
                 .collect(),
         }
     }
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn open_settings(
         &mut self,
         section: Section,

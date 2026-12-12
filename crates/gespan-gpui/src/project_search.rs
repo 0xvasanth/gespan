@@ -310,6 +310,7 @@ impl ProjectSearch {
 }
 
 impl Render for ProjectSearch {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.cwd.is_empty() || self.cwd == "~" {
             return div()

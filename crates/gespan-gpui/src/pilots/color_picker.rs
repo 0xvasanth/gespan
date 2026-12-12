@@ -120,6 +120,7 @@ impl ColorPicker {
     }
 }
 impl gpui::Render for ColorPicker {
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let weak = cx.weak_entity();
         let hue = Hsv {

@@ -37,3 +37,6 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Network
 # The integration tests use the test doubles (`testing`) too.
 [dev-dependencies]
 gespan-browser = { path = ".", features = ["testing"] }
+
+[lints]
+workspace = true

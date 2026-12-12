@@ -124,6 +124,7 @@ impl Inbox {
     }
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub(crate) struct Inbox {
     /// The detail pane's selectable text.
     pub(crate) text: crate::selectable::SelectionScope,
@@ -390,6 +391,7 @@ impl Inbox {
         Self::new_inner(store, vec![], "/missing/inbox".into(), false, cx)
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn new_inner(
         store: Database,
         mut projects: Vec<PathBuf>,

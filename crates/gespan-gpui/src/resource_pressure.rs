@@ -246,6 +246,7 @@ impl ResourceMonitor {
     }
 
     /// The dialog body, inside the shell's modal surface.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn dialog(
         &mut self,
         sessions: &HashMap<i64, SessionInfo>,

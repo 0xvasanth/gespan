@@ -254,6 +254,7 @@ fn a_failed_reset_tells_the_user_why(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn detail_pages_slide_over_the_overview_and_back_without_recreating_content(
     cx: &mut TestAppContext,
 ) {
@@ -2889,6 +2890,7 @@ fn held_flow_prompts(s: &Setup, cx: &mut TestAppContext) -> Vec<String> {
         .unwrap()
 }
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "older than the limit")]
 fn flows_actions_round_trip_for_the_owning_pilot(cx: &mut TestAppContext) {
     let s = setup(cx);
     hold_flow_launches(&s, cx);

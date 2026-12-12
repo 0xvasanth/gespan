@@ -62,6 +62,7 @@ impl DesktopPreferences {
 
     /// Reconcile current desktop project settings on every workspace read.
     /// Baselines distinguish deliberate native changes from stale sidecar data.
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub fn apply_workspace(&self, workspace: &mut Value) {
         if !self.available {
             return;

@@ -203,6 +203,7 @@ pub fn bind(cx: &mut App) {
     ]);
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "older than the limit")]
 pub struct Input {
     code: Option<code::Code>,
     focus: FocusHandle,

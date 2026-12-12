@@ -490,6 +490,7 @@ impl SettingsView {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn mobile_devices(&self, status: &Status, showing: bool, cx: &mut Context<Self>) -> AnyElement {
         if status.devices.is_empty() {
             return crate::settings::widgets::empty_card(
@@ -654,6 +655,7 @@ impl SettingsView {
         self.mobile.away = true;
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn mobile_away(&mut self, status: &Status, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let open = self.mobile.away;
         let page = vec![
@@ -821,6 +823,7 @@ impl SettingsView {
         self.section == Section::Devices && self.ctx.mobile_invite.is_some()
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn mobile_overlay(
         &mut self,
         window: &mut Window,
