@@ -49,3 +49,54 @@ Gespan SQLite file with rusqlite, and never probe columns at runtime.
   adds raw schema SQL, opens a database directly, or adds a raw query line.
 - Only other apps' databases (Cursor, Codex, WebKit, the Tauri importer) stay on
   rusqlite. See `docs/toasty.md`.
+
+## Code structure
+
+Write for the person who adds the next provider, page or tool, not only for
+today's change.
+
+Size:
+
+- 1,000 lines a file at most, tests included. Aim for 300–500.
+- Past about 700 lines, make a module folder split by responsibility. Never
+  `part1`, `utils2` or another name that only says "more of the same".
+- Nothing new at a crate root: put it in the module that owns it.
+- Functions up to 150 lines, structs up to 30 fields.
+- A split moves fields and the code that guards them. The same struct with its
+  methods spread over more files is not a split.
+
+Patterns:
+
+- A set that grows with vendors (agents, trackers, hosts) gets a trait and one
+  registry. A closed set of our own gets an enum and exhaustive matches, with no
+  wildcard arm.
+- Facts about a thing go in a table, not in branches. Flags that can't be true
+  together become a state enum.
+- Don't check a provider's identity outside its registry; ask for a capability.
+- No trait with one implementation, unless it is a test seam or a layer
+  boundary. A pattern must remove a real cost today.
+- Permission decisions stay in one central exhaustive match. Never spread them
+  over implementations.
+- Stored and wire strings never change in a refactor.
+
+Before every commit, run `bun run check:file-sizes` and get a review from the
+`technical-architect` agent (`.claude/agents/technical-architect.md`). It has no
+shell, so write the diff to a file git won't track and give it that path:
+`git diff --cached > "$(git rev-parse --git-path architect.diff)"`.
+
+File sizes are checked by [loq](https://github.com/jakekaplan/loq)
+(`cargo install loq --version 0.2.0 --locked`). `loq.toml` lists the files that
+were already too long, and their numbers only fall:
+
+- After shrinking or deleting a listed file: `loq tighten --threshold 1000`.
+- After renaming one, change its path in `loq.toml`, in the same pull request.
+- Never run `loq baseline` or `loq relax`, raise a number or add a file. CI also
+  checks a pull request against main's limits, so it would fail anyway. Only the
+  owner makes an exception, by merging over that failure.
+
+Clippy fails a function over 150 code lines, a struct with more than 7 bools and
+a function with more than 3 bool parameters (`clippy.toml`). Code that was
+already over is marked `#[expect(..., reason = "older than the limit")]`. Never
+add a mark, `allow` or raise a limit: split the code. When a marked item gets
+short enough, Clippy fails until you delete its mark. CI checks that a pull
+request has no more marks than main.
