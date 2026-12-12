@@ -152,12 +152,15 @@ impl DiffMap {
     /// The anchor for `line` on `side` of `path`, when the diff shows it.
     /// `path` may be either name of a renamed file.
     pub fn locate(&self, path: &str, side: Side, line: u32) -> Option<Anchor> {
-        let path = normalize_path(path);
-        let file = self
-            .files
-            .iter()
-            .find(|f| f.new_path == path)
-            .or_else(|| self.files.iter().find(|f| f.old_path == path))?;
+        // The name as written first: a space may be part of it.
+        let file = [path.to_string(), normalize_path(path)]
+            .into_iter()
+            .find_map(|path| {
+                let files = || self.files.iter();
+                files()
+                    .find(|f| f.new_path == path)
+                    .or_else(|| files().find(|f| f.old_path == path))
+            })?;
         let shown = file.lines.iter().find(|l| match side {
             Side::Old => l.old == Some(line),
             Side::New => l.new == Some(line),
@@ -186,8 +189,16 @@ pub fn normalize_path(path: &str) -> String {
 /// `a/x b/y` from a `diff --git` line. Used only until `---`/`+++` or the
 /// rename lines name the paths, which binary and mode-only changes lack.
 fn git_header_paths(rest: &str) -> (String, String) {
-    let rest = rest.trim();
     if rest.starts_with('"') {
+        // Same quoted path on both sides, as a binary or mode-only change has.
+        if let Some((a, b)) = rest.split_at_checked(rest.len() / 2) {
+            let (a, b) = (unquote(a.trim_end()), unquote(b.trim_start()));
+            if let (Some(a), Some(b)) = (a.strip_prefix("a/"), b.strip_prefix("b/")) {
+                if a == b {
+                    return (a.to_string(), b.to_string());
+                }
+            }
+        }
         if let Some(words) = shlex::split(rest) {
             if let [a, b] = words.as_slice() {
                 return (
@@ -218,7 +229,8 @@ fn git_header_paths(rest: &str) -> (String, String) {
 /// The path on a `---`/`+++` line, or `None` for `/dev/null`.
 fn header_path(rest: &str, prefix: &str) -> Option<String> {
     // Git ends the path with a tab when it holds a space.
-    let rest = rest.split('\t').next().unwrap_or(rest).trim();
+    // A space is part of the name: "a.rs " is another file than "a.rs".
+    let rest = rest.split('\t').next().unwrap_or(rest);
     if rest == "/dev/null" {
         return None;
     }
@@ -228,7 +240,6 @@ fn header_path(rest: &str, prefix: &str) -> Option<String> {
 
 /// Git quotes a path with unusual characters as a C string.
 fn unquote(text: &str) -> String {
-    let text = text.trim();
     if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
         let mut out = Vec::new();
         let inner = &text.as_bytes()[1..text.len() - 1];
@@ -238,7 +249,12 @@ fn unquote(text: &str) -> String {
             if byte == b'\\' && i + 1 < inner.len() {
                 let next = inner[i + 1];
                 match next {
+                    b'a' => out.push(0x07),
+                    b'b' => out.push(0x08),
+                    b'f' => out.push(0x0c),
                     b'n' => out.push(b'\n'),
+                    b'r' => out.push(b'\r'),
+                    b'v' => out.push(0x0b),
                     b't' => out.push(b'\t'),
                     b'"' => out.push(b'"'),
                     b'\\' => out.push(b'\\'),
