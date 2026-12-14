@@ -37,7 +37,10 @@ pub struct Identity {
 }
 impl Identity {
     pub fn generate() -> LinkResult<Self> {
-        let key = rcgen::KeyPair::generate().map_err(|e| e.to_string())?;
+        // P-256 by name: proofs are verified with p256, and rcgen's default
+        // curve changed to P-384 in 0.14.12.
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .map_err(|e| e.to_string())?;
         let cert = rcgen::CertificateParams::new(vec!["gespan.local".into()])
             .map_err(|e| e.to_string())?
             .self_signed(&key)
@@ -203,6 +206,18 @@ mod tests {
         let proof = legacy.identity.proof(invitation).unwrap();
         assert_eq!(proof, legacy.proof, "ECDSA proof encoding must not change");
         assert!(verify_proof(&legacy.identity.certificate, "another-invitation", &proof).is_err());
+    }
+
+    #[test]
+    fn new_identities_use_p256_like_the_ones_already_paired() {
+        // rcgen 0.14.12 made P-384 its default; a P-384 key can't sign proofs.
+        let identity = Identity::generate().unwrap();
+        SigningKey::from_pkcs8_der(&identity.key_der().unwrap())
+            .expect("a new device key must be a P-256 PKCS#8 key");
+        let der = identity.certificate_der().unwrap();
+        let (_, cert) = x509_parser::parse_x509_certificate(&der).unwrap();
+        VerifyingKey::from_sec1_bytes(&cert.public_key().subject_public_key.data)
+            .expect("a new certificate must carry a P-256 key");
     }
 
     #[test]

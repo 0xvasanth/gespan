@@ -30,16 +30,16 @@ chrono = { version = "0.4", default-features = false }
 cpal = "0.18"
 dirs = "7"
 embed-resource = "3"
-fastembed = { version = "7.7", default-features = false }
+fastembed = { version = "7.8", default-features = false }
 flate2 = "1"
 gpui = { package = "gpui-pre", version = "=0.3.9", default-features = false }
 gpui_apple = { package = "gpui-pre-apple", version = "=0.3.9" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.9", default-features = false }
-gtk = "0.18"
+gtk = "0.19"
 hmac = "0.13"
 hostname = "0.4"
 http-body-util = "0.1"
-if-addrs = "0.15"
+if-addrs = "0.16"
 igd-next = "0.18"
 ignore = "0.4"
 image = { version = "0.25", default-features = false }
@@ -52,7 +52,7 @@ mermaid-rs-renderer = { version = "0.3.1", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
 minisign-verify = "0.3"
 natpmp = "0.5"
-notify = "8.2"
+notify = "9.0"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false }
@@ -65,7 +65,7 @@ parking_lot = "0.12"
 petgraph = "0.8"
 proptest = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 quick-xml = { version = "0.42", default-features = false }
 quinn = { version = "0.11", default-features = false }
 rand = "0.10"
@@ -74,10 +74,10 @@ rayon = "1"
 rcgen = { version = "0.14", default-features = false }
 reflink-copy = "0.1"
 regex = "1"
-rmcp = { version = "=3.8.0", default-features = false }
-rquickjs = "0.14.0"
+rmcp = { version = "=3.13.0", default-features = false }
+rquickjs = "0.15.0"
 # One bundled SQLite for every crate; Toasty's SQLite driver links this rusqlite too.
-rusqlite = { version = "0.40.2", default-features = false, features = ["bundled", "hooks"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled", "hooks"] }
 rustls = { version = "0.23", default-features = false }
 rusty-leveldb = "4"
 semver = "1"
@@ -86,10 +86,10 @@ serde_json = "1"
 serde_path_to_error = "0.1.20"
 sha1 = "0.11"
 sha2 = "0.11"
-sherpa-onnx = "2.0.0"
-sherpa-onnx-sys = "2.0.0"
+sherpa-onnx = "2.0.4"
+sherpa-onnx-sys = "2.0.4"
 shlex = "2"
-similar = "3.2"
+similar = "3.3"
 socket2 = "0.6"
 sqlite-vec = "0.1.9"
 streaming-iterator = "0.1"
@@ -98,17 +98,17 @@ tar = "0.4"
 tempfile = "3"
 thiserror = "2"
 # The ORM every Gespan database goes through (CLAUDE.md). The three pins move together.
-toasty = { version = "=0.11.0", features = ["sqlite"] }
-toasty-core = "=0.11.0"
-toasty-driver-sqlite = "=0.11.0"
+toasty = { version = "=0.12.0", features = ["sqlite"] }
+toasty-core = "=0.12.0"
+toasty-driver-sqlite = "=0.12.0"
 tokio = "1"
 tokio-util = "0.7"
-toml = "1.1.8"
+toml = "1.2.3"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-log = { version = "0.2", default-features = false }
 tracing-subscriber = { version = "0.3", default-features = false }
-tray-icon = { version = "0.25", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
 tree-sitter = "0.27"
 tree-sitter-bash = "0.25"
 tree-sitter-c = "0.24"
@@ -135,12 +135,12 @@ unicode-width = "0.2"
 ureq = { version = "2.12", default-features = false }
 url = "2.5"
 uuid = "1"
-webpki-roots = "1.0.11"
-windows = "0.62"
-windows-sys = "0.61"
-wry = "0.57"
+webpki-roots = "1.0.12"
+windows = "0.101"
+windows-sys = "0.101"
+wry = "0.58"
 x509-parser = "0.18"
-zip = { version = "9.1", default-features = false }
+zip = { version = "9.9", default-features = false }
 zstd = "0.14"
 zune-jpeg = "0.5"
 

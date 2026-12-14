@@ -26,7 +26,7 @@ gespan-models.workspace = true
 # its own (`alternative-backend`): the app has exactly one, the static
 # onnxruntime sherpa-onnx-sys ships for dictation on every target, and
 # `embed::nomic` hands its API to ort.
-fastembed = { workspace = true, features = ["onnx"], optional = true }
+fastembed = { workspace = true, features = ["onnx", "onig"], optional = true }
 ort = { workspace = true, features = ["alternative-backend", "std", "api-24"], optional = true }
 sherpa-onnx-sys = { workspace = true, optional = true }
 # The ORM driver wrapper implements Toasty's async driver traits.
@@ -47,6 +47,8 @@ ureq = { workspace = true, features = ["default"] }
 # Loopback only, so no TLS: OpenCode's client-hosted MCP socket.
 tungstenite = { workspace = true, features = ["handshake"] }
 webpki-roots.workspace = true
+# Same rustls as ureq's; the OpenCode event socket builds its own config.
+rustls = { workspace = true, features = ["aws_lc_rs", "std"] }
 similar.workspace = true
 unicode-width.workspace = true
 unicode-normalization.workspace = true
@@ -54,7 +56,7 @@ gespan-mobile-link.workspace = true
 gespan-tracker-secrets.workspace = true
 gespan-tracker-client.workspace = true
 gespan-board-store.workspace = true
-quinn = { workspace = true, features = ["runtime-tokio", "rustls-ring"] }
+quinn = { workspace = true, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
 uuid = { workspace = true, features = ["v4"] }
 if-addrs.workspace = true

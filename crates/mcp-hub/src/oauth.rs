@@ -46,7 +46,7 @@ impl CredentialStore for Stored {
 
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
     // Fails harmlessly once one is installed.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

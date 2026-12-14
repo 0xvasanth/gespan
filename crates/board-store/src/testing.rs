@@ -27,7 +27,6 @@ use toasty_core::driver::{
     Capability, ConnectContext, Connection, Driver as ToastyDriver, ExecResponse,
 };
 use toasty_core::schema::db::{AppliedMigration, Migration};
-use toasty_core::schema::diff;
 use toasty_core::Schema;
 use toasty_driver_sqlite::Sqlite;
 
@@ -266,10 +265,6 @@ impl ToastyDriver for Counting {
 
     fn max_connections(&self) -> Option<usize> {
         Some(1)
-    }
-
-    fn generate_migration(&self, schema_diff: &diff::Schema<'_>) -> Migration {
-        self.sqlite.generate_migration(schema_diff)
     }
 
     async fn reset_db(&self) -> toasty_core::Result<()> {

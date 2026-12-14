@@ -72,14 +72,15 @@ mod windows_tray {
                 let _ = clicks.try_send(Action::Show);
             }
         }));
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+        // muda 0.22 takes the handler as an `Arc`.
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             let action = match event.id().0.as_str() {
                 SHOW => Action::Show,
                 QUIT => Action::Quit,
                 _ => return,
             };
             let _ = actions.try_send(action);
-        }));
+        })));
         let mut builder = TrayIconBuilder::new()
             .with_id("main")
             .with_tooltip("Gespan")

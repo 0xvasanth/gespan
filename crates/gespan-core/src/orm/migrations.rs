@@ -52,14 +52,16 @@ fn diff_models(kind: Kind) -> Result<Option<(String, Snapshot)>, String> {
     let driver = super::driver::Driver::new(Path::new(":memory:"));
     let previous = last_snapshot(kind)?;
     let next = model_schema(kind)?;
-    Ok(
-        toasty::migration::generate(&driver, &previous, &next, &diff::RenameHints::new()).map(
-            |generated| {
-                let db::Migration::Sql(sql) = generated.migration;
-                (sql, generated.snapshot)
-            },
-        ),
+    Ok(toasty::migration::generate(
+        toasty::db::Driver::capability(&driver),
+        &previous,
+        &next,
+        &diff::RenameHints::new(),
     )
+    .map(|generated| {
+        let db::Migration::Sql(sql) = generated.migration;
+        (sql, generated.snapshot)
+    }))
 }
 
 /// Writes the next migration, named `NNNN_<name>.sql`, with its snapshot and
