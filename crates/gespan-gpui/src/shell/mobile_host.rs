@@ -3,7 +3,10 @@
 //! the same paths as the sidebar, composer and Changes panel.
 use super::*;
 use crate::{
-    mobile::{catalog as mobile_catalog, project, transcript as turns, usage as mobile_usage},
+    mobile::{
+        catalog as mobile_catalog, methods::ProjectQuery, project, transcript as turns,
+        usage as mobile_usage,
+    },
     pickers,
 };
 use gespan_core::{
@@ -584,9 +587,7 @@ impl Shell {
                 request.reply(Ok(project::file_highlight(&job, from)));
             }
             M::GitAction => self.mobile_git_action(request, cx),
-            M::Changes | M::Worktrees | M::Files | M::File | M::Search | M::Git => {
-                self.mobile_project(request, cx)
-            }
+            M::Project(query) => self.mobile_project(query, request, cx),
             M::Configure | M::Start | M::Send | M::Cancel | M::Rename | M::Delete | M::Archive => {
                 self.mobile_command(request, window, cx)
             }
@@ -594,31 +595,27 @@ impl Shell {
     }
 
     /// Project reads run on the background executor against a checked root.
-    fn mobile_project(&mut self, request: Request, cx: &mut Context<Self>) {
+    fn mobile_project(&mut self, query: ProjectQuery, request: Request, cx: &mut Context<Self>) {
         let params = request.params.clone();
         let cwd =
             match self.mobile_project_path(&string(&params, "projectId").unwrap_or_default(), cx) {
                 Ok(cwd) => cwd,
                 Err(error) => return request.reply(Err(error)),
             };
-        let method = request.method.clone();
         let work = cx.background_executor().spawn(async move {
             let cwd = PathBuf::from(cwd);
             let worktree = params["worktreePath"].as_str();
             let path = string(&params, "path").unwrap_or_default();
-            match method.as_str() {
-                "project.worktrees" => project::worktrees(&cwd),
-                "project.changes" => {
-                    project::changes(&project::resolve_root(&cwd, worktree)?, worktree)
+            let root = || project::resolve_root(&cwd, worktree);
+            match query {
+                ProjectQuery::Worktrees => project::worktrees(&cwd),
+                ProjectQuery::Changes => project::changes(&root()?, worktree),
+                ProjectQuery::Files => project::files(&root()?, &path),
+                ProjectQuery::File => project::file(&root()?, &path),
+                ProjectQuery::Search => {
+                    project::search(&root()?, params["query"].as_str().unwrap_or_default())
                 }
-                "project.files" => project::files(&project::resolve_root(&cwd, worktree)?, &path),
-                "project.file" => project::file(&project::resolve_root(&cwd, worktree)?, &path),
-                "project.search" => project::search(
-                    &project::resolve_root(&cwd, worktree)?,
-                    params["query"].as_str().unwrap_or_default(),
-                ),
-                "project.git" => project::git(&project::resolve_root(&cwd, worktree)?),
-                _ => Err("Unsupported mobile operation".into()),
+                ProjectQuery::Git => project::git(&root()?),
             }
         });
         cx.spawn(async move |_, _| request.reply(work.await))

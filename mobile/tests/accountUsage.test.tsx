@@ -174,4 +174,18 @@ describe("mobile usage refresh", () => {
       model: "pi:openai-codex/gpt",
     });
   });
+
+  it("shows no other model's usage while its own is being read", async () => {
+    const first = deferred<ReturnType<typeof response>>();
+    desktop.command.mockReturnValueOnce(first.promise);
+    await render("pi", true, "pi:anthropic/claude");
+    await act(async () => first.resolve(response("Claude")));
+    expect(usage.accounts.default.status.label).toBe("Claude");
+    const second = deferred<ReturnType<typeof response>>();
+    desktop.command.mockReturnValueOnce(second.promise);
+    await render("pi", true, "pi:openai-codex/gpt");
+    expect(usage.accounts).toEqual({});
+    await act(async () => second.resolve(response("Codex")));
+    expect(usage.accounts.default.status.label).toBe("Codex");
+  });
 });

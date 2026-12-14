@@ -77,3 +77,14 @@ it("stops showing a loaded document once the desktop no longer sends them", asyn
   expect(container.textContent).not.toContain("Ship it");
   expect(container.textContent).toContain("Open this document on your desktop.");
 });
+
+it("starts clean when the desktop sends documents again", async () => {
+  await render();
+  desktop.readable = false;
+  await render();
+  desktop.command.mockReturnValue(new Promise(() => {}));
+  desktop.readable = true;
+  await render();
+  expect(container.textContent).not.toContain("Ship it");
+  expect(container.textContent).toContain("loading");
+});
