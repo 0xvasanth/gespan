@@ -71,3 +71,47 @@ impl Shell {
         }));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::tests::window;
+    use gpui::TestAppContext;
+    use std::sync::Mutex;
+
+    /// Saves run in the order they were made. One that fails shows its error
+    /// and the ones after it still run.
+    #[gpui::test]
+    fn saves_run_in_order_and_one_failing_never_stops_the_rest(cx: &mut TestAppContext) {
+        let (window, ..) = window(cx);
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        window
+            .update(cx, |shell, _, cx| {
+                for (step, fails) in [(1, false), (2, true), (3, false)] {
+                    let ran = ran.clone();
+                    shell.store_write("save step", cx, move |_| {
+                        // A later save started early would find this missing.
+                        let mut ran = ran.lock().unwrap();
+                        assert_eq!(ran.len() + 1, step, "saves ran out of order");
+                        ran.push(step);
+                        if fails {
+                            Err("disk full".into())
+                        } else {
+                            Ok(())
+                        }
+                    });
+                }
+            })
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(*ran.lock().unwrap(), [1, 2, 3]);
+        window
+            .update(cx, |shell, _, _| {
+                assert_eq!(
+                    shell.error.as_deref(),
+                    Some("Could not save step: disk full")
+                );
+            })
+            .unwrap();
+    }
+}

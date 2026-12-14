@@ -400,46 +400,6 @@ impl Shell {
         false
     }
 
-    pub(super) fn run_title_tab_menu(
-        &mut self,
-        tab: TitleTab,
-        action: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let tabs = self.visible_tabs(cx);
-        let Some(index) = tabs.iter().position(|entry| *entry == tab) else {
-            return;
-        };
-        if matches!(action, "pin" | "unpin") {
-            self.toggle_pin_tab(tab, cx);
-            return;
-        }
-        if action == "close" {
-            if let Some(id) = tab.session() {
-                self.close(id, window, cx);
-            } else {
-                self.close_title_tabs(&[tab], None, window, cx);
-            }
-            return;
-        }
-        // Like a browser's pinned tabs, these survive the bulk closes.
-        let closing = tabs
-            .into_iter()
-            .enumerate()
-            .filter(|(_, entry)| !self.workspace.pinned_tabs.contains(entry))
-            .filter(|(ix, entry)| match action {
-                "others" => *entry != tab,
-                "right" => *ix > index,
-                "left" => *ix < index,
-                "all" => true,
-                _ => false,
-            })
-            .map(|(_, entry)| entry)
-            .collect::<Vec<_>>();
-        self.close_title_tabs(&closing, (action == "others").then_some(tab), window, cx);
-    }
-
     pub(super) fn close_title_tabs(
         &mut self,
         tabs: &[TitleTab],

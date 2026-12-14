@@ -45,7 +45,8 @@ pub(crate) fn hold_label(cx: &gpui::App) -> &'static str {
 }
 impl Command {
     /// The action whose keys the palette shows for this command, and which it
-    /// dispatches (Hold dispatches the menu's Hold, which asks first).
+    /// dispatches. Hold is the exception: it shows `ToggleHold`'s keys but
+    /// dispatches `HoldFromMenu`, which asks first.
     pub(crate) fn action(self) -> Option<Box<dyn gpui::Action>> {
         use crate::shell::{
             NewCodex, OpenSettings, SwitchModel, SwitchProject, ToggleHold, ToggleRightPanel,

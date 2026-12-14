@@ -386,6 +386,69 @@ fn clicking_another_projects_pilot_tab_opens_it(cx: &mut TestAppContext) {
         .unwrap();
 }
 
+/// Its tab menu works on another project's Pilot tab: from the strip and
+/// from the pinned deck, the menu keeps that exact tab and its project.
+#[gpui::test]
+fn another_projects_pilot_tab_menu_acts_on_that_tab(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, _, _) = window(cx);
+    let (_, tab) = pilot_in(window, "/work/another-project", cx);
+    window
+        .update(cx, |shell, w, cx| {
+            let target = shell.tab_menu_target(&tab);
+            assert!(target == MenuTarget::PilotTab(tab.clone()));
+            shell.run_menu(target, "pin", None, w, cx);
+            assert!(shell.tab_pinned(&tab), "pinned from the strip");
+            // From the pinned deck: unpin, then close.
+            shell.run_menu(shell.tab_menu_target(&tab), "unpin", None, w, cx);
+            assert!(!shell.tab_pinned(&tab), "unpinned from the deck");
+            shell.run_menu(shell.tab_menu_target(&tab), "close", None, w, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |shell, _, _| {
+            assert!(!shell.workspace.title_order.contains(&tab));
+            assert_eq!(shell.workspace.project, "/work/gespan");
+        })
+        .unwrap();
+}
+
+/// "Close Other Tabs" on another project's tab closes that project's other
+/// tabs, and none of this project's.
+#[gpui::test]
+fn closing_others_from_another_projects_tab_keeps_this_projects_tabs(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, _, here) = window(cx);
+    let (_, tab) = pilot_in(window, "/work/another-project", cx);
+    let other = window
+        .update(cx, |shell, _, cx| {
+            add_background_tab(shell, "/work/another-project", cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |shell, w, cx| {
+            assert!(
+                shell
+                    .global_strip_tabs(cx)
+                    .contains(&TitleTab::Session(other))
+            );
+            shell.run_menu(shell.tab_menu_target(&tab), "others", None, w, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |shell, _, cx| {
+            let strip = shell.global_strip_tabs(cx);
+            assert!(strip.contains(&tab), "{strip:?}");
+            assert!(!strip.contains(&TitleTab::Session(other)), "{strip:?}");
+            let here = TitleTab::Session(shell.workspace.tab_of(here).unwrap());
+            assert!(strip.contains(&here), "this project's tab stays: {strip:?}");
+        })
+        .unwrap();
+}
+
 /// Its close button closes another project's Pilot tab too.
 #[gpui::test]
 fn closing_another_projects_pilot_tab_closes_it(cx: &mut TestAppContext) {
