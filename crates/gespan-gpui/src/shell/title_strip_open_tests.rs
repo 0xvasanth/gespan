@@ -1,6 +1,6 @@
 //! Opening a tab of another project moves the sidebar there, and a saved
 //! "grouped" or "project" top bar choice still draws every tab.
-use super::title_strip_tests::drawn;
+use super::title_strip_tests::{drawn, selector};
 use super::*;
 use crate::shell::tests::window;
 use crate::workspace::TitleTab;
@@ -31,8 +31,20 @@ fn the_strip_is_ungrouped_by_default(cx: &mut TestAppContext) {
     let visual = &mut VisualTestContext::from_window(window.into(), cx);
     visual.refresh().unwrap();
     visual.run_until_parked();
-    assert!(drawn(visual, format!("title-tab-{here}")));
-    assert!(drawn(visual, format!("title-tab-{other}")));
+    let bounds = |visual: &mut VisualTestContext, id: i64| {
+        visual
+            .debug_bounds(selector(format!("title-tab-{id}")))
+            .unwrap_or_else(|| panic!("tab {id} drawn"))
+    };
+    let (a, b) = (bounds(visual, here), bounds(visual, other));
+    // One row, side by side: no chip or group box between them.
+    assert_eq!(a.origin.y, b.origin.y);
+    let (left, right) = if a.left() < b.left() { (a, b) } else { (b, a) };
+    let gap = right.left() - left.right();
+    assert!(
+        gap >= px(0.) && gap < px(8.),
+        "gap {gap:?}: {left:?} {right:?}"
+    );
 }
 
 #[gpui::test]

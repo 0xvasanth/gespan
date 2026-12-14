@@ -101,6 +101,7 @@ mod surface_tests;
 mod tab_colors;
 #[cfg(test)]
 mod tab_colors_tests;
+mod tab_menu;
 mod terminal_dock;
 mod terminal_panes;
 #[cfg(test)]
@@ -6200,61 +6201,6 @@ impl Shell {
                     MenuTarget::AppTab(view) => TitleTab::App(*view),
                     _ => unreachable!(),
                 };
-                let tabs = self.visible_tabs(cx);
-                let ix = tabs.iter().position(|entry| *entry == tab).unwrap_or(0);
-                let count = tabs.len();
-                let closable = tab.session().is_none_or(|id| self.tab_can_close(id, cx));
-                let pinned = self.tab_pinned(&tab);
-                let mut items = vec![
-                    MenuAction::new(
-                        if pinned { "unpin" } else { "pin" },
-                        if pinned { "Unpin Tab" } else { "Pin Tab" },
-                    )
-                    .into(),
-                    MenuItem::Separator,
-                    MenuAction::new("close", "Close Tab")
-                        .shortcut(format!("{MOD}W"))
-                        .disabled(!closable)
-                        .into(),
-                    MenuItem::Separator,
-                    MenuAction::new("others", "Close Other Tabs")
-                        .disabled(count < 2)
-                        .into(),
-                    MenuAction::new("right", "Close Tabs to the Right")
-                        .disabled(ix + 1 >= count)
-                        .into(),
-                    MenuAction::new("left", "Close Tabs to the Left")
-                        .disabled(ix == 0)
-                        .into(),
-                    MenuAction::new("all", "Close All Tabs")
-                        .shortcut(if cfg!(target_os = "macos") {
-                            "⌘⇧W"
-                        } else {
-                            "Ctrl+Shift+W"
-                        })
-                        .disabled(count < 2 && !closable)
-                        .into(),
-                ];
-                // Closing a tab keeps its session; archive also hides it from
-                // the active history while preserving everything on disk.
-                if let Some(id) = tab.session().filter(|id| {
-                    self.session_summaries.contains_key(id)
-                        && self.session_metadata(*id, cx).summary.has_messages
-                }) {
-                    items.extend([
-                        MenuItem::Separator,
-                        MenuAction::new(
-                            "archive",
-                            if self.session_metadata(id, cx).summary.archived {
-                                "Unarchive"
-                            } else {
-                                "Archive"
-                            },
-                        )
-                        .into(),
-                        MenuAction::new("delete", "Delete").danger().into(),
-                    ]);
-                }
                 (
                     format!(
                         "Tab actions for {}",
@@ -6270,7 +6216,7 @@ impl Shell {
                         }
                     )
                     .into(),
-                    items,
+                    self.title_tab_menu_items(&tab, cx),
                     244.,
                     MenuStyle::Explorer,
                 )
