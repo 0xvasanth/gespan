@@ -5,6 +5,7 @@
 use crate::pane_layout::{Edge, PaneNode, SplitDir, leaf};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+mod page_spec;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum AppView {
@@ -16,31 +17,6 @@ pub(crate) enum AppView {
     Flows,
     Board,
 }
-impl AppView {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Home => "Home",
-            Self::MyTasks => "My tasks",
-            Self::Inbox => "Pull requests",
-            Self::Notes => "Notes",
-            Self::Automations => "Automations",
-            Self::Flows => "Flows",
-            Self::Board => "Board",
-        }
-    }
-    pub fn icon(self) -> &'static str {
-        match self {
-            Self::Home => "home",
-            Self::MyTasks => "circle-alert",
-            Self::Inbox => "inbox",
-            Self::Notes => "note",
-            Self::Automations => "zap",
-            Self::Flows => "git-merge",
-            Self::Board => "kanban",
-        }
-    }
-}
-
 /// The title strip has one order, including conversations, app views and Pilots.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum TitleTab {
@@ -63,14 +39,12 @@ impl TitleTab {
 }
 
 impl TitleTab {
-    /// Older builds reject an unknown `AppView` and with it the whole saved
-    /// workspace, so Flows, My tasks and Home tabs live only while
-    /// the app runs.
+    /// Whether the tab is written with the workspace (`PageSpec::saved`).
     fn saved(&self) -> bool {
-        !matches!(
-            self,
-            Self::App(AppView::Flows | AppView::MyTasks | AppView::Home)
-        )
+        match self {
+            Self::App(view) => view.spec().saved,
+            Self::Session(_) | Self::Pilot { .. } => true,
+        }
     }
 }
 

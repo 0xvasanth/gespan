@@ -108,11 +108,7 @@ impl Shell {
     /// removed project's Pilot tab, saved by an older build, stays hidden.
     pub(super) fn tab_drawable(&self, tab: &TitleTab, cx: &App) -> bool {
         match tab {
-            TitleTab::App(view) => {
-                (*view != app_views::AppView::Notes || self.workspace.preferences.notes)
-                    && (*view != app_views::AppView::Board || self.workspace.preferences.board)
-                    && (*view != app_views::AppView::Flows || crate::flows::visible(cx))
-            }
+            TitleTab::App(view) => self.page_enabled(*view, cx),
             TitleTab::Session(tab) => {
                 self.workspace.tabs.contains(tab)
                     && (!self.workspace.background_tabs.contains(tab)
@@ -308,15 +304,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         match tab {
-            TitleTab::App(view) => match view {
-                app_views::AppView::Home => self.open_home(window, cx),
-                app_views::AppView::MyTasks => self.open_my_tasks(window, cx),
-                app_views::AppView::Inbox => self.open_inbox(window, cx),
-                app_views::AppView::Notes => self.open_notes(window, cx),
-                app_views::AppView::Automations => self.open_automations(window, cx),
-                app_views::AppView::Flows => self.open_flows(window, cx),
-                app_views::AppView::Board => self.open_board(window, cx),
-            },
+            TitleTab::App(view) => self.open_page(*view, window, cx),
             TitleTab::Session(id) => {
                 let focus = self.workspace.tab_focus(*id);
                 let review_focused = self.tab_review_focused(*id, cx);

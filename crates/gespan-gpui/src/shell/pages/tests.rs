@@ -343,3 +343,27 @@ fn turned_off_pages_have_no_tab_and_no_rail_entry(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(rail, [AppView::Home, AppView::MyTasks]);
 }
+
+/// Saved workspaces name pages by these strings, and the strip's selectors
+/// and the rail by these labels: the spec keeps both, and lists every page
+/// once.
+#[test]
+fn the_spec_keeps_saved_names_and_labels() {
+    let named: Vec<_> = AppView::ALL
+        .into_iter()
+        .map(|view| (serde_json::to_string(&view).unwrap(), view.spec().label))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("\"Home\"".to_string(), "Home"),
+            ("\"MyTasks\"".to_string(), "My tasks"),
+            ("\"Inbox\"".to_string(), "Pull requests"),
+            ("\"Automations\"".to_string(), "Automations"),
+            ("\"Flows\"".to_string(), "Flows"),
+            ("\"Board\"".to_string(), "Board"),
+            ("\"Notes\"".to_string(), "Notes"),
+        ]
+    );
+    assert_eq!(ALL, AppView::ALL, "the tests' list is the spec's");
+}

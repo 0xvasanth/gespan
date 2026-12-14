@@ -224,12 +224,9 @@ impl Shell {
                 SettingsEvent::SidebarOption(id) => {
                     this.change_sidebar_option(id, cx);
                     // A feature that is off has no view left to stay on.
-                    let prefs = &this.workspace.preferences;
-                    let closed = match this.active_app_view {
-                        Some(app_views::AppView::Board) => !prefs.board,
-                        Some(app_views::AppView::Notes) => !prefs.notes,
-                        _ => false,
-                    };
+                    let closed = this
+                        .active_app_view
+                        .is_some_and(|view| !this.page_enabled(view, cx));
                     if closed {
                         this.close_app_view(window, cx);
                         if let Some(settings) = &this.settings {

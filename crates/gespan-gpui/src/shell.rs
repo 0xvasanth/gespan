@@ -147,7 +147,7 @@ use crate::{
     terminal::{Terminal, TerminalEvent},
     theme::*,
     usage_footer::UsageFooter,
-    workspace::{DockSide, TitleTab, VisitHistory, Workspace, project_name},
+    workspace::{AppView, DockSide, TitleTab, VisitHistory, Workspace, project_name},
 };
 use gespan_core::{provider::Kind, remote::default_connections, store::Session};
 use gpui::{
@@ -8960,20 +8960,9 @@ impl Render for Shell {
                 }
                 // These views have layers of their own: Escape closes the
                 // innermost, so it has to reach their key handlers.
-                let layered = match this.active_app_view {
-                    Some(app_views::AppView::Board) => true,
-                    Some(app_views::AppView::Inbox) => this
-                        .inbox
-                        .as_ref()
-                        .is_some_and(|inbox| inbox.read(cx).holds_focus(window, cx)),
-                    // Its pickers, menus and editor close one at a time, and
-                    // it closes itself once nothing else is open.
-                    Some(app_views::AppView::Automations) => this
-                        .automations
-                        .as_ref()
-                        .is_some_and(|view| view.read(cx).holds_focus(window, cx)),
-                    _ => false,
-                };
+                let layered = this
+                    .active_page()
+                    .is_some_and(|page| page.holds_focus(window, cx));
                 if layered {
                     cx.propagate();
                     return;

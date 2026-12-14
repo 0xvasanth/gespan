@@ -11,18 +11,6 @@ impl Shell {
         self.active_app_view.is_some()
     }
 
-    pub(super) fn app_view_label(&self) -> Option<&'static str> {
-        self.active_app_view.map(|view| match view {
-            AppView::Home => "Home",
-            AppView::MyTasks => "My tasks",
-            AppView::Inbox => "Pull requests",
-            AppView::Notes => "Notes",
-            AppView::Automations => "Automations",
-            AppView::Flows => "Flows",
-            AppView::Board => "Board",
-        })
-    }
-
     pub(super) fn app_title_tab(
         &self,
         view: AppView,
@@ -137,25 +125,8 @@ impl Shell {
     }
 
     pub(super) fn leave_app_views(&mut self, cx: &mut Context<Self>) {
-        if self.active_app_view == Some(AppView::Notes)
-            && let Some(notes) = &self.notes
-        {
-            notes.update(cx, |notes, cx| notes.flush(cx));
-        }
-        if self.active_app_view == Some(AppView::Board)
-            && let Some(board) = &self.board
-        {
-            board.update(cx, |board, cx| board.hidden(cx));
-        }
-        if self.active_app_view == Some(AppView::Automations)
-            && let Some(automations) = &self.automations
-        {
-            automations.update(cx, |automations, cx| automations.hidden(cx));
-        }
-        if self.active_app_view == Some(AppView::Home)
-            && let Some(home) = &self.home
-        {
-            home.update(cx, |home, _| home.hidden());
+        if let Some(page) = self.active_page() {
+            page.hidden(cx);
         }
         self.active_app_view = None;
         self.invalidate_chrome(cx);
@@ -206,8 +177,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // These run work on a schedule, which the first window owns.
-        if self.secondary && matches!(view, AppView::Automations | AppView::Flows) {
+        if self.secondary && view.spec().primary_window_only {
             crate::windows::on_primary(cx, move |shell, window, cx| {
                 shell.set_window_visible(window, true, cx);
                 shell.show_app_view(view, window, cx);
@@ -229,38 +199,16 @@ impl Shell {
     }
 
     pub(super) fn app_view_body(&self) -> Option<AnyElement> {
-        match self.active_app_view? {
-            AppView::Home => self.home.clone().map(IntoElement::into_any_element),
-            // Cached: the page redraws when it changes, not on every shell
-            // notify (each streamed token in any chat, and the 1 s tick while
-            // an approval waits).
-            AppView::MyTasks => self.my_tasks.clone().map(|view| {
-                view.cached(gpui::StyleRefinement::default().size_full())
-                    .into_any_element()
-            }),
-            AppView::Notes => self.notes.clone().map(IntoElement::into_any_element),
-            AppView::Inbox => self.inbox.clone().map(IntoElement::into_any_element),
-            AppView::Automations => self.automations.clone().map(IntoElement::into_any_element),
-            AppView::Flows => self.flows.clone().map(IntoElement::into_any_element),
-            AppView::Board => self.board.clone().map(IntoElement::into_any_element),
-        }
+        let view = self.active_app_view?;
+        Some(self.page(view)?.body(view.spec().cached))
     }
 
     pub(super) fn focus_app_view(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let focus = match self.active_app_view {
-            Some(AppView::Home) => self.home.as_ref().map(|view| view.focus_handle(cx)),
-            Some(AppView::MyTasks) => self.my_tasks.as_ref().map(|view| view.focus_handle(cx)),
-            Some(AppView::Notes) => self.notes.as_ref().map(|view| view.focus_handle(cx)),
-            Some(AppView::Inbox) => self.inbox.as_ref().map(|view| view.focus_handle(cx)),
-            Some(AppView::Automations) => {
-                self.automations.as_ref().map(|view| view.focus_handle(cx))
-            }
-            Some(AppView::Flows) => self.flows.as_ref().map(|view| view.focus_handle(cx)),
-            Some(AppView::Board) => self.board.as_ref().map(|view| view.focus_handle(cx)),
-            None => return false,
-        };
-        if let Some(focus) = focus {
-            window.focus(&focus, cx);
+        if self.active_app_view.is_none() {
+            return false;
+        }
+        if let Some(page) = self.active_page() {
+            page.focus(window, cx);
         }
         true
     }
