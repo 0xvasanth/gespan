@@ -6,7 +6,7 @@ pub(super) type ServiceHandle = Arc<Mutex<Service>>;
 
 pub(super) struct Running {
     pub(super) run_id: String,
-    submitting: bool,
+    pub(super) submitting: bool,
     generation_before: u64,
     /// A review run's policy, to leave its findings as a draft review when
     /// it finishes.
@@ -855,11 +855,11 @@ impl Shell {
             return;
         };
         let view = view.read(cx);
-        if view.external_submission_pending() {
+        if view.external_submission_pending() || view.turn_held() {
             return;
         }
         let cancelled = view.notification_was_cancelled();
-        let (mut ok, mut message) = view.external_outcome(cx);
+        let (mut ok, mut message) = view.external_report(cx);
         if view.submission_generation == run.generation_before {
             ok = false;
             message = "The selected agent session could not start this run.".into();

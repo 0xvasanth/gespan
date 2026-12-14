@@ -733,6 +733,10 @@ impl Pilots {
             self.changed(cx);
             return;
         }
+        // Held, not finished: the habit run reports after Resume.
+        if self.running[&session].view.read(cx).turn_held() {
+            return;
+        }
         if let Some(message) = self.running.get_mut(&session).and_then(|r| {
             if r.mailbox.is_empty() {
                 None
@@ -771,7 +775,7 @@ impl Pilots {
             }
         };
         cx.emit(completion);
-        let (mut ok, mut text) = run.view.read(cx).external_outcome(cx);
+        let (mut ok, mut text) = run.view.read(cx).external_report(cx);
         if let Some(error) = run.failure {
             ok = false;
             text = error;

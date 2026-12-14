@@ -18,6 +18,7 @@ mod handoff;
 mod handoff_tests;
 #[cfg(test)]
 mod new_worktree_tests;
+pub(crate) mod outcome;
 mod outside_sync;
 #[cfg(all(test, unix))]
 mod outside_sync_tests;
@@ -47,6 +48,7 @@ struct TurnInput {
     prompt: String,
     settings: Settings,
 }
+#[derive(Default)]
 pub(crate) struct Update {
     pub(crate) worktree_cwd: Option<String>,
     pub(crate) commands: Option<Vec<provider::NativeCommand>>,
@@ -78,10 +80,9 @@ pub(crate) struct Update {
     pub(crate) questions_resolved: Vec<String>,
     pub(crate) handoff: Option<Option<gespan_core::agent::Handoff>>,
     pub(crate) status: String,
-    /// On the final update: the provider finished the turn without an error.
-    /// It stays true when saving the transcript, metadata or handoff fails
-    /// afterwards: the work itself is done, and `status` reports the save.
-    pub(crate) succeeded: bool,
+    /// On the final update only: how the turn ended. A save that failed
+    /// afterwards makes it `Failed`; `status` says what failed.
+    pub(crate) outcome: Option<outcome::TurnOutcome>,
     /// A ticket tool call changed the linked ticket.
     pub(crate) ticket: Option<TicketChange>,
     /// On the final update of a completed turn: its last assistant or plan
@@ -377,31 +378,9 @@ fn run_turn_using(
             &tx,
             &cancel,
             Update {
-                worktree_cwd: None,
-                commands: None,
-                provider_turn_id: None,
-                turn_ready: false,
-                follow_up_delivered: Vec::new(),
-                follow_up_errors: Vec::new(),
                 delivered: settings.pilot_message_id.clone(),
                 start: shown,
                 rows: transcript.rows[shown..].to_vec(),
-                provider_id: None,
-                model: None,
-                config_model: None,
-                config_settings: None,
-                context: None,
-                metrics: None,
-                usage_limit: None,
-                usage_windows: None,
-                signed_out: false,
-                background: None,
-                hold: None,
-                approvals: Vec::new(),
-                approvals_resolved: Vec::new(),
-                questions: Vec::new(),
-                questions_resolved: Vec::new(),
-                handoff: None,
                 status: if creating_worktree {
                     "Creating worktree…"
                 } else if settings.pending_provider_switch.is_some() {
@@ -410,10 +389,7 @@ fn run_turn_using(
                     "Connecting…"
                 }
                 .into(),
-                succeeded: false,
-                ticket: None,
-                reply: None,
-                finished: false,
+                ..Default::default()
             },
         )?;
         if creating_worktree {
@@ -439,35 +415,9 @@ fn run_turn_using(
                 &cancel,
                 Update {
                     worktree_cwd: Some(cwd),
-                    commands: None,
-                    provider_turn_id: None,
-                    turn_ready: false,
-                    follow_up_delivered: Vec::new(),
-                    follow_up_errors: Vec::new(),
-                    delivered: None,
                     start: transcript.rows.len(),
-                    rows: Vec::new(),
-                    provider_id: None,
-                    model: None,
-                    config_model: None,
-                    config_settings: None,
-                    context: None,
-                    metrics: None,
-                    usage_limit: None,
-                    usage_windows: None,
-                    signed_out: false,
-                    background: None,
-                    hold: None,
-                    approvals: Vec::new(),
-                    approvals_resolved: Vec::new(),
-                    questions: Vec::new(),
-                    questions_resolved: Vec::new(),
-                    handoff: None,
                     status: "Connecting…".into(),
-                    succeeded: false,
-                    ticket: None,
-                    reply: None,
-                    finished: false,
+                    ..Default::default()
                 },
             )?;
         }
@@ -489,36 +439,10 @@ fn run_turn_using(
                 &tx,
                 &cancel,
                 Update {
-                    worktree_cwd: None,
-                    commands: None,
-                    provider_turn_id: None,
-                    turn_ready: false,
-                    follow_up_delivered: Vec::new(),
-                    follow_up_errors: Vec::new(),
-                    delivered: None,
                     start: transfer_row,
                     rows: transcript.rows[transfer_row..].to_vec(),
-                    provider_id: None,
-                    model: None,
-                    config_model: None,
-                    config_settings: None,
-                    context: None,
-                    metrics: None,
-                    usage_limit: None,
-                    usage_windows: None,
-                    signed_out: false,
-                    background: None,
-                    approvals: Vec::new(),
-                    approvals_resolved: Vec::new(),
-                    questions: Vec::new(),
-                    questions_resolved: Vec::new(),
-                    hold: None,
-                    handoff: None,
                     status: "Preparing handoff…".into(),
-                    succeeded: false,
-                    ticket: None,
-                    reply: None,
-                    finished: false,
+                    ..Default::default()
                 },
             )?;
             let root = locked(&store)?.data_dir().map(std::path::Path::to_path_buf);
@@ -554,36 +478,11 @@ fn run_turn_using(
                 &tx,
                 &cancel,
                 Update {
-                    worktree_cwd: None,
-                    commands: None,
-                    provider_turn_id: None,
-                    turn_ready: false,
-                    follow_up_delivered: Vec::new(),
-                    follow_up_errors: Vec::new(),
-                    delivered: None,
                     start: transfer_row,
                     rows: transcript.rows[transfer_row..].to_vec(),
-                    provider_id: None,
-                    model: None,
-                    config_model: None,
-                    config_settings: None,
-                    context: None,
-                    metrics: None,
-                    usage_limit: None,
-                    usage_windows: None,
-                    signed_out: false,
-                    background: None,
-                    hold: None,
-                    approvals: Vec::new(),
-                    approvals_resolved: Vec::new(),
-                    questions: Vec::new(),
-                    questions_resolved: Vec::new(),
                     handoff: Some(Some(prepared)),
                     status: "Connecting…".into(),
-                    succeeded: false,
-                    ticket: None,
-                    reply: None,
-                    finished: false,
+                    ..Default::default()
                 },
             )?;
         }
@@ -1332,13 +1231,11 @@ fn run_turn_using(
                         &tx,
                         &cancel,
                         Update {
-                            worktree_cwd: None,
                             commands,
                             provider_turn_id,
                             turn_ready,
                             follow_up_delivered,
                             follow_up_errors,
-                            delivered: None,
                             start,
                             rows: transcript.rows[start..].to_vec(),
                             provider_id: changed_id,
@@ -1347,9 +1244,7 @@ fn run_turn_using(
                             config_settings,
                             context: context_changed.then_some(context),
                             metrics,
-                            usage_limit: None,
                             usage_windows,
-                            signed_out: false,
                             background,
                             hold,
                             approvals,
@@ -1358,10 +1253,8 @@ fn run_turn_using(
                             questions_resolved,
                             handoff,
                             status,
-                            succeeded: false,
                             ticket: ticket_change,
-                            reply: None,
-                            finished: false,
+                            ..Default::default()
                         },
                     )
                 })();
@@ -1475,14 +1368,17 @@ fn run_turn_using(
     if !cancelled && let Err(error) = &result {
         log_turn_failure(error);
     }
-    let succeeded = history_loaded && result.is_ok();
     // Write-back takes only a completed turn's reply: never a failed or
-    // stopped one's.
-    let reply = (succeeded && !cancelled)
+    // stopped one's. A save that fails below still makes the turn a failure.
+    let reply = (history_loaded && result.is_ok() && !cancelled)
         .then(|| {
             ticket_scope::final_reply(&transcript.rows[turn_start.min(transcript.rows.len())..])
         })
         .flatten();
+    // Decided before `result` is consumed below; a save error is added after.
+    let ended =
+        outcome::TurnOutcome::decide(history_loaded, cancel.load(Ordering::Relaxed), &result);
+    let mut save_error: Option<String> = None;
     let (start, rows, mut status) = if !history_loaded {
         // A rejected preflight has no row baseline. Writing an error at row 0
         // would replace a real conversation's first saved message.
@@ -1527,7 +1423,11 @@ fn run_turn_using(
                 std::time::Instant::now(),
             )
             .map(|_| "Ready".into())
-            .unwrap_or_else(|error| format!("Saving failed: {error}"));
+            .unwrap_or_else(|error| {
+                let error = format!("Saving failed: {error}");
+                save_error = Some(error.clone());
+                error
+            });
         (final_start, transcript.rows[final_start..].to_vec(), status)
     };
     // Settle provenance in storage before notifying the view, including when
@@ -1538,11 +1438,15 @@ fn run_turn_using(
         info.duration_known = true;
         info.completed_at = info.started_at.map(|_| completed);
         if let Err(error) = persistence::save_turn_receipt(&store, summary.id, turn, info) {
-            status = format!("{status} · Saving turn metadata failed: {error}");
+            let failed = format!("Saving turn metadata failed: {error}");
+            status = format!("{status} · {failed}");
+            save_error.get_or_insert(failed);
         }
     }
     if let Err(error) = handoff_save {
-        status = format!("{status} · Saving handoff failed: {error}");
+        let failed = format!("Saving handoff failed: {error}");
+        status = format!("{status} · {failed}");
+        save_error.get_or_insert(failed);
     }
     // Final status must still arrive after cancellation. Dropping a window closes
     // the receiver, so the worker never keeps a closed viewport alive.
@@ -1550,35 +1454,20 @@ fn run_turn_using(
         // A stop can make the UI skip intermediate updates. Keep the created
         // checkout in the final receipt so the next Send cannot create it twice.
         worktree_cwd: created_worktree,
-        commands: None,
-        provider_turn_id: None,
-        turn_ready: false,
         follow_up_delivered: accepted_messages,
-        follow_up_errors: Vec::new(),
         delivered: initial_delivery,
         start,
         rows,
         provider_id,
-        model: None,
-        config_model: None,
-        config_settings: None,
-        context: None,
-        metrics: None,
         usage_limit: if cancelled { None } else { usage_limit },
-        usage_windows: None,
         signed_out: signed_out && !cancelled,
-        background: None,
-        hold: None,
-        approvals: Vec::new(),
-        approvals_resolved: Vec::new(),
-        questions: Vec::new(),
-        questions_resolved: Vec::new(),
         handoff,
         status,
-        succeeded,
+        outcome: Some(ended.with_save_error(save_error)),
         ticket: take_ticket_change(&ticket_changes),
         reply,
         finished: true,
+        ..Default::default()
     });
 }
 

@@ -423,7 +423,11 @@ impl Pilots {
         if view.busy {
             return;
         }
-        let (ok, status) = view.external_outcome(cx);
+        // Held, not finished: the review answers after Resume.
+        if view.turn_held() {
+            return;
+        }
+        let (ok, status) = view.external_report(cx);
         let reply = gespan_core::response::prose(view.pilot_rows(cx));
         let (kind, text) = if !ok {
             let status = status.lines().next().unwrap_or_default().trim().to_owned();
@@ -472,7 +476,9 @@ impl Pilots {
         let late: Vec<i64> = self
             .reviews
             .iter()
+            // A held review waits for Resume, not the clock.
             .filter(|(_, r)| now.saturating_sub(r.started) > habits::TIMEOUT_MS)
+            .filter(|(_, r)| !r.view.read(cx).turn_held())
             .map(|(&id, _)| id)
             .collect();
         for id in late {

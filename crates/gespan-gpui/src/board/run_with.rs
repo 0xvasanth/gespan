@@ -15,6 +15,7 @@ use crate::{
 };
 use gespan_core::{
     board::{Service, extras::SettingsPatch},
+    remote::default_connections,
     session_groups::WorkItem,
     store::Session,
     worktree_management,
@@ -184,7 +185,8 @@ pub(crate) fn prepare_run_with(
             tracing::warn!(%undo, "removing the unlinked run worktree failed");
         }
     };
-    let mut store = match locked(store) {
+    let db = store;
+    let store = match locked(db) {
         Ok(store) => store,
         Err(error) => {
             undo_worktree();
@@ -221,10 +223,10 @@ pub(crate) fn prepare_run_with(
             })
     })();
     if let Err(error) = made {
-        if let Err(undo) = store.delete(id) {
+        drop(store);
+        if let Err(undo) = gespan_core::store::delete(db, default_connections, id) {
             tracing::warn!(%undo, "removing the unlinked run session failed");
         }
-        drop(store);
         undo_worktree();
         return Err(error);
     }

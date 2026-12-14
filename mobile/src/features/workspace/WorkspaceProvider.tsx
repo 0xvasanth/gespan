@@ -5,6 +5,7 @@ import {
   nextUpdates,
   openWatch,
 } from "@/features/connection/nativeLink";
+import type { MobileMethod } from "@/features/connection/methods";
 import {
   createContext,
   use,
@@ -415,7 +416,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [watching, desktop, read, showQuestion, showUsageLimit]);
   const mutationIds = useRef(new Map<string, string>());
   const { command, refresh } = connection;
-  const mutate = useCallback(async <T,>(method: string, params: object): Promise<T> => {
+  const mutate = useCallback(async <T,>(method: MobileMethod, params: object): Promise<T> => {
     const signature = JSON.stringify([method, params]);
     const pending = mutationIds.current;
     let id = pending.get(signature);

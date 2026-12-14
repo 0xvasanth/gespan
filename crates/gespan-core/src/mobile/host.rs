@@ -17,8 +17,17 @@ use std::{
 };
 use tokio::sync::oneshot;
 
-/// Methods the app answers. Pairing, leaving and the catalog are the host's.
-const APP_METHODS: &[&str] = &[
+/// Methods the host answers itself: pairing, leaving, the catalog, the
+/// session list and watching a conversation.
+pub const HOST_METHODS: &[&str] = &[
+    "device.enroll",
+    "device.leave",
+    "workspace.list",
+    "sessions.list",
+    "conversation.watch",
+];
+/// Methods the app answers. The app dispatches exactly these.
+pub const APP_METHODS: &[&str] = &[
     "conversation.read",
     "conversation.older",
     "models.list",
@@ -39,6 +48,11 @@ const APP_METHODS: &[&str] = &[
     "session.delete",
     "session.archive",
 ];
+/// What the catalog tells the phone this desktop answers, so it can hide
+/// what would call anything else.
+pub fn advertised_methods() -> Vec<&'static str> {
+    HOST_METHODS.iter().chain(APP_METHODS).copied().collect()
+}
 /// Under the phone's own wait, so it hears why rather than timing out.
 const REPLY_WAIT: Duration = Duration::from_secs(25);
 const MAX_PENDING: usize = 16;
@@ -553,6 +567,7 @@ impl MobileHost {
                     let mut catalog = inner.catalog.clone();
                     catalog["sessions"] = json!(recent_sessions(&catalog["sessions"]));
                     catalog["addresses"] = json!(addresses(&inner));
+                    catalog["methods"] = json!(advertised_methods());
                     return Ok(catalog);
                 }
                 "sessions.list" => return Ok(session_page(&inner.catalog["sessions"], &params)),
@@ -874,7 +889,53 @@ mod tests {
             .unwrap();
         assert_eq!(catalog["sessions"][0]["id"], "s");
         assert!(catalog["addresses"].is_array());
+        // The phone shows an action only when the desktop lists it here.
+        assert_eq!(catalog["methods"], json!(advertised_methods()));
+        assert!(catalog["methods"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("session.start")));
         assert!(host.publish(json!({"projects":[]})).is_err());
+        std::fs::remove_dir_all(host.path.parent().unwrap()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_host_answers_every_method_it_lists() {
+        // Sent through the real handle() and watch(), not compared with the list.
+        let (host, events, peer) = paired();
+        let app = tokio::spawn(async move {
+            while let Ok(event) = events.recv().await {
+                if let Event::Watch(start) = event {
+                    let _ = start.accept.send(Ok(()));
+                }
+            }
+        });
+        // A name off the list is refused.
+        let refused = host.handle(
+            &peer,
+            json!({"version":VERSION,"id":"c","method":"device.reset","params":{}}),
+        );
+        assert_eq!(refused.await, Err("Unsupported mobile operation".into()));
+        let leave_last = HOST_METHODS
+            .iter()
+            .filter(|m| **m != "device.leave")
+            .chain(["device.leave"].iter());
+        for method in leave_last {
+            let request =
+                json!({"version":VERSION,"id":"c","method":method,"params":{"conversationId":"s"}});
+            let answer = if *method == "conversation.watch" {
+                let (sink, _keep) = tokio::sync::mpsc::channel(4);
+                host.watch(&peer, request, sink).await.map(|()| Value::Null)
+            } else {
+                host.handle(&peer, request).await
+            };
+            assert_ne!(
+                answer,
+                Err("Unsupported mobile operation".into()),
+                "{method}"
+            );
+        }
+        app.abort();
         std::fs::remove_dir_all(host.path.parent().unwrap()).unwrap();
     }
 }

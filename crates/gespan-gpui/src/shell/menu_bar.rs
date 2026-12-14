@@ -60,13 +60,7 @@ pub(super) fn rows(
                     .checked(*checked);
                 if let Some(binding) = window.highest_precedence_binding_for_action(action.as_ref())
                 {
-                    let keys = binding
-                        .keystrokes()
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    row = row.shortcut(crate::settings::shortcut_label(&keys));
+                    row = row.shortcut(crate::settings::binding_label(&binding));
                 }
                 rows.push(row.into());
                 actions.push(action.boxed_clone());

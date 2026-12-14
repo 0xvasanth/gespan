@@ -1178,8 +1178,8 @@ impl Pilots {
         }
         if finished {
             if let Some(mut sent) = self.inflight.remove(id) {
-                let (ok, status) = self.chats[id].read(cx).external_outcome(cx);
-                if !ok && !status.starts_with("Stopped") {
+                let (outcome, status) = self.chats[id].read(cx).external_outcome(cx);
+                if outcome.failed() {
                     if let Some(pilot) = self.roster.get_mut(id) {
                         if let Some(queued) = pilot.outbox.iter_mut().find(|m| m.id == sent.id) {
                             queued.error = Some(status);
@@ -1786,12 +1786,12 @@ impl Pilots {
             })
             .into_any_element()
     }
-    /// The Pilot's title tab. `mark` is its project's icon in the project's
-    /// colour, leading the tab in place of the Pilot's own mascot; `name`, the
-    /// project's name, shows while the tab is active.
+    /// Pilot `id`'s title tab `tab`, led by `mark` (its project's icon in its
+    /// colour); `name`, the project's name, shows while the tab is active.
     pub(crate) fn title_tab(
         &self,
         id: &str,
+        tab: crate::workspace::TitleTab,
         width: f32,
         mark: Option<AnyElement>,
         name: Option<AnyElement>,
@@ -1799,7 +1799,7 @@ impl Pilots {
     ) -> Option<AnyElement> {
         self.roster.get(id).map(|pilot| {
             let id = pilot.id.clone();
-            let close = id.clone();
+            let close = tab.clone();
             let active = self.active.as_deref() == Some(&id);
             let selector = format!("pilot-title-tab-{id}");
             let group: SharedString = selector.clone().into();
@@ -1878,23 +1878,23 @@ impl Pilots {
                 .on_mouse_up(
                     MouseButton::Middle,
                     cx.listener({
-                        let id = id.clone();
+                        let tab = tab.clone();
                         move |this, _, window, cx| {
                             cx.stop_propagation();
                             let owner = this.owner.clone();
-                            let id = id.clone();
+                            let tab = tab.clone();
                             window.defer(cx, move |window, cx| {
-                                let _ = owner
-                                    .update(cx, |shell, cx| shell.close_pilot_tab(&id, window, cx));
+                                let _ =
+                                    owner.update(cx, |s, cx| s.close_pilot_tab(&tab, window, cx));
                             });
                         }
                     }),
                 )
                 .on_click(cx.listener(move |this, _, w, cx| {
                     let owner = this.owner.clone();
-                    let id = id.clone();
+                    let tab = tab.clone();
                     w.defer(cx, move |w, cx| {
-                        let _ = owner.update(cx, |shell, cx| shell.click_pilot_tab(&id, w, cx));
+                        let _ = owner.update(cx, |shell, cx| shell.click_pilot_tab(&tab, w, cx));
                     });
                 }))
                 .into_any_element()

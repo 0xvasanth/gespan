@@ -546,3 +546,126 @@ fn an_instruction_told_every_run_reports_even_with_nothing_to_say(cx: &mut TestA
     assert!(scheduler::instruction_prompt(&needed).contains("NOTHING_TO_REPORT"));
     assert!(scheduler::instruction_prompt(&every).contains(&every.instructions));
 }
+
+#[gpui::test]
+fn a_held_habit_run_keeps_its_mailbox_and_reports_after_resume(cx: &mut TestAppContext) {
+    use crate::runtime::outcome::TurnOutcome;
+    let s = setup(cx);
+    let run = habit_run(&s, cx);
+    let settle = |outcome: Option<TurnOutcome>, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                m.running[&run].view.update(cx, |v, _| {
+                    v.busy = false;
+                    v.last_outcome = outcome;
+                });
+                m.habit_changed(run, cx);
+            })
+        });
+        cx.run_until_parked();
+    };
+    cx.update(|cx| {
+        s.manager.update(cx, |m, _| {
+            m.running.get_mut(&run).unwrap().mailbox.push(Message {
+                sent_at: None,
+                id: pilot::new_id(),
+                text: "A child report".into(),
+                internal: true,
+                error: None,
+                attachments: Vec::new(),
+                report: Vec::new(),
+            });
+        })
+    });
+    settle(Some(TurnOutcome::Held), cx);
+    cx.update(|cx| {
+        let manager = s.manager.read(cx);
+        // Held: nothing taken from the mailbox, and the run is still on.
+        assert_eq!(manager.running[&run].mailbox.len(), 1);
+    });
+    // Resumed with nothing to continue: the mailbox goes out first, and the
+    // run stays on to finish that turn.
+    settle(None, cx);
+    cx.update(|cx| {
+        let manager = s.manager.read(cx);
+        let run = manager.running.get(&run).expect("the run is still on");
+        assert!(run.mailbox.is_empty(), "the report went out");
+    });
+}
+
+#[gpui::test]
+fn a_held_review_is_not_timed_out(cx: &mut TestAppContext) {
+    use super::tests::{flow_run, review_sessions, step, visit};
+    use gespan_core::flow::VisitStatus;
+    let s = setup(cx);
+    hold_outbox(&s, cx);
+    let run = flow_run(&s, "r1", "Ship login", "Add the API");
+    flow_events(
+        &s,
+        vec![step(
+            &run,
+            visit("r1", "plan", VisitStatus::Completed, None),
+        )],
+        cx,
+    );
+    let review = review_sessions(&s, cx)[0];
+    cx.update(|cx| {
+        s.manager.update(cx, |m, cx| {
+            let review = m.reviews.get_mut(&review).unwrap();
+            review.started = 0;
+            review.view.update(cx, |v, _| {
+                v.last_outcome = Some(crate::runtime::outcome::TurnOutcome::Held)
+            });
+            m.check_review_timeouts(cx);
+        })
+    });
+    cx.run_until_parked();
+    // Held: it waits for Resume, not the clock.
+    assert_eq!(review_sessions(&s, cx), [review]);
+    assert!(pilot_state(&s, cx).flow_notes.is_empty());
+}
+
+#[gpui::test]
+fn a_failed_turn_puts_the_pilot_message_back_with_its_error_and_a_stop_does_not(
+    cx: &mut TestAppContext,
+) {
+    use crate::runtime::outcome::TurnOutcome;
+    for (outcome, status, errored) in [
+        (
+            TurnOutcome::Failed("Provider error".into()),
+            "Provider error",
+            true,
+        ),
+        (TurnOutcome::Stopped, "Stopped by you", false),
+    ] {
+        let s = setup(cx);
+        let sent = Message {
+            sent_at: None,
+            id: pilot::new_id(),
+            text: "Do the thing".into(),
+            internal: false,
+            error: None,
+            attachments: Vec::new(),
+            report: Vec::new(),
+        };
+        cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                m.inflight.insert(s.id.clone(), sent.clone());
+                m.chats[&s.id].update(cx, |v, _| {
+                    v.busy = false;
+                    v.set_status_for_test(status);
+                    v.last_outcome = Some(outcome.clone());
+                });
+                m.chat_changed(&s.id, cx);
+            })
+        });
+        cx.run_until_parked();
+        let outbox = cx.update(|cx| s.manager.read(cx).roster.get(&s.id).unwrap().outbox.clone());
+        let back = outbox.iter().find(|m| m.text == "Do the thing");
+        assert_eq!(
+            back.is_some_and(|m| m.error.is_some()),
+            errored,
+            "{outcome:?}"
+        );
+    }
+}

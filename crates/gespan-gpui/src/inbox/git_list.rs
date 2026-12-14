@@ -1055,7 +1055,7 @@ impl Inbox {
     /// The repositories the other-repos row can add, one per row.
     pub(super) fn add_repo_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let weak = cx.entity().downgrade();
-        let (rows, repos) = q::other_requests(&self.snapshot.items);
+        let (rows, _) = q::other_requests(&self.snapshot.items);
         popover(
             "git-add-repo-menu",
             Anchor::Slot(self.add_repo_anchor.clone()),
@@ -1070,19 +1070,18 @@ impl Inbox {
             });
         })
         .child(super::ui::caption("ADD TO YOUR REPOS"))
-        .children(repos.into_iter().enumerate().map(|(ix, repo)| {
-            let provider = rows
-                .iter()
-                .find(|item| item.repo.eq_ignore_ascii_case(&repo))
-                .map(|item| item.provider.clone())
-                .unwrap_or_else(|| "github".into());
-            let label = repo.clone();
-            super::ui::menu_action_owned(format!("git-add-repo-{ix}"), label, "plus").on_click(
-                cx.listener(move |this, _, _, cx| {
-                    this.add_repo(provider.clone(), repo.clone(), cx)
+        .children(
+            gespan_core::inbox::repos_to_add(&rows)
+                .into_iter()
+                .enumerate()
+                .map(|(ix, add)| {
+                    let (provider, repo) = (add.provider, add.repo);
+                    super::ui::menu_action_owned(format!("git-add-repo-{ix}"), add.label, "plus")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.add_repo(provider.clone(), repo.clone(), cx)
+                        }))
                 }),
-            )
-        }))
+        )
         .into_any_element()
     }
 

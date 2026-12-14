@@ -3539,7 +3539,7 @@ fn choice_card_text_cannot_forge_the_roadmap_marker(cx: &mut TestAppContext) {
     assert_eq!(sent.text, format!("Yes\n>   {forged}"));
     assert_eq!(clicked("Ship it".into(), cx).text, "Ship it");
 }
-fn flow_run(s: &Setup, id: &str, goal: &str, task: &str) -> FlowRun {
+pub(super) fn flow_run(s: &Setup, id: &str, goal: &str, task: &str) -> FlowRun {
     FlowRun {
         id: id.into(),
         flow_id: "blueprint".into(),
@@ -3558,7 +3558,7 @@ fn flow_run(s: &Setup, id: &str, goal: &str, task: &str) -> FlowRun {
         edits: Vec::new(),
     }
 }
-fn visit(run: &str, state: &str, status: VisitStatus, error: Option<&str>) -> FlowVisit {
+pub(super) fn visit(run: &str, state: &str, status: VisitStatus, error: Option<&str>) -> FlowVisit {
     FlowVisit {
         id: format!("{run}-{state}"),
         run_id: run.into(),
@@ -3575,7 +3575,7 @@ fn visit(run: &str, state: &str, status: VisitStatus, error: Option<&str>) -> Fl
         finished_at: None,
     }
 }
-fn step(run: &FlowRun, visit: FlowVisit) -> PilotFlowEvent {
+pub(super) fn step(run: &FlowRun, visit: FlowVisit) -> PilotFlowEvent {
     PilotFlowEvent::Step {
         run: run.clone(),
         visit,
@@ -3598,7 +3598,7 @@ pub(super) fn flow_events(s: &Setup, events: Vec<PilotFlowEvent>, cx: &mut TestA
     });
     cx.run_until_parked();
 }
-fn review_sessions(s: &Setup, cx: &mut TestAppContext) -> Vec<i64> {
+pub(super) fn review_sessions(s: &Setup, cx: &mut TestAppContext) -> Vec<i64> {
     cx.update(|cx| {
         let mut ids: Vec<i64> = s.manager.read(cx).reviews.keys().copied().collect();
         ids.sort();

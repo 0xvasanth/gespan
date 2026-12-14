@@ -379,11 +379,17 @@ fn launched_state(session: &Conversation, cx: &App) -> &'static str {
     } else if !session.summary.has_messages {
         "draft"
     } else {
-        match session.external_outcome(cx) {
-            (false, status) if status.starts_with("Stopped") => "stopped",
-            (false, _) => "failed",
-            _ => "done",
-        }
+        outcome_state(&session.external_outcome(cx).0)
+    }
+}
+/// The card state for how a launched session's last turn ended. A hold shows
+/// as stopped: the card has no held state, and readers map unknown to done.
+fn outcome_state(outcome: &crate::runtime::outcome::TurnOutcome) -> &'static str {
+    use crate::runtime::outcome::TurnOutcome;
+    match outcome {
+        TurnOutcome::Succeeded => "done",
+        TurnOutcome::Stopped | TurnOutcome::Held => "stopped",
+        TurnOutcome::Failed(_) | TurnOutcome::Rejected(_) => "failed",
     }
 }
 impl Pilots {
@@ -645,5 +651,20 @@ impl Pilots {
     pub(crate) fn choose(&mut self, pilot: &str, text: &str, cx: &mut Context<Self>) {
         let value = json!({ "type": "choice", "text": text });
         self.card_action(pilot, &value, cx);
+    }
+}
+
+#[cfg(test)]
+mod outcome_state_tests {
+    use super::outcome_state;
+    use crate::runtime::outcome::TurnOutcome::*;
+
+    #[test]
+    fn each_ending_shows_one_card_state() {
+        assert_eq!(outcome_state(&Succeeded), "done");
+        assert_eq!(outcome_state(&Stopped), "stopped");
+        assert_eq!(outcome_state(&Held), "stopped");
+        assert_eq!(outcome_state(&Failed("x".into())), "failed");
+        assert_eq!(outcome_state(&Rejected("x".into())), "failed");
     }
 }

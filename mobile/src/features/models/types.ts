@@ -41,13 +41,15 @@ export type ModelPick = Omit<ModelChoice, "runtimeMode" | "providerAccountId">;
 
 export type ModelAccount = {
   id: string;
-  provider: "claude" | "codex";
+  provider: Harness;
   label: string;
   isDefault?: boolean;
 };
 
 export type ModelCatalog = {
-  harnesses: { id: Harness; label: string }[];
+  /** `hasUsage` is missing on desktops that predate usage for every agent;
+   *  `usagePerModel` says asking its usage needs the model. */
+  harnesses: { id: Harness; label: string; hasUsage?: boolean; usagePerModel?: boolean }[];
   models: CatalogModel[];
   runtimeModes: { id: RuntimeMode; label: string; hint: string }[];
   /** Missing on desktops that predate mobile account switching. */

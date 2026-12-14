@@ -41,7 +41,8 @@ pub(crate) struct Probe {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Settled {
     pub cancelled: bool,
-    /// `external_outcome`: whether the turn ended `Ready`, and its message.
+    /// `external_report`: the turn did not fail (a stop is not a failure),
+    /// and its message.
     pub ok: bool,
     pub message: String,
     /// The untruncated reply the output contract is parsed from.
@@ -50,7 +51,7 @@ pub(crate) struct Settled {
 }
 
 impl Settled {
-    /// `outcome` is the conversation's `external_outcome`; the contract text
+    /// `outcome` is the conversation's `external_report`; the contract text
     /// comes from the full rows, not that message's 12,000-char excerpt.
     pub(crate) fn read(
         rows: &[Row],

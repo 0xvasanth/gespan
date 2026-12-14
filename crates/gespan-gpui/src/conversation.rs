@@ -64,8 +64,10 @@ pub(crate) use accounts::UsageResumed;
 use gespan_core::{
     agent::{AccessMode, Approval, Control, Decision, Settings},
     catalog::{self, Model},
+    provider::Kind,
+    remote::default_connections as connect,
+    store::{self, Session, SessionPatch},
 };
-use gespan_core::{provider::Kind, store::Session};
 use gpui::{
     AnyElement, Context, CursorStyle, Entity, EventEmitter, Focusable, MouseButton, Role,
     SharedString, StyleRefinement, Subscription, Window, canvas, div, prelude::*, px,
@@ -248,7 +250,7 @@ pub(crate) struct Conversation {
     pub(crate) turn_ends: u64,
     /// Turns the user typed, which start a fresh hop count for messages.
     pub(crate) typed_turns: u64,
-    pub(crate) last_turn: Option<gespan_core::orchestrator::tree::Outcome>,
+    pub(crate) last_outcome: Option<crate::runtime::outcome::TurnOutcome>,
     /// The running turn's policy, independent of the next composer's mode.
     pub(crate) app_read_only: bool,
     planning_orchestration: bool,
@@ -890,7 +892,7 @@ impl Conversation {
             roster_in_flight: None,
             turn_ends: 0,
             typed_turns: 0,
-            last_turn: None,
+            last_outcome: None,
             app_read_only: false,
             planning_orchestration: false,
             orchestration_plan_checked: false,
@@ -1696,8 +1698,7 @@ impl Conversation {
                         }
                         let stopping = this.stopping;
                         if finished {
-                            this.roster_turn_ended(update.succeeded && !stopping);
-                            this.record_turn_end(update.succeeded, stopping);
+                            this.record_turn_end(&update, stopping);
                         }
                         // The final update settles accepted rows and storage.
                         // Ignore streaming notifications after the user stops.
@@ -1708,7 +1709,7 @@ impl Conversation {
                             let turn = crate::board::turns::TurnUpdate {
                                 finished,
                                 stopping,
-                                succeeded: update.succeeded,
+                                outcome: update.outcome.clone(),
                                 has_rows: !update.rows.is_empty(),
                                 reply: update.reply.clone(),
                             };
@@ -1903,7 +1904,7 @@ impl Conversation {
                             this.follow_ups.ready = false;
                             if this.follow_ups.resuming {
                                 this.follow_ups.resuming = false;
-                                if !stopping && this.status == "Ready" {
+                                if this.last_outcome.as_ref().is_some_and(|o| o.succeeded()) {
                                     this.follow_ups.state.paused = false;
                                     for message in &mut this.follow_ups.state.messages {
                                         message.error = None;
@@ -1923,8 +1924,7 @@ impl Conversation {
                             }
                             // A failed turn holds the queue for the user to
                             // look first; a stopped one does not.
-                            if !stopping
-                                && this.status != "Ready"
+                            if this.last_outcome.as_ref().is_some_and(|o| o.failed())
                                 && !this.follow_ups.state.messages.is_empty()
                             {
                                 this.follow_ups.state.paused = true;
@@ -2507,18 +2507,16 @@ impl Conversation {
         let id = self.summary.id;
         let provider = self.summary.provider.clone();
         let remote = self.is_remote();
-        let title = (!self.summary.has_messages).then(|| self.summary.title.clone());
+        let title = (!self.summary.has_messages).then(|| SessionPatch::title(&self.summary.title));
         cx.background_executor()
             .spawn(async move {
                 let saved = locked(&store).and_then(|s| {
                     s.configure_agent(id, &provider, &settings)?;
-                    if let Some(title) = title
-                        && s.agent_settings(id)?
-                            .is_some_and(|saved| saved.revision == settings.revision)
-                    {
-                        s.title(id, &title)?;
-                    }
-                    Ok(())
+                    let now = s.agent_settings(id)?.map(|saved| saved.revision);
+                    Ok(title.filter(|_| now == Some(settings.revision)))
+                });
+                let saved = saved.and_then(|title| {
+                    title.map_or(Ok(()), |p| store::patch(&store, connect, id, &p))
                 });
                 if saved.is_ok() && remote {
                     let _ = crate::runtime::remote::configure_saved(store, id);
@@ -3317,6 +3315,7 @@ impl Conversation {
         self.follow_ups.resuming = false;
         self.follow_ups.continuations.clear();
         self.notification_cancelled = true;
+        self.last_outcome = Some(crate::runtime::outcome::TurnOutcome::Stopped);
         self.cancel.store(true, Ordering::Relaxed);
         // Stop ends this turn only: once it has wound down, the next queued
         // message starts the next turn.

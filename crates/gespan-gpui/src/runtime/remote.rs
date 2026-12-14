@@ -12,39 +12,13 @@ use std::{
 };
 
 fn update(status: impl Into<String>, finished: bool) -> Update {
+    let status = status.into();
     Update {
-        worktree_cwd: None,
-        commands: None,
-        provider_turn_id: None,
-        turn_ready: false,
-        follow_up_delivered: vec![],
-        follow_up_errors: vec![],
-        delivered: None,
-        start: 0,
-        rows: vec![],
-        provider_id: None,
-        model: None,
-        config_model: None,
-        config_settings: None,
-        context: None,
-        metrics: None,
-        usage_limit: None,
-        usage_windows: None,
-        signed_out: false,
-        background: None,
-        hold: None,
-        approvals: vec![],
-        approvals_resolved: vec![],
-        questions: vec![],
-        questions_resolved: vec![],
-        handoff: None,
-        status: status.into(),
-        // Conversations skip Board settlement for remote turns, so this value
-        // never moves a card.
-        succeeded: false,
-        ticket: None,
-        reply: None,
+        // Only a final update says how the turn ended.
+        outcome: finished.then(|| super::outcome::TurnOutcome::from_status(&status)),
+        status,
         finished,
+        ..Default::default()
     }
 }
 fn command(kind: &str, session_id: Option<&str>) -> Value {
@@ -685,6 +659,9 @@ pub(crate) fn run_with_client(
             let current_approvals = approvals(&snapshot);
             let current_question = question(&snapshot);
             let mut next = update(if running { "Working…" } else { "Ready" }, !running);
+            if !running && cancel.load(Ordering::Relaxed) {
+                next.outcome = Some(super::outcome::TurnOutcome::Stopped);
+            }
             next.delivered = delivered.take();
             next.start = latest_rows.len();
             if revision != last_revision {
@@ -811,6 +788,9 @@ pub(crate) fn run_with_client(
             crate::runtime::log_turn_failure(&error);
         }
         let mut next = update(error, true);
+        if cancel.load(Ordering::Relaxed) {
+            next.outcome = Some(super::outcome::TurnOutcome::Stopped);
+        }
         next.delivered = delivered;
         // Every valid snapshot was already published. An empty error patch
         // preserves any optimistic prompt awaiting a host receipt.

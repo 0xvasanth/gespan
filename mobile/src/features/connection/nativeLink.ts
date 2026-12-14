@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from "expo";
+import type { MobileMethod } from "./methods";
 import { Platform } from "react-native";
 
 type NativeLink = {
@@ -35,7 +36,7 @@ export async function nativeCall<T>(input: object): Promise<T> {
 }
 export function request<T>(
   pairing: Pairing,
-  method: string,
+  method: MobileMethod,
   params: object = {},
   id = makeCommandId(),
 ): Promise<T> {
@@ -53,7 +54,7 @@ export function request<T>(
  */
 export async function openWatch(
   pairing: Pairing,
-  method: string,
+  method: MobileMethod,
   params: object,
 ): Promise<number> {
   const { watchId } = await nativeCall<{ watchId: number }>({

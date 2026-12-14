@@ -477,7 +477,7 @@ impl Shell {
     }
 
     /// What a waited-on session is doing, once it is no longer working.
-    fn wait_status(&self, id: i64, cx: &App) -> Option<&'static str> {
+    pub(super) fn wait_status(&self, id: i64, cx: &App) -> Option<&'static str> {
         if !self.session_summaries.contains_key(&id) && !self.sessions.contains_key(&id) {
             return Some("deleted");
         }
@@ -487,6 +487,14 @@ impl Shell {
         }
         if metadata.needs_approval() {
             return Some("waiting-on-user");
+        }
+        // A held turn hasn't ended: the wait goes on until it settles.
+        if self
+            .sessions
+            .get(&id)
+            .is_some_and(|view| view.read(cx).turn_held())
+        {
+            return None;
         }
         (!metadata.busy && !self.launching.contains(&id)).then_some("idle")
     }

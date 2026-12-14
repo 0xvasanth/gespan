@@ -174,6 +174,10 @@ impl Conversation {
     /// Returns whether anything was sent.
     pub(crate) fn resume_from_hold(&mut self, reason: Reason, cx: &mut Context<Self>) -> bool {
         self.held = None;
+        // Released: what waited on the hold settles now, or with the next turn.
+        if self.turn_held() {
+            self.last_outcome = None;
+        }
         self.hold_requested = false;
         self.hold_interrupted = false;
         // A turn left waiting (an approval, background work) goes on.
@@ -253,6 +257,66 @@ mod tests {
             .detach()
         });
         seen
+    }
+
+    #[gpui::test]
+    fn a_turn_end_is_what_the_runtime_said_unless_the_user_stopped_it(cx: &mut TestAppContext) {
+        use crate::runtime::{Update, outcome::TurnOutcome};
+        let window = conversation(cx);
+        window
+            .update(cx, |view, _, _| {
+                let ended = |outcome, status: &str| Update {
+                    outcome,
+                    status: status.into(),
+                    finished: true,
+                    ..Default::default()
+                };
+                view.record_turn_end(&ended(Some(TurnOutcome::Held), "Ready"), false);
+                assert_eq!(view.last_outcome, Some(TurnOutcome::Held));
+                // A stop the user asked for wins over what was in flight.
+                view.record_turn_end(&ended(Some(TurnOutcome::Succeeded), "Ready"), true);
+                assert_eq!(view.last_outcome, Some(TurnOutcome::Stopped));
+                // No outcome reported: its status is the failure.
+                view.record_turn_end(&ended(None, "Host offline"), false);
+                assert_eq!(
+                    view.last_outcome,
+                    Some(TurnOutcome::Failed("Host offline".into()))
+                );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn a_stop_or_hold_stays_one_whatever_the_status_says(cx: &mut TestAppContext) {
+        use crate::runtime::outcome::TurnOutcome;
+        let window = conversation(cx);
+        window
+            .update(cx, |view, _, cx| {
+                view.set_status_for_test("Stopped by you");
+                for kept in [TurnOutcome::Stopped, TurnOutcome::Held] {
+                    view.last_outcome = Some(kept.clone());
+                    assert_eq!(view.external_outcome(cx).0, kept);
+                }
+                // Only a success is overtaken by an error shown since.
+                view.last_outcome = Some(TurnOutcome::Succeeded);
+                view.set_status_for_test("Account unavailable");
+                assert!(view.external_outcome(cx).0.failed());
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn resume_releases_a_held_outcome_so_nothing_waits_forever(cx: &mut TestAppContext) {
+        let window = conversation(cx);
+        window
+            .update(cx, |view, _, cx| {
+                view.last_outcome = Some(crate::runtime::outcome::TurnOutcome::Held);
+                assert!(view.turn_held());
+                // Nothing to continue: Resume starts no turn.
+                view.resume_from_hold(Reason::Idle, cx);
+                assert!(!view.turn_held(), "released, what waited can settle");
+            })
+            .unwrap();
     }
 
     #[gpui::test]

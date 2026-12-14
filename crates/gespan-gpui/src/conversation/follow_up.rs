@@ -2,6 +2,8 @@
 use super::*;
 use gespan_core::follow_up::{Message, State};
 
+mod queue;
+
 #[derive(Default)]
 pub(super) struct FollowUps {
     pub state: State,
@@ -144,21 +146,7 @@ impl Conversation {
         let attachments = std::mem::take(&mut self.attachments);
         let mut message = self.message(prompt, attachments, mode, cx);
         message.typed = typed;
-        message.steer = message.can_steer()
-            && self.steers_follow_up(invert, cx)
-            // Held messages wait for Resume instead of joining a settling turn.
-            && !crate::hold::active(cx)
-            && !self.app_message_held_back(&message, cx);
-        if invert && self.busy && message.steer {
-            self.follow_ups.requested = Some(message.id.clone());
-        }
-        self.follow_ups.motion.insert(
-            &message.id,
-            self.follow_ups.state.messages.is_empty(),
-            !cx.reduce_motion(),
-        );
-        self.follow_ups.state.messages.push(message);
-        self.save_follow_ups(cx);
+        self.enqueue_message(message, invert, cx);
     }
     pub(super) fn save_message_draft(&mut self, cx: &mut Context<Self>) {
         if self.is_remote() {
@@ -209,7 +197,7 @@ impl Conversation {
             );
             cx.background_executor()
                 .spawn(async move {
-                    let _ = locked(&store).and_then(|s| s.title(id, &title));
+                    let _ = store::patch(&store, connect, id, &SessionPatch::title(title));
                 })
                 .detach();
         }
@@ -430,6 +418,10 @@ impl Conversation {
     /// The user's next composer selection must not change a message already
     /// queued, and the message must not take the composer's.
     pub(super) fn launch_message(&mut self, message: Message, cx: &mut Context<Self>) {
+        // Before any swap below: held or stopping, it is queued whole.
+        if crate::hold::active(cx) || self.stopping {
+            return self.queue_launch(message, cx);
+        }
         let previous = (self.settings.plan, self.settings.orchestrator);
         self.settings.plan = message.mode.as_deref() == Some("plan");
         self.settings.orchestrator = message.mode.as_deref() == Some("orchestrator");

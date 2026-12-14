@@ -2439,11 +2439,8 @@ fn a_link_to_an_archived_session_still_shows_its_title(cx: &mut TestAppContext) 
         .unwrap()
         .persisted_session_id(session.id)
         .unwrap();
-    f.store
-        .lock()
-        .unwrap()
-        .set_archived(session.id, true)
-        .unwrap();
+    let connect = gespan_core::remote::default_connections;
+    gespan_core::store::archive(&f.store, connect, session.id, true).unwrap();
     let backlog = detail(&f, cx).columns[0].id.clone();
     let mut service = Service::open(&f.db).unwrap();
     let card = service.card_create(&backlog, "Archived work", "").unwrap();

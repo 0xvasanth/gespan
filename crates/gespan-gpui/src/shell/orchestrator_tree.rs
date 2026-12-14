@@ -155,11 +155,12 @@ fn create_child(
             app::launch_checkout(&input, project, summary.id, &mut settings)
         }
     };
-    let mut store = locked(store)?;
     if let Err(error) = checkout {
-        let _ = store.delete(summary.id);
+        let _ =
+            gespan_core::store::delete(store, gespan_core::remote::default_connections, summary.id);
         return Err(error);
     }
+    let store = locked(store)?;
     store.title(summary.id, &title)?;
     summary.title = title.clone();
     store.configure_agent(summary.id, kind.id(), &settings)?;
@@ -605,7 +606,11 @@ impl Shell {
             return;
         };
         let view = view.read(cx);
-        let (ends, last, waiting) = (view.turn_ends, view.last_turn, view.needs_approval());
+        let (ends, last, waiting) = (
+            view.turn_ends,
+            view.last_tree_outcome(),
+            view.needs_approval(),
+        );
         let mut outcomes = Vec::new();
         if self.seen_turn_ends.get(&id).copied().unwrap_or(0) != ends {
             self.seen_turn_ends.insert(id, ends);

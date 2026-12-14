@@ -10,7 +10,6 @@
 //! enough for the semantic layer to snapshot and click. Knobs on [`Page`]
 //! hold or delay single commands so a test can act while an action is in the
 //! middle of its protocol steps.
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+mod races;
 use super::agent;
 use super::discovery::ACTIVE_PORT_FILE;
 use super::link::LinkStatus;
