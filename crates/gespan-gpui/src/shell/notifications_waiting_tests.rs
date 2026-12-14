@@ -13,6 +13,8 @@ fn a_waiting_request_is_listed_on_my_tasks_with_no_toast_or_title_bar_button(
     // raised a toast, and closing it a title-bar button.
     window
         .update(cx, |shell, _, cx| {
+            // Notices on, so a toast would have every chance to show.
+            shell.allow_notices_for_test(true);
             let waiting = if shell.workspace.active == Some(first) {
                 second
             } else {
@@ -39,6 +41,10 @@ fn a_waiting_request_is_listed_on_my_tasks_with_no_toast_or_title_bar_button(
     assert!(
         stack.is_none_or(|bounds| bounds.size.height < px(8.)),
         "nothing on the notice stack: {stack:?}"
+    );
+    assert!(
+        visual.debug_bounds("waiting-requests").is_none(),
+        "no title-bar waiting button"
     );
     window
         .read_with(visual, |shell, cx| {

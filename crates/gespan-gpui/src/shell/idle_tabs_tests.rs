@@ -161,7 +161,7 @@ fn tabs_with_terminal_panes_are_kept(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn upgrade_without_focus_times_closes_nothing(cx: &mut TestAppContext) {
+fn upgrade_without_focus_times_starts_their_clock_at_launch(cx: &mut TestAppContext) {
     let store = gespan_core::store::Store::open(std::path::Path::new(":memory:")).unwrap();
     let a = store.create("codex", "/work/another-project").unwrap();
     let b = store.create("claude", "/work/gespan").unwrap();
