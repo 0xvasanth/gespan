@@ -9,13 +9,9 @@ pub(crate) enum PhoneMethod {
     Models,
     Usage,
     Configure,
-    Changes,
-    Worktrees,
-    Files,
-    File,
-    Search,
+    /// A read of a project's files or git state, answered off the main thread.
+    Project(ProjectQuery),
     FileHighlight,
-    Git,
     GitAction,
     Start,
     Send,
@@ -25,20 +21,47 @@ pub(crate) enum PhoneMethod {
     Archive,
 }
 
-impl PhoneMethod {
-    pub(crate) const ALL: [Self; 19] = [
-        Self::Read,
-        Self::Older,
-        Self::Models,
-        Self::Usage,
-        Self::Configure,
+/// What the phone reads from a project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProjectQuery {
+    Changes,
+    Worktrees,
+    Files,
+    File,
+    Search,
+    Git,
+}
+
+impl ProjectQuery {
+    pub(crate) const ALL: [Self; 6] = [
         Self::Changes,
         Self::Worktrees,
         Self::Files,
         Self::File,
         Self::Search,
-        Self::FileHighlight,
         Self::Git,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Changes => "project.changes",
+            Self::Worktrees => "project.worktrees",
+            Self::Files => "project.files",
+            Self::File => "project.file",
+            Self::Search => "project.search",
+            Self::Git => "project.git",
+        }
+    }
+}
+
+impl PhoneMethod {
+    const OTHERS: [Self; 13] = [
+        Self::Read,
+        Self::Older,
+        Self::Models,
+        Self::Usage,
+        Self::Configure,
+        Self::FileHighlight,
         Self::GitAction,
         Self::Start,
         Self::Send,
@@ -48,6 +71,13 @@ impl PhoneMethod {
         Self::Archive,
     ];
 
+    /// Every method, project queries included.
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
+        Self::OTHERS
+            .into_iter()
+            .chain(ProjectQuery::ALL.map(Self::Project))
+    }
+
     /// Its name on the wire.
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -56,13 +86,8 @@ impl PhoneMethod {
             Self::Models => "models.list",
             Self::Usage => "accounts.usage",
             Self::Configure => "session.configure",
-            Self::Changes => "project.changes",
-            Self::Worktrees => "project.worktrees",
-            Self::Files => "project.files",
-            Self::File => "project.file",
-            Self::Search => "project.search",
+            Self::Project(query) => query.name(),
             Self::FileHighlight => "project.fileHighlight",
-            Self::Git => "project.git",
             Self::GitAction => "project.gitAction",
             Self::Start => "session.start",
             Self::Send => "conversation.send",
@@ -74,7 +99,7 @@ impl PhoneMethod {
     }
 
     pub(crate) fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|method| method.name() == name)
+        Self::all().find(|method| method.name() == name)
     }
 }
 
@@ -89,7 +114,7 @@ mod tests {
         for name in gespan_core::mobile::host::APP_METHODS {
             assert!(PhoneMethod::parse(name).is_some(), "{name} has no handler");
         }
-        let mut names: Vec<&str> = PhoneMethod::ALL.map(PhoneMethod::name).to_vec();
+        let mut names: Vec<&str> = PhoneMethod::all().map(PhoneMethod::name).collect();
         let mut accepted = gespan_core::mobile::host::APP_METHODS.to_vec();
         names.sort_unstable();
         accepted.sort_unstable();
@@ -98,5 +123,19 @@ mod tests {
             "a handled method the host never lets through"
         );
         assert_eq!(PhoneMethod::parse("pilot.reset"), None);
+    }
+
+    #[test]
+    fn every_project_read_parses_to_its_query() {
+        for query in ProjectQuery::ALL {
+            assert_eq!(
+                PhoneMethod::parse(query.name()),
+                Some(PhoneMethod::Project(query))
+            );
+        }
+        assert_eq!(
+            PhoneMethod::parse("project.gitAction"),
+            Some(PhoneMethod::GitAction)
+        );
     }
 }
