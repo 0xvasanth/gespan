@@ -1,0 +1,40 @@
+crates/gespan-gpui/src/shell/idle_tabs_tests.rs
+  s_ed0fd23022e464::t_6d39b38decdfdb 164
+crates/gespan-gpui/src/shell.rs
+  s_ed0fd23022e464::t_81c87f5f887706 6219
+  s_ed0fd23022e464::t_d955030a7aa5b3 104
+loq.toml
+  s_ed0fd23022e464::t_9f64eb6daaed8e 545
+  s_ed0fd23022e464::t_9514d676589554 625
+crates/gespan-gpui/src/shell/title_strip_open_tests.rs
+  s_ed0fd23022e464::t_668a2d4ea1eb67 3,34-47
+crates/gespan-gpui/src/shell/notifications_waiting_tests.rs
+  s_ed0fd23022e464::t_38b9111de466b3 16-17,45-47
+  s_ed0fd23022e464::t_73784c1a0eeb46 48
+crates/gespan-gpui/src/shell/title_strip_tests.rs
+  s_ed0fd23022e464::t_5dc2a129b88468 389-424,428-431,437-451
+  s_ed0fd23022e464::t_d955030a7aa5b3 425-427,432-436
+crates/gespan-gpui/src/quick_open.rs
+  s_ed0fd23022e464::t_38b9111de466b3 48-49
+crates/gespan-gpui/src/shell/tab_menu.rs
+  s_ed0fd23022e464::t_fbb00b8a8d8ca1 66-67,70
+  s_ed0fd23022e464::t_81c87f5f887706 61-65,68-69,71-122
+  s_ed0fd23022e464::t_718740fa225dc7 16-17,20
+  s_ed0fd23022e464::t_d955030a7aa5b3 1-15,18-19,21-60,123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d7f3571044def48cf18ab38038f7634b4611a72",
+  "prompts": {},
+  "sessions": {
+    "s_ed0fd23022e464": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a6d3d5e-8e2f-4090-a081-cbe275a25474",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
