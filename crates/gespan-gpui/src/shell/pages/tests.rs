@@ -5,15 +5,7 @@ use super::super::*;
 use crate::workspace::{AppView, TitleTab, Workspace};
 use gpui::{TestAppContext, VisualTestContext, WindowHandle};
 
-const ALL: [AppView; 7] = [
-    AppView::Home,
-    AppView::MyTasks,
-    AppView::Inbox,
-    AppView::Automations,
-    AppView::Flows,
-    AppView::Board,
-    AppView::Notes,
-];
+const ALL: [AppView; 7] = AppView::ALL;
 
 /// A wide window with the sidebar open, every page turned on, and the chat
 /// the window opened with.
@@ -344,28 +336,29 @@ fn turned_off_pages_have_no_tab_and_no_rail_entry(cx: &mut TestAppContext) {
     assert_eq!(rail, [AppView::Home, AppView::MyTasks]);
 }
 
-/// Saved workspaces name pages by these strings, and the strip's selectors
-/// and the rail by these labels: the spec keeps both, and lists every page
-/// once.
+/// Saved workspaces name pages by these strings, the strip's selectors and
+/// the rail use these labels, and Pull requests has one icon everywhere.
 #[test]
-fn the_spec_keeps_saved_names_and_labels() {
+fn the_spec_keeps_saved_names_labels_and_icons() {
     let named: Vec<_> = AppView::ALL
         .into_iter()
-        .map(|view| (serde_json::to_string(&view).unwrap(), view.spec().label))
+        .map(|view| {
+            let spec = view.spec();
+            (serde_json::to_string(&view).unwrap(), spec.label, spec.icon)
+        })
         .collect();
     assert_eq!(
         named,
         [
-            ("\"Home\"".to_string(), "Home"),
-            ("\"MyTasks\"".to_string(), "My tasks"),
-            ("\"Inbox\"".to_string(), "Pull requests"),
-            ("\"Automations\"".to_string(), "Automations"),
-            ("\"Flows\"".to_string(), "Flows"),
-            ("\"Board\"".to_string(), "Board"),
-            ("\"Notes\"".to_string(), "Notes"),
+            ("\"Home\"".to_string(), "Home", "home"),
+            ("\"MyTasks\"".to_string(), "My tasks", "circle-alert"),
+            ("\"Inbox\"".to_string(), "Pull requests", "git-pull-request"),
+            ("\"Automations\"".to_string(), "Automations", "zap"),
+            ("\"Flows\"".to_string(), "Flows", "git-merge"),
+            ("\"Board\"".to_string(), "Board", "kanban"),
+            ("\"Notes\"".to_string(), "Notes", "note"),
         ]
     );
-    assert_eq!(ALL, AppView::ALL, "the tests' list is the spec's");
 }
 
 /// A page that Settings turns off has nothing left to stay on, whichever

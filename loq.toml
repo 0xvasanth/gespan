@@ -662,7 +662,7 @@ max_lines = 1036
 
 [[rules]]
 path = "crates/gespan-gpui/src/workspace.rs"
-max_lines = 2404
+max_lines = 2394
 
 [[rules]]
 path = "crates/gespan-mcp-config/src/lib.rs"

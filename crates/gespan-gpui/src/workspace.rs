@@ -6,17 +6,7 @@ use crate::pane_layout::{Edge, PaneNode, SplitDir, leaf};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 mod page_spec;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub(crate) enum AppView {
-    Home,
-    MyTasks,
-    Inbox,
-    Notes,
-    Automations,
-    Flows,
-    Board,
-}
+pub(crate) use page_spec::AppView;
 /// The title strip has one order, including conversations, app views and Pilots.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum TitleTab {

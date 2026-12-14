@@ -2,7 +2,26 @@
 //! window that owns a page and the saved workspace. Its name is saved to
 //! disk, so a page is a closed enum and its facts are data, not branches.
 //! What a page does on screen is `shell::pages::Page`.
-use super::AppView;
+use serde::{Deserialize, Serialize};
+
+/// Declares the pages once: the enum and `AppView::ALL` come from one list,
+/// in the rail's order, so a page cannot be in one and missing from the
+/// other. Only the names are saved, so the order here is free to change.
+macro_rules! pages {
+    ($($page:ident),+ $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        pub(crate) enum AppView {
+            $($page),+
+        }
+
+        impl AppView {
+            /// Every page, in the rail's order.
+            pub(crate) const ALL: [AppView; [$(stringify!($page)),+].len()] = [$(Self::$page),+];
+        }
+    };
+}
+
+pages!(Home, MyTasks, Inbox, Automations, Flows, Board, Notes);
 
 pub(crate) struct PageSpec {
     pub(crate) label: &'static str,
@@ -27,17 +46,6 @@ const fn page(label: &'static str, icon: &'static str) -> PageSpec {
 }
 
 impl AppView {
-    /// Every page, in the rail's order.
-    pub(crate) const ALL: [AppView; 7] = [
-        Self::Home,
-        Self::MyTasks,
-        Self::Inbox,
-        Self::Automations,
-        Self::Flows,
-        Self::Board,
-        Self::Notes,
-    ];
-
     pub(crate) const fn spec(self) -> PageSpec {
         match self {
             Self::Home => PageSpec {
