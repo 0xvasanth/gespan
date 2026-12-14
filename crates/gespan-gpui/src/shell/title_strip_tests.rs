@@ -449,6 +449,35 @@ fn closing_others_from_another_projects_tab_keeps_this_projects_tabs(cx: &mut Te
         .unwrap();
 }
 
+/// The menu's bulk closes match a project however its path is written: a
+/// tab whose folder has a trailing slash is still that project's.
+#[gpui::test]
+fn closing_others_matches_a_project_written_differently(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, _, _) = window(cx);
+    let (_, tab) = pilot_in(window, "/work/another-project", cx);
+    let other = window
+        .update(cx, |shell, _, cx| {
+            add_background_tab(shell, "/work/another-project/", cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |shell, w, cx| {
+            let other = TitleTab::Session(other);
+            assert!(shell.menu_tabs(&tab, cx).contains(&other));
+            shell.run_menu(shell.tab_menu_target(&tab), "others", None, w, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |shell, _, cx| {
+            let strip = shell.global_strip_tabs(cx);
+            assert!(!strip.contains(&TitleTab::Session(other)), "{strip:?}");
+        })
+        .unwrap();
+}
+
 /// Its close button closes another project's Pilot tab too.
 #[gpui::test]
 fn closing_another_projects_pilot_tab_closes_it(cx: &mut TestAppContext) {

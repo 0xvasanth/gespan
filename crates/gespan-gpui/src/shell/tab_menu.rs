@@ -2,6 +2,7 @@
 //! actions.
 use super::*;
 use crate::workspace::TitleTab;
+use gespan_core::files::path_key;
 
 impl Shell {
     /// The tabs `tab`'s menu works over: this scope's, pins first. A tab
@@ -12,11 +13,12 @@ impl Shell {
         if tabs.contains(tab) {
             return tabs;
         }
-        let project = self.tab_project(tab, cx);
+        let key = |tab: &TitleTab| self.tab_project(tab, cx).map(|p| path_key(&p));
+        let project = key(tab);
         let strip = self
             .global_strip_tabs(cx)
             .into_iter()
-            .filter(|entry| entry == tab || self.tab_project(entry, cx) == project);
+            .filter(|entry| entry == tab || key(entry) == project);
         self.pinned_visible(cx).into_iter().chain(strip).collect()
     }
 
