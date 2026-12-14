@@ -8,7 +8,7 @@ use crate::{
     transcript::Transcript,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
 const PROJECTS: &str = "remote-projects.v2";
@@ -56,13 +56,7 @@ pub struct RemoteSession {
 }
 impl RemoteSession {
     pub fn machine(&self, client: &Connections) -> Result<Machine, String> {
-        client
-            .list()?
-            .into_iter()
-            .find(|machine| machine.environment_id == self.project.environment_id)
-            .ok_or_else(|| {
-                "Machine is no longer connected. Reconnect in Settings → Connections.".into()
-            })
+        super::route::machine(client, &self.project.environment_id)
     }
 }
 fn host_settings(project: &RemoteProject, host: &Value) -> Settings {
@@ -456,45 +450,9 @@ impl Store {
             shared::project_turns(&blocks)?,
         ))
     }
-    pub fn patch_remote_session(&self, id: i64, patch: Value) -> Result<(), String> {
-        let mut remote = self
-            .remote_session(id)?
-            .ok_or("Remote session no longer exists")?;
-        if let Some(session_id) = &remote.session_id {
-            let client = crate::remote::default_connections()?;
-            let machine = remote.machine(&client)?;
-            let mut params = patch.clone();
-            params["sessionId"] = json!(session_id);
-            params["projectId"] = json!(remote.project.project_id);
-            client.request(&machine.id, "sessions.update", params)?;
-        }
-        if let Some(title) = patch["title"].as_str() {
-            remote.summary.title = title.into();
-        }
-        if let Some(archived) = patch["archived"].as_bool() {
-            remote.summary.archived = archived;
-        }
-        if let Some(pinned) = patch["pinned"].as_bool() {
-            remote.summary.pinned = pinned;
-        }
-        if let Some(item) = patch.get("linkedWorkItem") {
-            remote.summary.work_item = serde_json::from_value(item.clone()).ok();
-        }
-        self.save_remote_session(&remote)
-    }
-    pub fn delete_remote_session(&self, id: i64) -> Result<(), String> {
-        let remote = self
-            .remote_session(id)?
-            .ok_or("Remote session no longer exists")?;
-        if let Some(session_id) = &remote.session_id {
-            let client = crate::remote::default_connections()?;
-            let machine = remote.machine(&client)?;
-            client.request(
-                &machine.id,
-                "sessions.delete",
-                json!({"sessionId": session_id,"projectId": remote.project.project_id}),
-            )?;
-        }
+    /// Drops a remote session's binding here; the host is told by
+    /// [`super::delete`].
+    pub(super) fn forget_remote_session(&self, id: i64) -> Result<(), String> {
         let mut sessions = self.remote_sessions()?;
         sessions.remove(&id);
         self.hide_legacy_remote_sessions([id])?;
@@ -508,6 +466,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::path::Path;
 
     fn project(store: &Store, environment: &str) -> RemoteProject {
@@ -698,6 +657,7 @@ mod tests {
 #[cfg(test)]
 mod configuration_tests {
     use super::*;
+    use serde_json::json;
     use std::path::Path;
     fn host(model: &str, settings: Value) -> Value {
         json!({"projectId":"project","revision":3,"status":"idle","updatedAt":1,"session":{

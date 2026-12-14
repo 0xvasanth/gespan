@@ -152,7 +152,9 @@ fn fixture(cx: &mut TestAppContext) -> Fixture {
             ]),
         )
         .unwrap();
-    store.set_archived(archived.id, true).unwrap();
+    let db = std::sync::Mutex::new(store);
+    gespan_core::store::archive(&db, default_connections, archived.id, true).unwrap();
+    let store = db.into_inner().unwrap();
     let mut sessions = store.sessions().unwrap();
     // A remote project's chat, as the sidebar lists it.
     let remote = gespan_core::store::Session {

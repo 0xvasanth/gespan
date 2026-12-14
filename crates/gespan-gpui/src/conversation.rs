@@ -64,8 +64,10 @@ pub(crate) use accounts::UsageResumed;
 use gespan_core::{
     agent::{AccessMode, Approval, Control, Decision, Settings},
     catalog::{self, Model},
+    provider::Kind,
+    remote::default_connections as connect,
+    store::{self, Session, SessionPatch},
 };
-use gespan_core::{provider::Kind, store::Session};
 use gpui::{
     AnyElement, Context, CursorStyle, Entity, EventEmitter, Focusable, MouseButton, Role,
     SharedString, StyleRefinement, Subscription, Window, canvas, div, prelude::*, px,
@@ -2505,18 +2507,16 @@ impl Conversation {
         let id = self.summary.id;
         let provider = self.summary.provider.clone();
         let remote = self.is_remote();
-        let title = (!self.summary.has_messages).then(|| self.summary.title.clone());
+        let title = (!self.summary.has_messages).then(|| SessionPatch::title(&self.summary.title));
         cx.background_executor()
             .spawn(async move {
                 let saved = locked(&store).and_then(|s| {
                     s.configure_agent(id, &provider, &settings)?;
-                    if let Some(title) = title
-                        && s.agent_settings(id)?
-                            .is_some_and(|saved| saved.revision == settings.revision)
-                    {
-                        s.title(id, &title)?;
-                    }
-                    Ok(())
+                    let now = s.agent_settings(id)?.map(|saved| saved.revision);
+                    Ok(title.filter(|_| now == Some(settings.revision)))
+                });
+                let saved = saved.and_then(|title| {
+                    title.map_or(Ok(()), |p| store::patch(&store, connect, id, &p))
                 });
                 if saved.is_ok() && remote {
                     let _ = crate::runtime::remote::configure_saved(store, id);

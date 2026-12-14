@@ -336,7 +336,8 @@ mod tests {
             .unwrap();
         assert_eq!(source.ticket(), Ok(None));
         // A deleted session is an error, and the scope then has no ticket.
-        locked(&store).unwrap().delete(session).unwrap();
+        let connect = gespan_core::remote::default_connections;
+        gespan_core::store::delete(&store, connect, session).unwrap();
         assert!(source.ticket().is_err());
         assert!(source.read().ticket.is_none());
     }
