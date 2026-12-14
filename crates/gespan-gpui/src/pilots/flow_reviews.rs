@@ -476,7 +476,9 @@ impl Pilots {
         let late: Vec<i64> = self
             .reviews
             .iter()
+            // A held review waits for Resume, not the clock.
             .filter(|(_, r)| now.saturating_sub(r.started) > habits::TIMEOUT_MS)
+            .filter(|(_, r)| !r.view.read(cx).turn_held())
             .map(|(&id, _)| id)
             .collect();
         for id in late {

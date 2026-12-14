@@ -403,11 +403,10 @@ fn a_hold_never_settles_a_flow_step(cx: &mut TestAppContext) {
             let store = store_lock(shell.flows_state.store.as_ref().unwrap()).unwrap();
             let visits = store.visits("id1").unwrap();
             let visit = visits.iter().find(|visit| visit.id == "id2").unwrap();
-            // Settled (this flow's output contract fails an empty reply): it no
-            // longer waits.
-            assert_ne!(
+            // Settled: this flow's output contract fails an empty reply.
+            assert_eq!(
                 visit.status,
-                VisitStatus::Running,
+                VisitStatus::Failed,
                 "finished: the step settles"
             );
         })

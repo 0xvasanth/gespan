@@ -659,6 +659,9 @@ pub(crate) fn run_with_client(
             let current_approvals = approvals(&snapshot);
             let current_question = question(&snapshot);
             let mut next = update(if running { "Working…" } else { "Ready" }, !running);
+            if !running && cancel.load(Ordering::Relaxed) {
+                next.outcome = Some(super::outcome::TurnOutcome::Stopped);
+            }
             next.delivered = delivered.take();
             next.start = latest_rows.len();
             if revision != last_revision {
@@ -785,6 +788,9 @@ pub(crate) fn run_with_client(
             crate::runtime::log_turn_failure(&error);
         }
         let mut next = update(error, true);
+        if cancel.load(Ordering::Relaxed) {
+            next.outcome = Some(super::outcome::TurnOutcome::Stopped);
+        }
         next.delivered = delivered;
         // Every valid snapshot was already published. An empty error patch
         // preserves any optimistic prompt awaiting a host receipt.

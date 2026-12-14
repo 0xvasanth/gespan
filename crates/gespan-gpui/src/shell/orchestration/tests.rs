@@ -1,5 +1,6 @@
 use super::*;
 use gespan_core::orchestration::Task;
+use gespan_core::orchestration::run::Status;
 use gpui::TestAppContext;
 use serde_json::json;
 #[gpui::test]
@@ -610,9 +611,13 @@ fn reviewed_dispatch_caps_workers_serializes_scopes_and_stops_before_launch(
         .unwrap();
 }
 
-#[gpui::test]
-fn a_stopped_worker_fails_its_task_and_unlocks_nothing(cx: &mut TestAppContext) {
-    use crate::runtime::outcome::TurnOutcome;
+/// A two-task run whose first worker's turn ended with `outcome`: the
+/// worker's task status and the dependent task's.
+fn worker_ended(
+    outcome: crate::runtime::outcome::TurnOutcome,
+    status: &str,
+    cx: &mut TestAppContext,
+) -> (Status, Status) {
     let (window, _, lead) = crate::shell::tests::window(cx);
     window
         .update(cx, |shell, _, cx| {
@@ -650,28 +655,39 @@ fn a_stopped_worker_fails_its_task_and_unlocks_nothing(cx: &mut TestAppContext) 
             shell
                 .orchestrations
                 .insert(lead, Live::new(run, Settings::default()));
-            // The user stopped the worker's turn.
             shell.sessions[&worker].update(cx, |view, _| {
                 view.busy = false;
                 view.set_loaded_for_test();
-                // A stopped turn leaves the status as Ready.
-                view.set_status_for_test("Ready");
-                view.last_outcome = Some(TurnOutcome::Stopped);
+                view.set_status_for_test(status);
+                view.last_outcome = Some(outcome);
             });
             shell.orchestration_session_changed(worker, cx);
             let tasks = &shell.orchestrations[&lead].run.tasks;
-            assert_eq!(
-                tasks[0].status,
-                gespan_core::orchestration::run::Status::Failed
-            );
-            assert_ne!(
-                tasks[1].status,
-                gespan_core::orchestration::run::Status::Running
-            );
-            assert_ne!(
-                tasks[1].status,
-                gespan_core::orchestration::run::Status::Completed
-            );
+            (tasks[0].status, tasks[1].status)
         })
-        .unwrap();
+        .unwrap()
+}
+
+#[gpui::test]
+fn a_stopped_worker_fails_its_task_and_unlocks_nothing(cx: &mut TestAppContext) {
+    use crate::runtime::outcome::TurnOutcome;
+    // A stopped turn leaves the status as Ready.
+    let (worker, dependent) = worker_ended(TurnOutcome::Stopped, "Ready", cx);
+    assert_eq!(worker, Status::Failed);
+    // Nothing dispatches it: it is still waiting.
+    assert_eq!(dependent, Status::Queued);
+}
+
+#[gpui::test]
+fn only_a_worker_that_truly_succeeded_completes_its_task(cx: &mut TestAppContext) {
+    use crate::runtime::outcome::TurnOutcome;
+    assert_eq!(
+        worker_ended(TurnOutcome::Succeeded, "Ready", cx).0,
+        Status::Completed
+    );
+    let save = TurnOutcome::Failed("Saving failed: disk full".into());
+    assert_eq!(
+        worker_ended(save, "Saving failed: disk full", cx).0,
+        Status::Failed
+    );
 }

@@ -435,3 +435,23 @@ fn sessions_in_other_repositories_are_never_read_in_full(cx: &mut TestAppContext
     assert_eq!(facts.goal, "");
     assert!(facts.files.is_empty());
 }
+
+#[gpui::test]
+fn a_parent_keeps_waiting_on_a_held_child(cx: &mut TestAppContext) {
+    use crate::runtime::outcome::TurnOutcome;
+    let (window, _, child) = crate::shell::tests::window(cx);
+    window
+        .update(cx, |shell, _, cx| {
+            shell.sessions[&child].update(cx, |view, _| {
+                view.busy = false;
+                view.last_outcome = Some(TurnOutcome::Held);
+            });
+            // Held, its turn hasn't ended: not idle.
+            assert_eq!(shell.wait_status(child, cx), None);
+            shell.sessions[&child].update(cx, |view, _| {
+                view.last_outcome = Some(TurnOutcome::Succeeded);
+            });
+            assert_eq!(shell.wait_status(child, cx), Some("idle"));
+        })
+        .unwrap();
+}

@@ -597,9 +597,14 @@ impl Conversation {
         let rows = self.transcript.read(cx).source_rows();
         let start = rows.iter().rposition(|row| row.role == "user").unwrap_or(0);
         let text = gespan_core::response::prose(&rows[start..]);
+        // Only a success can be overtaken by an error shown since; a stop or
+        // hold stays one, whatever words the status uses.
         let outcome = match self.last_outcome.clone() {
-            Some(outcome) if self.status == "Ready" || outcome.failed() => outcome,
-            _ => TurnOutcome::from_status(&self.status),
+            Some(TurnOutcome::Succeeded) if self.status != "Ready" => {
+                TurnOutcome::from_status(&self.status)
+            }
+            Some(outcome) => outcome,
+            None => TurnOutcome::from_status(&self.status),
         };
         (
             outcome,

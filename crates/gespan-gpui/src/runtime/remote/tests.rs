@@ -443,13 +443,19 @@ fn explicit_stop_is_journaled_once_for_the_observed_run() {
             tx,
         )
     });
-    loop {
-        if receive(&rx).finished {
-            break;
+    let last = loop {
+        let update = receive(&rx);
+        if update.finished {
+            break update;
         }
-    }
+    };
     worker.join().unwrap();
     assert_eq!(stops.load(Ordering::Relaxed), 1);
+    // The host went idle because the user stopped it: not a success.
+    assert_eq!(
+        last.outcome,
+        Some(crate::runtime::outcome::TurnOutcome::Stopped)
+    );
 }
 
 /// This crosses the production Rust client, Node HTTP server, SQLite engine,
