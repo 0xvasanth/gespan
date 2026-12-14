@@ -161,10 +161,6 @@ path = "crates/gespan-core/src/inbox/ci_repair.rs"
 max_lines = 1767
 
 [[rules]]
-path = "crates/gespan-core/src/inbox/events.rs"
-max_lines = 1105
-
-[[rules]]
 path = "crates/gespan-core/src/inbox/github.rs"
 max_lines = 2660
 
@@ -574,7 +570,7 @@ max_lines = 1029
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/mobile_host.rs"
-max_lines = 1738
+max_lines = 1735
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/multi_window.rs"
