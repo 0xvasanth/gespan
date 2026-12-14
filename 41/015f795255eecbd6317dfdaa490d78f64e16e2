@@ -1,0 +1,36 @@
+crates/gespan-gpui/src/shell/session_writes.rs
+  s_53117726eeae97::t_7797f492abaf99 74-117
+crates/gespan-browser/src/attempt.rs
+  s_53117726eeae97::t_dc18e8958ea974 14-16,30-31,61-64
+crates/gespan-browser/src/link/closing.rs
+  s_53117726eeae97::t_59750c6d692a92 141-143,191
+  s_53117726eeae97::t_dc18e8958ea974 28-30,36,77,82,90-97,134
+  s_53117726eeae97::t_15d89c9b89b54e 98,102,135-140,144-190,192-210,213-229
+  s_53117726eeae97::t_0c9cfeaebf2b3b 211-212
+crates/gespan-browser/src/resilience/races.rs
+  s_53117726eeae97::t_dc18e8958ea974 7-9,12-15,36,67
+  s_53117726eeae97::t_15d89c9b89b54e 10-11,38
+crates/gespan-core/src/store/route.rs
+  s_53117726eeae97::t_bb943e28eaa641 168-169,171,300-302,305-307
+crates/gespan-browser/src/link.rs
+  s_53117726eeae97::t_dc18e8958ea974 1265-1266,1298,1511-1512
+  s_53117726eeae97::t_28240c325e34c5 1207
+crates/gespan-gpui/src/runtime/remote/tests/store_lock.rs
+  s_53117726eeae97::t_f48c1dd8ef46f0 222-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41015f795255eecbd6317dfdaa490d78f64e16e2",
+  "prompts": {},
+  "sessions": {
+    "s_53117726eeae97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a1a361e-5e28-4a3e-b491-fcc4b2834548",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
