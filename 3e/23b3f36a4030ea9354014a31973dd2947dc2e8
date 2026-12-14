@@ -1,0 +1,21 @@
+package.json
+  s_d7d10f6eff4bb2::t_f72ed1d2125700 46
+bun.lock
+  s_d7d10f6eff4bb2::t_fd9df9706c3ce2 8,11-18,151-154,201-202,209-210,223-224,285-286,288-289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e23b3f36a4030ea9354014a31973dd2947dc2e8",
+  "prompts": {},
+  "sessions": {
+    "s_d7d10f6eff4bb2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06ee59c1-b17b-46a0-979b-1c47ac808c41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
