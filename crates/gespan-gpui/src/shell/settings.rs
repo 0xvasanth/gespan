@@ -456,12 +456,11 @@ impl Shell {
     ) {
         self.workspace.preferences = prefs;
         self.apply_preferences(cx);
-        if !self.workspace.preferences.board
-            && self.active_app_view == Some(app_views::AppView::Board)
-        {
+        let off = |view| !self.page_enabled(view, cx);
+        if self.active_app_view.is_some_and(off) {
             // Closing saves the workspace, including the new preferences.
             self.close_app_view(window, cx);
-            // Closing the Board moves focus to the chat behind; keep it on
+            // Closing the page moves focus to the chat behind; keep it on
             // the Settings page the change came from.
             if let Some(settings) = &self.settings {
                 window.focus(&settings.focus_handle(cx), cx);

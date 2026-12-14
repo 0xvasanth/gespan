@@ -10,6 +10,7 @@
 // A panic while drawing takes the whole app down, so render code here may
 // not index, slice, unwrap or expect.
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
+mod badges;
 use super::rail_plan::{self, Folder, FolderInput, FolderKind, Live};
 use super::session_groups::{PILOT_PREFIX, RenameTarget, toggle_group};
 use super::*;
@@ -715,6 +716,12 @@ impl Shell {
             .as_ref()
             .map_or(0, |inbox| inbox.read(cx).unread_count());
         let (runs_going, runs_failing) = self.automation_state.rail_runs;
+        let counts = badges::Counts {
+            waiting,
+            unread,
+            runs_going,
+            runs_failing,
+        };
         let open = self.active_app_view;
         AppView::ALL
             .into_iter()
@@ -722,76 +729,12 @@ impl Shell {
             .map(|view| {
                 let (label, glyph) = (view.label(), view.icon());
                 let on = open == Some(view);
-                let aria: SharedString = match label {
-                    "My tasks" if waiting > 0 => format!("My tasks, {waiting} waiting").into(),
-                    "Pull requests" if unread > 0 => format!("Pull requests, {unread} new").into(),
-                    "Automations" => automations_aria(runs_going, runs_failing).into(),
-                    _ => label.into(),
-                };
                 let ink = rail_tint(label).unwrap_or_else(|| content(if on { 1. } else { 0.74 }));
-                let trailing: Option<AnyElement> = match label {
-                    "My tasks" if waiting > 0 => Some(
-                        div()
-                            .debug_selector(|| "sidebar-navigation-count-My tasks".into())
-                            .h(px(16.))
-                            .min_w(px(16.))
-                            .px(px(5.))
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(Hsla::from(rgb(WAIT)).opacity(0.22))
-                            .text_size(px(11.))
-                            .text_color(wait_ink())
-                            .child(waiting.to_string())
-                            .into_any_element(),
-                    ),
-                    "Pull requests" if unread > 0 => Some(
-                        div()
-                            .debug_selector(|| "sidebar-navigation-unread-Pull requests".into())
-                            .size(px(7.))
-                            .rounded_full()
-                            .bg(rail_tint("Pull requests").unwrap_or_else(accent_color))
-                            .into_any_element(),
-                    ),
-                    "Automations" if runs_going > 0 || runs_failing > 0 => Some(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .when(runs_going > 0, |d| {
-                                d.child(live_dot(Some(Live::Running)).debug_selector(|| {
-                                    "sidebar-navigation-running-Automations".into()
-                                }))
-                            })
-                            .when(runs_failing > 0, |d| {
-                                d.child(
-                                    div()
-                                        .debug_selector(|| {
-                                            "sidebar-navigation-failing-Automations".into()
-                                        })
-                                        .h(px(16.))
-                                        .min_w(px(16.))
-                                        .px(px(5.))
-                                        .rounded_full()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .bg(crate::glass::Tone::Bad.ink().opacity(0.22))
-                                        .text_size(px(11.))
-                                        .text_color(crate::glass::Tone::Bad.ink())
-                                        .child(runs_failing.to_string()),
-                                )
-                            })
-                            .into_any_element(),
-                    ),
-                    _ => None,
-                };
                 div()
                     .id(label)
                     .debug_selector(move || format!("sidebar-navigation-{label}"))
                     .role(Role::Button)
-                    .aria_label(aria)
+                    .aria_label(badges::aria(view, &counts))
                     .aria_selected(on)
                     .cursor_pointer()
                     .w_full()
@@ -807,7 +750,7 @@ impl Shell {
                     .when(on, selected)
                     .child(icon(glyph, 15.).flex_shrink_0().text_color(ink))
                     .child(div().flex_1().min_w_0().truncate().child(label))
-                    .children(trailing)
+                    .children(badges::trailing(view, &counts))
                     .when(view == AppView::Inbox, |d| {
                         d.on_mouse_down(
                             MouseButton::Right,

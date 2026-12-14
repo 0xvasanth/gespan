@@ -590,7 +590,7 @@ max_lines = 1051
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/rail.rs"
-max_lines = 1319
+max_lines = 1262
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/session_groups.rs"
@@ -598,7 +598,7 @@ max_lines = 3171
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/settings.rs"
-max_lines = 1678
+max_lines = 1677
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/sidebar_list.rs"

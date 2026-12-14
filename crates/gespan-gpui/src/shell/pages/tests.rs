@@ -367,3 +367,33 @@ fn the_spec_keeps_saved_names_and_labels() {
     );
     assert_eq!(ALL, AppView::ALL, "the tests' list is the spec's");
 }
+
+/// A page that Settings turns off has nothing left to stay on, whichever
+/// page it is.
+#[gpui::test]
+fn turning_a_page_off_in_settings_closes_it(cx: &mut TestAppContext) {
+    let (window, _) = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    for view in [AppView::Notes, AppView::Board] {
+        open(window, view, Route::TitleTab, visual);
+        window
+            .update(visual, |shell, window, cx| {
+                let mut prefs = shell.workspace.preferences.clone();
+                match view {
+                    AppView::Notes => prefs.notes = false,
+                    _ => prefs.board = false,
+                }
+                shell.set_preferences(prefs, window, cx);
+            })
+            .unwrap();
+        visual.run_until_parked();
+        assert_eq!(active(window, visual), None, "{view:?} closes once off");
+        window
+            .update(visual, |shell, window, cx| {
+                let mut prefs = shell.workspace.preferences.clone();
+                (prefs.notes, prefs.board) = (true, true);
+                shell.set_preferences(prefs, window, cx);
+            })
+            .unwrap();
+    }
+}
