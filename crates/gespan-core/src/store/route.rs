@@ -165,9 +165,10 @@ pub fn delete(db: &Mutex<Store>, connect: impl Connect, id: i64) -> Result<(), S
             params,
         )?;
     }
-    lock(db)?.remove_session(id)?;
+    // The host let it go: its access ends even if the local copy stays.
+    let removed = lock(db).and_then(|store| store.remove_session(id));
     end_access(id);
-    Ok(())
+    removed
 }
 
 /// A session's transcript; a remote one is read from its host.
@@ -296,12 +297,14 @@ impl Store {
             None => Ok(()),
         }
     }
-    /// [`patch`] for a caller that holds the store, so a remote host is
-    /// called under the lock. The store's own setters only: new code uses
-    /// [`patch`], which calls the host unlocked.
+    /// [`patch`] for a caller that holds the store, which must never wait on
+    /// a host: a local or not-yet-sent session only. A host-owned one is
+    /// refused, since its host must accept the change first.
     pub(super) fn patch_locked(&self, id: i64, patch: &SessionPatch) -> Result<(), String> {
         let route = self.route(id)?;
-        send(&route, crate::remote::default_connections, patch)?;
+        if matches!(route, Route::Remote { .. }) {
+            return Err("A host-owned session changes through store::patch".into());
+        }
         self.write_patch(id, &route, patch)
     }
 }

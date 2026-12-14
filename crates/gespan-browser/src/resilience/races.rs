@@ -4,6 +4,15 @@
 use super::*;
 use crate::attempt::Pause;
 
+/// Waits until `count` connection attempts have ended, stale ones included.
+fn attempts_ended(world: &World, count: u64) {
+    assert!(
+        wait_until(Duration::from_secs(5), || world.host.attempt().ended
+            >= count),
+        "the attempts never ended"
+    );
+}
+
 /// Whether `work` finishes within `wait` (it may be blocked on purpose).
 fn finishes(work: &thread::JoinHandle<()>, wait: Duration) -> bool {
     wait_until(wait, || work.is_finished())
@@ -24,8 +33,9 @@ fn a_late_close_never_closes_the_newer_link() {
     assert!(world.host.link().is_open());
     // A goes on, finds itself stale and closes only what it opened.
     release.send(()).unwrap();
+    attempts_ended(&world, 2);
     assert!(
-        !wait_until(Duration::from_millis(500), || !world.host.link().is_open()),
+        world.host.link().is_open(),
         "the stale attempt closed the newer link"
     );
     assert_eq!(world.host.connection().state, ConnectionState::Connected);
@@ -54,7 +64,7 @@ fn a_stale_attempt_never_overwrites_off() {
     release.send(()).unwrap();
     on.join().unwrap();
     off.join().unwrap();
-    thread::sleep(Duration::from_millis(200));
+    attempts_ended(&world, 1);
     assert_eq!(world.host.connection().state, ConnectionState::Off);
     assert!(!world.host.link().is_open());
 }

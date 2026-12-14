@@ -11,6 +11,9 @@ pub(crate) struct Attempt {
     generation: u64,
     /// The generation of the attempt running now.
     running: Option<u64>,
+    /// Tests: how many attempts have ended, stale ones included.
+    #[cfg(test)]
+    pub(crate) ended: u64,
     /// Whether an agent request may still start an attempt that shows the
     /// browser's consent dialog: one per drop. Restored when a connection is
     /// established or the toggle goes ON, spent by the first automatic
@@ -24,6 +27,8 @@ impl Attempt {
         Self {
             generation: 0,
             running: None,
+            #[cfg(test)]
+            ended: 0,
             dialog: true,
             state: ConnectionInfo {
                 state: ConnectionState::Off,
@@ -53,6 +58,10 @@ impl Attempt {
     }
     /// The attempt of `generation` ended; a newer one keeps running.
     pub(crate) fn finish(&mut self, generation: u64) {
+        #[cfg(test)]
+        {
+            self.ended += 1;
+        }
         if self.running == Some(generation) {
             self.running = None;
         }
