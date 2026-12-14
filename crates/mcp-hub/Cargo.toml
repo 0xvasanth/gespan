@@ -18,7 +18,8 @@ tokio = { workspace = true, features = ["net", "rt-multi-thread", "sync", "time"
 tokio-util.workspace = true
 tracing.workspace = true
 # OAuth discovery and token calls go over HTTPS, on aws-lc-rs like the app's
-# other TLS (rustls deprecated its ring provider).
+# other TLS: rustls deprecates `ring::default_provider()`, which lacks
+# post-quantum key exchange.
 rustls = { workspace = true, features = ["aws_lc_rs", "std"] }
 url.workspace = true
 ureq = { workspace = true, features = ["json", "tls"] }

@@ -172,8 +172,9 @@ impl Client {
             return Err(ProviderError::Stopped.into());
         }
         let mut socket = if url.scheme() == "https" {
-            // Match ureq's default TLS backend and trust roots, keeping normal
-            // certificate and hostname verification for the local service.
+            // aws-lc-rs like the app's other TLS (ureq 2 itself stays on ring),
+            // with ureq's trust roots and normal certificate and hostname
+            // verification for the local service.
             let roots = ureq::rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };

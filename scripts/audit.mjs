@@ -86,7 +86,7 @@ function execStep({ command, args, cwd }) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const failed = run(plan());
   if (failed.length > 0) {
-    console.error(`\nVulnerabilities found by: ${failed.join(", ")}`);
+    console.error(`\nAudit failed for: ${failed.join(", ")}`);
     process.exit(1);
   }
   console.log("\nNo known vulnerabilities in any lockfile.");

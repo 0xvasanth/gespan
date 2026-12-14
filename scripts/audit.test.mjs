@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -42,6 +43,7 @@ test("ignores apply only to their own project and each says why", () => {
     for (const { id, reason } of ignores) {
       assert.match(id, /^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/, `${id} is not a GHSA id`);
       assert.ok(reason.length > 20, `${id} needs a reason`);
+      assert.match(reason, /\b(drop|revisit|until)\b/i, `${id} must say when to look again`);
     }
   }
   const byLabel = Object.fromEntries(plan().map((step) => [step.label, step.args]));
@@ -73,4 +75,34 @@ test("a failing step doesn't hide the ones after it", () => {
 
 test("a clean run reports no failures", () => {
   assert.deepEqual(run(plan(), () => true), []);
+});
+
+// Fake `cargo` and `bun` that exit with the given codes, ahead of the real ones on PATH.
+function fakeTools(t, codes) {
+  const bin = mkdtempSync(join(tmpdir(), "gespan-audit-"));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  for (const [tool, code] of Object.entries(codes)) {
+    writeFileSync(join(bin, tool), `#!/bin/sh\nexit ${code}\n`);
+    chmodSync(join(bin, tool), 0o755);
+  }
+  return { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+}
+
+function runCli(env) {
+  return spawnSync(process.execPath, [join(root, "scripts/audit.mjs")], { cwd: root, env, encoding: "utf8" });
+}
+
+const posixOnly = { skip: process.platform === "win32" && "fake tools are shell scripts" };
+
+test("the CLI exits 1 and names the failed audits when one fails", posixOnly, (t) => {
+  const result = runCli(fakeTools(t, { cargo: 0, bun: 1 }));
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Audit failed for: bun audit \(root\), bun audit \(mobile\)/);
+  assert.doesNotMatch(result.stderr, /cargo audit/);
+});
+
+test("the CLI exits 0 when every audit passes", posixOnly, (t) => {
+  const result = runCli(fakeTools(t, { cargo: 0, bun: 0 }));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /No known vulnerabilities in any lockfile/);
 });

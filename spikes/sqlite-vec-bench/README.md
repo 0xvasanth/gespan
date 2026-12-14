@@ -4,6 +4,9 @@ Question: can the SQLite we already ship hold the embeddings for memory and
 the decision/knowledge graph, or do we need another database? Run on
 2026-11-12, Apple M2 Max, sqlite-vec 0.1.9 statically linked into
 `rusqlite` 0.40.2 (bundled), WAL on, the same settings as Gespan's stores.
+The numbers below came from rusqlite 0.40, rand 0.8 and rand_distr 0.4; the
+spike now builds on newer versions, whose seeded distractor vectors may differ,
+so re-run it before comparing new results with these.
 
 **Answer: yes, SQLite works, as long as every query is scoped (partition key)
 or uses binary vectors with a float rescore. Plain exact float search is too
