@@ -5,8 +5,6 @@ use std::path::Path;
 use std::sync::Arc;
 use toasty_core::driver::operation::{Operation, RawSql, RawSqlRet};
 use toasty_core::driver::{Capability, ConnectContext, Connection, Driver as ToastyDriver};
-use toasty_core::schema::db::Migration;
-use toasty_core::schema::diff;
 use toasty_driver_sqlite::Sqlite;
 
 /// Opens every connection with a five second busy timeout, foreign keys on
@@ -115,10 +113,6 @@ impl ToastyDriver for Driver {
 
     fn max_connections(&self) -> Option<usize> {
         Some(1)
-    }
-
-    fn generate_migration(&self, schema_diff: &diff::Schema<'_>) -> Migration {
-        self.sqlite.generate_migration(schema_diff)
     }
 
     async fn reset_db(&self) -> toasty_core::Result<()> {

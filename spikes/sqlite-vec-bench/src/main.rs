@@ -252,7 +252,7 @@ fn augment(real: &[Vec<f32>], real_projects: &[String], size: usize) -> (Vec<Vec
             let src = i % real.len();
             let mut v: Vec<f32> = real[src].iter().map(|x| x + noise.sample(&mut rng)).collect();
             normalize(&mut v);
-            let p = real_projects[rng.gen_range(0..real_projects.len())].clone();
+            let p = real_projects[rng.random_range(0..real_projects.len())].clone();
             (v, p)
         })
         .collect();

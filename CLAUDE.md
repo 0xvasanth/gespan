@@ -20,7 +20,7 @@ The Rust side (`crates/`) keeps using `cargo`.
 
 ## Databases: always Toasty
 
-Every table Gespan owns is a Toasty model (`toasty = "=0.11.0"`), opened through
+Every table Gespan owns is a Toasty model (`toasty = "=0.12.0"`), opened through
 `gespan_core::orm`. Never write `CREATE TABLE` / `ALTER TABLE`, never open a
 Gespan SQLite file with rusqlite, and never probe columns at runtime.
 
@@ -34,7 +34,7 @@ Gespan SQLite file with rusqlite, and never probe columns at runtime.
   `INSERT`, `UPDATE` or `DELETE` against a Gespan table, whether through
   `toasty::sql`, `Store::sql()`, board-store's `query_sql` / `execute_sql` or a
   rusqlite connection.
-- Raw SQL is only for what Toasty 0.11 cannot express: conditional upserts
+- Raw SQL is only for what Toasty 0.12 cannot express: conditional upserts
   (`ON CONFLICT ... WHERE`), updates that must return a count, CTEs, `json_*`
   and window functions, a projection that must stay on a covering index, and
   queries against FTS5 and sqlite-vec virtual tables, which Toasty cannot model.

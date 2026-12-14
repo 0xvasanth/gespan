@@ -178,7 +178,7 @@ impl Client {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
             let config = ureq::rustls::ClientConfig::builder_with_provider(
-                ureq::rustls::crypto::ring::default_provider().into(),
+                rustls::crypto::aws_lc_rs::default_provider().into(),
             )
             .with_protocol_versions(&[&ureq::rustls::version::TLS12, &ureq::rustls::version::TLS13])
             .map_err(|e| format!("Could not configure OpenCode event TLS: {e}"))?

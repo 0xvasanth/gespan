@@ -7,6 +7,11 @@ use rustls::{
 };
 use std::sync::Arc;
 
+/// The one TLS crypto provider the link uses, on both ends.
+fn provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::aws_lc_rs::default_provider()
+}
+
 #[derive(Debug)]
 struct Verifier {
     gate: Gate,
@@ -22,11 +27,11 @@ impl Verifier {
             message,
             cert,
             signature,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &provider().signature_verification_algorithms,
         )
     }
     fn schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        provider()
             .signature_verification_algorithms
             .supported_schemes()
     }
@@ -104,17 +109,15 @@ impl ClientCertVerifier for Verifier {
     }
 }
 pub fn server(identity: &Identity, gate: Gate) -> LinkResult<quinn::ServerConfig> {
-    let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .map_err(|e| e.to_string())?
-    .with_client_cert_verifier(Arc::new(Verifier { gate }))
-    .with_single_cert(
-        vec![CertificateDer::from(identity.certificate_der()?)],
-        PrivatePkcs8KeyDer::from(identity.key_der()?).into(),
-    )
-    .map_err(|e| e.to_string())?;
+    let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(provider()))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| e.to_string())?
+        .with_client_cert_verifier(Arc::new(Verifier { gate }))
+        .with_single_cert(
+            vec![CertificateDer::from(identity.certificate_der()?)],
+            PrivatePkcs8KeyDer::from(identity.key_der()?).into(),
+        )
+        .map_err(|e| e.to_string())?;
     tls.alpn_protocols = vec![ALPN.to_vec()];
     let crypto =
         quinn::crypto::rustls::QuicServerConfig::try_from(tls).map_err(|e| e.to_string())?;
@@ -132,18 +135,16 @@ pub fn client(identity: &Identity, pin: &str) -> LinkResult<quinn::ClientConfig>
     }
     let gate = Gate::default();
     gate.allow(pin.to_lowercase(), None);
-    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .map_err(|e| e.to_string())?
-    .dangerous()
-    .with_custom_certificate_verifier(Arc::new(Verifier { gate }))
-    .with_client_auth_cert(
-        vec![CertificateDer::from(identity.certificate_der()?)],
-        PrivatePkcs8KeyDer::from(identity.key_der()?).into(),
-    )
-    .map_err(|e| e.to_string())?;
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider()))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| e.to_string())?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Verifier { gate }))
+        .with_client_auth_cert(
+            vec![CertificateDer::from(identity.certificate_der()?)],
+            PrivatePkcs8KeyDer::from(identity.key_der()?).into(),
+        )
+        .map_err(|e| e.to_string())?;
     tls.alpn_protocols = vec![ALPN.to_vec()];
     let crypto =
         quinn::crypto::rustls::QuicClientConfig::try_from(tls).map_err(|e| e.to_string())?;

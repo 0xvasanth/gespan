@@ -324,6 +324,43 @@ fn run_works_inside_another_tokio_runtime() {
     assert_eq!(answer, "from a worker");
 }
 
+/// Every secondary index a model declares exists once the migrations ran.
+/// Toasty 0.12 generates table rebuilds that drop a table's indexes without
+/// recreating them, while the snapshot still lists them; this catches a
+/// migration that does that.
+#[test]
+fn every_modelled_index_exists_after_migrating() {
+    for kind in Kind::ALL {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db.sqlite");
+        drop(open(kind, &path).unwrap());
+        let existing: Vec<String> = schema(&path)
+            .into_iter()
+            .filter(|(ty, _, _)| ty == "index")
+            .map(|(_, name, _)| name)
+            .collect();
+        let model = migrations::model_schema(kind).unwrap();
+        let declared: Vec<&str> = model
+            .tables
+            .iter()
+            .flat_map(|table| &table.indices)
+            // A primary key is the table's rowid or its autoindex, not a
+            // named index.
+            .filter(|index| !index.primary_key)
+            .map(|index| index.name.as_str())
+            .collect();
+        let missing: Vec<_> = declared
+            .iter()
+            .filter(|name| !existing.iter().any(|e| e == *name))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "The {} database lacks {missing:?}",
+            kind.name()
+        );
+    }
+}
+
 /// Fails when a model changed with no migration for it: run
 /// `cargo run -p gespan-core --bin toasty-migrate -- <kind> <name>`.
 #[test]
