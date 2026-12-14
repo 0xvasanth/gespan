@@ -231,29 +231,10 @@ impl Default for Preferences {
     }
 }
 
-/// What the top bar's tabs show. The app always shows [`TabLayout::All`];
-/// the other layouts stay for the strip code that draws them, which tests
-/// still drive.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TabLayout {
-    /// The current project's tabs only; switching project swaps them.
-    #[cfg_attr(not(test), allow(dead_code))]
-    Project,
-    /// Every project's tabs, side by side, each in its project's colour.
-    All,
-    /// Every project's tabs, each project's together behind its chip.
-    #[cfg_attr(not(test), allow(dead_code))]
-    Grouped,
-}
-
 impl Preferences {
     /// The sidebar groups sessions by worktree, not by the user's folders.
     pub(crate) fn groups_by_worktree(&self) -> bool {
         self.sidebar_group_by != "folders"
-    }
-    /// Always every project's tabs, ungrouped, whatever `title_tabs` holds.
-    pub(crate) fn tab_layout(&self) -> TabLayout {
-        TabLayout::All
     }
     /// Moves a "grouped" or "this project" top bar choice, saved before the
     /// setting went, to "all": the layout the app draws for everyone now.

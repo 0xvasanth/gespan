@@ -25,10 +25,9 @@ pub(crate) mod widgets;
 
 pub(crate) use keymap::apply as apply_keybindings;
 pub(crate) use model::Section;
-pub(crate) use pages::{ACCENTS, command_shortcut, shortcut_label, swatch};
+pub(crate) use pages::{ACCENTS, binding_label, command_shortcut, swatch};
 pub(crate) use preferences::{
-    BACKDROPS, ModelChoice, Preferences, TabLayout, UI_SCALE_PERCENTS, apply_last_controls_to,
-    backdrop_colors,
+    BACKDROPS, ModelChoice, Preferences, UI_SCALE_PERCENTS, apply_last_controls_to, backdrop_colors,
 };
 
 use crate::{

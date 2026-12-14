@@ -12,6 +12,38 @@ pub(crate) struct PilotSession {
     pub held: bool,
 }
 impl Shell {
+    /// Pilot `id`'s tab in this project and worktree.
+    pub(super) fn pilot_tab(&self, id: String) -> TitleTab {
+        TitleTab::Pilot {
+            id,
+            project: self.workspace.project.clone(),
+            worktree: self.working_copy().into(),
+        }
+    }
+
+    /// Opens Pilot tab `tab` as the strip drew it, whichever project it
+    /// belongs to.
+    pub(crate) fn click_pilot_tab(
+        &mut self,
+        tab: &TitleTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if std::mem::take(&mut self.skip_tab_click) {
+            return;
+        }
+        self.open_title_tab(tab, window, cx);
+    }
+
+    pub(crate) fn close_pilot_tab(
+        &mut self,
+        tab: &TitleTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_title_tabs(std::slice::from_ref(tab), None, window, cx);
+    }
+
     pub(crate) fn pilot_install_app(
         &mut self,
         summary: Session,

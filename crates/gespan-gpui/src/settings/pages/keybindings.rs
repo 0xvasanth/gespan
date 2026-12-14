@@ -49,7 +49,7 @@ pub(crate) const BINDINGS: &[Binding] = &[
         fixed: false,
     },
     Binding {
-        command: "App: Open Project",
+        command: "Project: Switch",
         keys: "⌘O",
         when: "Always",
         fixed: false,
@@ -482,6 +482,17 @@ pub(crate) fn command_shortcut(p: &Preferences, command: &str) -> Option<String>
             })
         }
     }
+}
+/// A binding's keys as a menu shows them: each keystroke labelled, chords
+/// separated by spaces.
+pub(crate) fn binding_label(binding: &gpui::KeyBinding) -> String {
+    let keys = binding
+        .keystrokes()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    shortcut_label(&keys)
 }
 pub(crate) fn shortcut_label(shortcut: &str) -> String {
     let parts: Vec<_> = shortcut.split('-').collect();

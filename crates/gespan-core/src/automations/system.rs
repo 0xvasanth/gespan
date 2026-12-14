@@ -324,6 +324,19 @@ fn sources(triggers: &[AutomationTrigger]) -> Vec<(String, Vec<String>)> {
     sources
 }
 
+/// The role a user's save (one Gespan passes no role to) keeps. A code
+/// review switched back on learns again, as turning it on in Settings › Git
+/// would; turning one off leaves learning as it was.
+pub(super) fn kept_role(previous: Option<&Automation>, enabled: bool) -> Option<SystemRole> {
+    let previous = previous?;
+    match previous.system.clone()? {
+        SystemRole::CodeReview { repo, learns } => Some(SystemRole::CodeReview {
+            repo,
+            learns: learns || (enabled && !previous.enabled),
+        }),
+    }
+}
+
 /// Refuses a user's save that changes a system automation beyond what its
 /// role allows. Saves of user automations always pass.
 pub(super) fn check_user_change(
@@ -825,6 +838,60 @@ mod tests {
             .unwrap();
         assert!(learns(&find(&mut service, &review.id)));
         assert!(!watches(&mut service).is_empty());
+    }
+
+    /// Off in Settings, then switched on from Automations: the review runs
+    /// again, and its reviewer learns again, as Settings would have it.
+    fn review_switched_off(service: &mut Service) -> Automation {
+        let review = service
+            .ensure_code_review(
+                "github:acme/app",
+                "/work/app",
+                &settings(WhichPrs::ReviewRequested),
+            )
+            .unwrap();
+        service.set_enabled(&review.id, false).unwrap();
+        service
+            .set_code_review_learning("github:acme/app", false)
+            .unwrap();
+        let off = find(service, &review.id);
+        assert!(!off.enabled && !learns(&off));
+        off
+    }
+
+    #[test]
+    fn switching_a_review_on_in_automations_restores_learning() {
+        let (_dir, mut service) = service();
+        let off = review_switched_off(&mut service);
+        let on = service.set_enabled(&off.id, true).unwrap();
+        assert!(on.enabled);
+        assert!(learns(&on), "{:?}", on.system);
+        assert!(learns(&find(&mut service, &off.id)));
+        // Off again from Automations: paused, but learning stays as it was.
+        let paused = service.set_enabled(&off.id, false).unwrap();
+        assert!(!paused.enabled);
+        assert!(learns(&paused), "turning off leaves learning alone");
+    }
+
+    #[test]
+    fn saving_a_review_on_in_the_automation_editor_restores_learning() {
+        let (_dir, mut service) = service();
+        let off = review_switched_off(&mut service);
+        let mut draft = crate::automations::AutomationUpsert::from_automation(&off);
+        draft.enabled = true;
+        draft.sync_triggers(crate::automations::now_millis());
+        let on = service.upsert(draft).unwrap();
+        assert!(on.enabled);
+        assert!(learns(&on), "{:?}", on.system);
+        // A save that leaves it off keeps it from learning.
+        service.set_enabled(&off.id, false).unwrap();
+        service
+            .set_code_review_learning("github:acme/app", false)
+            .unwrap();
+        let draft =
+            crate::automations::AutomationUpsert::from_automation(&find(&mut service, &off.id));
+        let edited = service.upsert(draft).unwrap();
+        assert!(!edited.enabled && !learns(&edited));
     }
 
     #[test]

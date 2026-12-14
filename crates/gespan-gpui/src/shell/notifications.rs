@@ -368,8 +368,16 @@ impl Shell {
 
     /// Advance banners and the Dock badge while an occluded window skips render.
     fn process_notification_inputs(&mut self, cx: &mut Context<Self>) {
-        let snapshots: Vec<_> = self
-            .notification_chats(cx)
+        let chats = self.notification_chats(cx);
+        self.reconcile_inputs(&chats, cx);
+        self.refresh_my_tasks(cx);
+    }
+
+    /// The one place that turns `chats`' waiting inputs into the Dock badge
+    /// and an announcement each, worded the same whoever calls it. Render
+    /// calls it too, so it leaves My tasks to the event path.
+    fn reconcile_inputs(&mut self, chats: &[Entity<Conversation>], cx: &mut Context<Self>) {
+        let snapshots: Vec<_> = chats
             .iter()
             .map(|view| {
                 let chat = view.read(cx);
@@ -410,7 +418,6 @@ impl Shell {
                 );
             }
         }
-        self.refresh_my_tasks(cx);
     }
 
     pub(super) fn notice_session_visible(&self, id: i64, cx: &App) -> bool {
@@ -446,11 +453,9 @@ impl Shell {
             }
         }
         let views = self.notification_chats(cx);
-        let mut snapshots = Vec::new();
-        let mut directories = HashMap::new();
         let mut completed = Vec::new();
         let mut live_ids = HashSet::new();
-        for view in views {
+        for view in &views {
             let chat = view.read(cx);
             let id = chat.summary.id;
             live_ids.insert(id);
@@ -468,42 +473,11 @@ impl Shell {
             {
                 completed.push((chat.summary.clone(), chat.notification_reply_body(cx)));
             }
-            directories.insert(id.to_string(), chat.summary.cwd.clone());
-            snapshots.push(SessionInputs {
-                session_id: id.to_string(),
-                pending: chat.pending_notification_inputs(cx),
-                inbox_ask: false,
-            });
         }
         self.notification_state
             .responding
             .retain(|id| live_ids.contains(id));
-        let badge = delivery::dock_badge_count(
-            snapshots
-                .iter()
-                .filter_map(|s| Some((s.session_id.parse().ok()?, !s.pending.is_empty()))),
-        );
-        if self.notification_state.badge != badge {
-            self.notification_state.badge = badge;
-            if !self.secondary {
-                platform::set_dock_badge(badge);
-            }
-        }
-        let announcements = self.notification_state.announcements.reconcile(&snapshots);
-        for (session, input) in announcements {
-            if let Ok(id) = session.session_id.parse()
-                && let Some(view) = self.notification_chat(id, cx)
-            {
-                let summary = view.read(cx).summary.clone();
-                self.deliver_session_notice(
-                    &summary,
-                    "agentInput",
-                    &input.label,
-                    Some(crate::sound::Cue::Input),
-                    cx,
-                );
-            }
-        }
+        self.reconcile_inputs(&views, cx);
         for (summary, body) in completed {
             self.deliver_session_notice(
                 &summary,
@@ -1619,61 +1593,5 @@ mod whats_new_tests {
 }
 
 #[cfg(test)]
-mod waiting_tests {
-    use super::*;
-    use gpui::{TestAppContext, VisualTestContext};
-
-    #[gpui::test]
-    fn a_waiting_request_is_listed_on_my_tasks_with_no_toast_or_title_bar_button(
-        cx: &mut TestAppContext,
-    ) {
-        let (window, first, second) = crate::shell::tests::window(cx);
-        cx.update(|cx| cx.set_reduce_motion(true));
-        cx.simulate_window_resize(window.into(), gpui::size(px(1280.), px(800.)));
-        // Waiting in a session you're not looking at: before My tasks this
-        // raised a toast, and closing it a title-bar button.
-        window
-            .update(cx, |shell, _, cx| {
-                let waiting = if shell.workspace.active == Some(first) {
-                    second
-                } else {
-                    first
-                };
-                shell.sessions[&waiting].update(cx, |view, _| {
-                    view.set_approvals_for_test(vec![gespan_core::agent::Approval {
-                        id: "a1".into(),
-                        title: "Allow Bash?".into(),
-                        detail: "git status".into(),
-                        can_remember: false,
-                        tool: None,
-                    }])
-                });
-                shell.process_notification_inputs(cx);
-                cx.notify();
-            })
-            .unwrap();
-        let visual = &mut VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        visual.refresh().unwrap();
-        // No toast: the notice stack, where it used to show, stays empty.
-        let stack = visual.debug_bounds("notification-stack");
-        assert!(
-            stack.is_none_or(|bounds| bounds.size.height < px(8.)),
-            "nothing on the notice stack: {stack:?}"
-        );
-        window
-            .read_with(visual, |shell, cx| {
-                assert_eq!(shell.my_task_count(cx), 1, "My tasks lists it");
-                assert_eq!(
-                    shell.notification_state.badge, 1,
-                    "the dock still counts it"
-                );
-            })
-            .unwrap();
-        assert!(
-            visual
-                .debug_bounds("sidebar-navigation-count-My tasks")
-                .is_some()
-        );
-    }
-}
+#[path = "notifications_waiting_tests.rs"]
+mod waiting_tests;

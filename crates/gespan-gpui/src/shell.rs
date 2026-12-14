@@ -29,6 +29,8 @@ mod home;
 mod home_tests;
 mod idle_agents;
 #[cfg(test)]
+mod idle_tabs_tests;
+#[cfg(test)]
 mod image_lightbox_tests;
 mod import_sessions;
 mod in_flight;
@@ -99,16 +101,17 @@ mod surface_tests;
 mod tab_colors;
 #[cfg(test)]
 mod tab_colors_tests;
-mod tab_groups;
-#[cfg(test)]
-mod tab_groups_tests;
-#[cfg(test)]
-mod tab_layout_tests;
 mod terminal_dock;
 mod terminal_panes;
 #[cfg(test)]
 mod thread_links_tests;
 use terminal_panes::terminal_drag_ghost;
+#[cfg(test)]
+mod title_strip_open_tests;
+#[cfg(test)]
+mod title_strip_scroll_tests;
+#[cfg(test)]
+mod title_strip_tests;
 mod title_tabs;
 #[cfg(test)]
 mod transcript_find_tests;
@@ -122,7 +125,6 @@ pub(crate) use tray::reopen;
 mod window_chrome;
 mod worktrees;
 
-use crate::strip_groups::StripEntry;
 use crate::{
     conversation::{Conversation, SessionChanged},
     input,
@@ -428,7 +430,7 @@ fn adjacent<T: PartialEq + Clone>(items: &[T], current: Option<&T>, step: isize)
 #[derive(Clone, PartialEq)]
 pub(crate) enum MenuTarget {
     Tab(i64),
-    PilotTab(String),
+    PilotTab(TitleTab),
     AppTab(app_views::AppView),
     Session(i64),
     Folder(String),
@@ -526,23 +528,12 @@ const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
     "Open Containing Folder"
 };
 
-/// What a title strip drag moves among.
-#[derive(Clone, Debug, PartialEq)]
-enum DragScope {
-    /// A tab in this project's group: it moves among the group's tabs.
-    Group(String),
-    /// A loose tab, or a whole group by its chip: it moves among the
-    /// strip's top-level entries.
-    TopLevel,
-}
-
 struct TabDrag {
-    /// The tab, or the group by its chip, being dragged.
-    item: tab_groups::StripChild,
-    scope: DragScope,
-    /// What the drag moves among, in strip order, and where each was drawn
-    /// when it began.
-    items: Vec<tab_groups::StripChild>,
+    /// The tab being dragged.
+    tab: TitleTab,
+    /// The strip's tabs it moves among, in strip order, and where each was
+    /// drawn when it began.
+    tabs: Vec<TitleTab>,
     from: usize,
     to: usize,
     origin: Pixels,
@@ -557,14 +548,6 @@ struct TabDrag {
 }
 
 impl TabDrag {
-    /// The dragged tab; None for a group dragged by its chip.
-    fn tab(&self) -> Option<&TitleTab> {
-        match &self.item {
-            tab_groups::StripChild::Tab(tab) => Some(tab),
-            tab_groups::StripChild::Group(_) => None,
-        }
-    }
-
     /// Where slot `ix` puts the dragged item's left edge: past its own slot
     /// it ends at that slot's right edge, so wider neighbours count right.
     fn slot_left(&self, ix: usize) -> Pixels {
@@ -963,26 +946,8 @@ pub(crate) struct Shell {
     pin_fan: pinned_tabs::PinFan,
     pin_deck: pinned_tabs::PinDeck,
     pin_card_hover: Option<TitleTab>,
-    /// The collapsed project group shown open while the pointer is on it:
-    /// its project folder.
-    strip_peek: Option<String>,
-    /// The strip layout a test drives instead of the app's ungrouped one,
-    /// so the grouped and this-project strips stay covered.
-    #[cfg(test)]
-    tab_layout_override: Option<crate::settings::TabLayout>,
-    /// A chip the pointer rests on, peeking once its wait runs out.
-    peek_pending: Option<(String, gpui::Task<()>)>,
-    /// The strip's direct children as last drawn: loose tabs and group boxes.
-    strip_children: Vec<tab_groups::StripChild>,
-    group_tab_bounds: tab_groups::GroupTabBounds,
-    /// The peek drawn last frame, so the next peek knows which group closed.
-    drawn_peek: Option<String>,
-    /// A group closing left of the pointer, with its tabs' width last
-    /// frame: the strip scrolls back by what they give up, frame by frame.
-    peek_anchor: Option<(String, f32)>,
-    /// Each open group's tab widths as last drawn, groups other than the
-    /// current project's only.
-    group_tabs_width: HashMap<String, f32>,
+    /// The strip's tabs as last drawn, in order.
+    strip_children: Vec<TitleTab>,
     /// Set when the active tab changes; cleared once it is in view.
     reveal_tab: std::rc::Rc<std::cell::Cell<bool>>,
     /// Tab animations: opening and closing title tabs, with each tab's last label.
@@ -1031,8 +996,6 @@ pub(crate) struct Shell {
     /// Tabs sliding between slots: neighbours making room for a drag and,
     /// after a drop, every tab gliding from where it was drawn into place.
     tab_shifts: HashMap<TitleTab, TabShift>,
-    /// Group boxes easing as a chip drag passes them, by project.
-    group_shifts: HashMap<String, TabShift>,
     pane_ticks: HashMap<i64, PaneTick>,
     skip_tab_click: bool,
     error: Option<String>,
@@ -1438,15 +1401,7 @@ impl Shell {
             pin_fan: Default::default(),
             pin_deck: Default::default(),
             pin_card_hover: None,
-            strip_peek: None,
-            #[cfg(test)]
-            tab_layout_override: None,
-            peek_pending: None,
             strip_children: Vec::new(),
-            group_tab_bounds: Default::default(),
-            drawn_peek: None,
-            peek_anchor: None,
-            group_tabs_width: HashMap::new(),
             reveal_tab: Default::default(),
             title_tab_motion: Default::default(),
             title_tab_selection: (None, None, std::time::Instant::now()),
@@ -1482,7 +1437,6 @@ impl Shell {
             worktree_returns: HashMap::new(),
             tab_drag: None,
             tab_shifts: HashMap::new(),
-            group_shifts: HashMap::new(),
             pane_ticks: HashMap::new(),
             skip_tab_click: false,
             error: None,
@@ -6242,7 +6196,7 @@ impl Shell {
             MenuTarget::Tab(_) | MenuTarget::PilotTab(_) | MenuTarget::AppTab(_) => {
                 let tab = match target {
                     MenuTarget::Tab(id) => TitleTab::Session(*id),
-                    MenuTarget::PilotTab(id) => self.pilot_tab(id.clone()),
+                    MenuTarget::PilotTab(tab) => tab.clone(),
                     MenuTarget::AppTab(view) => TitleTab::App(*view),
                     _ => unreachable!(),
                 };
@@ -6532,9 +6486,7 @@ impl Shell {
             MenuTarget::Tab(id) => {
                 self.run_title_tab_menu(TitleTab::Session(id), action, window, cx)
             }
-            MenuTarget::PilotTab(id) => {
-                self.run_title_tab_menu(self.pilot_tab(id), action, window, cx)
-            }
+            MenuTarget::PilotTab(tab) => self.run_title_tab_menu(tab, action, window, cx),
             MenuTarget::AppTab(view) => {
                 self.run_title_tab_menu(TitleTab::App(view), action, window, cx)
             }
@@ -7418,70 +7370,29 @@ impl Shell {
                     .is_some_and(|r| !r.tabs.is_empty())
             })
     }
-    fn start_tab_drag(&mut self, id: TitleTab, event: &MouseDownEvent, cx: &mut Context<Self>) {
-        self.start_strip_drag(tab_groups::StripChild::Tab(id), event, cx);
-    }
-    /// Presses `item` for a drag: a grouped tab moves among its group's
-    /// tabs, a loose tab or a chip's whole group among the strip's entries.
-    fn start_strip_drag(
-        &mut self,
-        item: tab_groups::StripChild,
-        event: &MouseDownEvent,
-        cx: &mut Context<Self>,
-    ) {
-        use tab_groups::StripChild;
+    /// Presses `tab` for a drag along the strip, among every project's tabs.
+    fn start_tab_drag(&mut self, tab: TitleTab, event: &MouseDownEvent, cx: &mut Context<Self>) {
         self.skip_tab_click = false;
         self.close_menu(cx);
-        let entries = self.strip_entries(cx);
-        let top_level = || -> Vec<StripChild> {
-            entries
-                .iter()
-                .map(|entry| match entry {
-                    StripEntry::Loose(tab) => StripChild::Tab(tab.clone()),
-                    StripEntry::Group { project, .. } => StripChild::Group(project.clone()),
-                })
-                .collect()
-        };
-        let (scope, items) = match &item {
-            StripChild::Group(_) => (DragScope::TopLevel, top_level()),
-            StripChild::Tab(tab) => match entries.iter().find_map(|entry| match entry {
-                StripEntry::Group { project, tabs } if tabs.contains(tab) => {
-                    Some((project.clone(), tabs.clone()))
-                }
-                _ => None,
-            }) {
-                Some((project, tabs)) => (
-                    DragScope::Group(project),
-                    tabs.into_iter().map(StripChild::Tab).collect(),
-                ),
-                None => (DragScope::TopLevel, top_level()),
-            },
-        };
-        let Some(from) = items.iter().position(|it| *it == item) else {
+        let tabs = self.global_strip_tabs(cx);
+        let Some(from) = tabs.iter().position(|it| *it == tab) else {
             return;
         };
-        if items.len() < 2 {
+        if tabs.len() < 2 {
             return;
         }
-        // Each item where it is drawn, after the strip's scroll.
-        let bounds: Vec<_> = items
+        // Each tab where it is drawn, after the strip's scroll.
+        let bounds: Vec<_> = tabs
             .iter()
-            .filter_map(|it| match it {
-                StripChild::Tab(tab) => self.strip_tab_bounds(tab),
-                StripChild::Group(project) => self.group_box_bounds(project),
-            })
+            .filter_map(|it| self.strip_tab_bounds(it))
             .collect();
-        if bounds.len() != items.len() {
+        if bounds.len() != tabs.len() {
             return;
         }
-        let to_pane = match &item {
-            StripChild::Tab(tab) => self.strip_tabs(cx).contains(tab),
-            StripChild::Group(_) => false,
-        };
+        let to_pane = self.strip_tabs(cx).contains(&tab);
         self.tab_drag = Some(TabDrag {
-            item,
-            scope,
-            items,
+            tab,
+            tabs,
             from,
             to: from,
             origin: event.position.x,
@@ -7502,7 +7413,6 @@ impl Shell {
         if event.pressed_button != Some(MouseButton::Left) {
             self.tab_drag = None;
             self.cancel_pane_drag(cx);
-            self.settle_peek(event.position);
             self.tabs_frame.update(cx, |_, cx| cx.notify());
             return;
         }
@@ -7538,14 +7448,14 @@ impl Shell {
                 })
                 .unwrap_or(drag.from);
         }
-        let (id, armed) = (drag.tab().cloned(), drag.armed);
+        let (id, armed) = (drag.tab.clone(), drag.armed);
         // The active tab has no other pane to land on, but its title still
         // follows the pointer.
-        let own = id.is_some() && self.active_title_tab(cx) == id;
+        let own = self.active_title_tab(cx).as_ref() == Some(&id);
         let source = match &id {
-            Some(TitleTab::Session(tab)) => Some(DragSource::Tab(*tab)),
-            Some(TitleTab::Pilot { .. }) => Some(DragSource::PilotTab),
-            Some(TitleTab::App(_)) | None => None,
+            TitleTab::Session(tab) => Some(DragSource::Tab(*tab)),
+            TitleTab::Pilot { .. } => Some(DragSource::PilotTab),
+            TitleTab::App(_) => None,
         };
         let was = self.pane_drag.is_some();
         self.pane_drag = source.filter(|_| armed).map(|source| PaneDrag {
@@ -7566,18 +7476,17 @@ impl Shell {
         self.tabs_frame.update(cx, |_, cx| cx.notify());
     }
     fn finish_tab_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use tab_groups::StripChild;
         if let Some(drag) = self.tab_drag.take() {
-            let tab = drag.tab().cloned();
+            let tab = drag.tab.clone();
             let onto_pane = self.pane_drag.as_ref().is_some_and(|d| {
                 d.over.is_some()
                     && match d.source {
-                        DragSource::Tab(id) => tab.as_ref().and_then(TitleTab::session) == Some(id),
-                        DragSource::PilotTab => matches!(tab, Some(TitleTab::Pilot { .. })),
+                        DragSource::Tab(id) => tab.session() == Some(id),
+                        DragSource::PilotTab => matches!(tab, TitleTab::Pilot { .. }),
                         _ => false,
                     }
             });
-            if onto_pane && let Some(tab) = tab {
+            if onto_pane {
                 self.skip_tab_click = true;
                 if matches!(tab, TitleTab::Pilot { .. }) {
                     self.drop_pilot_tab(tab, window, cx);
@@ -7586,30 +7495,22 @@ impl Shell {
                 }
             } else if drag.active {
                 self.cancel_pane_drag(cx);
-                // Each item glides from where it is drawn into its new slot.
+                // Each tab glides from where it is drawn into its new slot.
                 let now = std::time::Instant::now();
                 let drawn: Vec<f32> = drag
-                    .items
+                    .tabs
                     .iter()
                     .zip(&drag.bounds)
-                    .map(|(item, bounds)| {
-                        let shift = match item {
-                            StripChild::Tab(tab) => self.tab_shifts.get(tab),
-                            StripChild::Group(project) => self.group_shifts.get(project),
-                        }
-                        .map_or(0., |s| s.at(now).0);
+                    .map(|(tab, bounds)| {
+                        let shift = self.tab_shifts.get(tab).map_or(0., |s| s.at(now).0);
                         bounds.left().as_f32() + shift
                     })
                     .collect();
-                match (&drag.scope, &tab) {
-                    (DragScope::Group(_), Some(tab)) => self.reorder_title_tab(tab, drag.to, cx),
-                    _ => self.reorder_entry(drag.from, drag.to, cx),
-                }
+                self.reorder_title_tab(&tab, drag.to, cx);
                 self.tab_shifts.clear();
-                self.group_shifts.clear();
                 if !cx.reduce_motion() {
                     // The new order packed from the first slot, as it will draw.
-                    let mut order: Vec<usize> = (0..drag.items.len()).collect();
+                    let mut order: Vec<usize> = (0..drag.tabs.len()).collect();
                     let moved = order.remove(drag.from);
                     order.insert(drag.to.min(order.len()), moved);
                     let gap = drag.gap().as_f32();
@@ -7625,21 +7526,12 @@ impl Shell {
                             to: 0.,
                             start: now,
                         };
-                        match &drag.items[ix] {
-                            StripChild::Tab(tab) => {
-                                self.tab_shifts.insert(tab.clone(), shift);
-                            }
-                            StripChild::Group(project) => {
-                                self.group_shifts.insert(project.clone(), shift);
-                            }
-                        }
+                        self.tab_shifts.insert(drag.tabs[ix].clone(), shift);
                     }
                 }
                 self.skip_tab_click = true;
                 self.persist(cx);
             }
-            // A peek held through the drag closes if the pointer left it.
-            self.settle_peek(window.mouse_position());
             self.tabs_frame.update(cx, |_, cx| cx.notify());
         }
     }
@@ -7678,15 +7570,9 @@ impl Shell {
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let strip_width = self.tabs_width(window, cx);
-        self.drawn_peek = self.strip_peek.clone();
-        // Every project's tabs, grouped; collapsed groups draw only a chip.
-        // Each tab's project and each chip are worked out once a frame.
-        let (entries, projects) = self.strip_frame(cx);
-        let tabs = self.drawn_strip_tabs(&entries);
-        let chips = self.group_chip_widths(&entries, window, cx);
-        // Tabs share the strip as if no group peeked: a peek pushes the rest
-        // along instead of squeezing it, and the strip scrolls.
-        let group_room = Self::group_room(&chips.resting);
+        // Every project's tabs, side by side; each tab's project is worked
+        // out once a frame.
+        let (tabs, projects) = self.strip_frame(cx);
         // Pane drops count the current scope's tabs, as shortcuts do.
         let strip = self.strip_tabs(cx);
         let strip_ix: Vec<Option<usize>> = tabs
@@ -7712,26 +7598,6 @@ impl Shell {
                 crate::tab_motion::Slot::Live { .. } => None,
             })
             .collect();
-        // Grouped, tabs of groups other than the current project's, open
-        // while they peek or easing shut, take no share of the strip. Flat,
-        // every tab shares it.
-        let grouped = self.tab_layout() == crate::settings::TabLayout::Grouped;
-        let away: HashSet<TitleTab> = slots
-            .iter()
-            .map(|s| match s {
-                crate::tab_motion::Slot::Live { key, .. }
-                | crate::tab_motion::Slot::Closing { key, .. } => key,
-            })
-            .filter(|_| grouped)
-            .filter(|key| {
-                self.frame_project(&projects, key, cx)
-                    .is_some_and(|project| {
-                        gespan_core::files::path_key(&project)
-                            != gespan_core::files::path_key(&self.workspace.project)
-                    })
-            })
-            .cloned()
-            .collect();
         let (dock, dock_width) = self
             .pinned_dock(&closing, window, cx)
             .map_or((None, 0.), |(dock, w)| (Some(dock), w));
@@ -7742,17 +7608,11 @@ impl Shell {
         let share: f32 = slots
             .iter()
             .map(|s| match s {
-                crate::tab_motion::Slot::Live { key, open }
-                | crate::tab_motion::Slot::Closing { key, open, .. } => {
-                    if away.contains(key) {
-                        0.
-                    } else {
-                        *open
-                    }
-                }
+                crate::tab_motion::Slot::Live { open, .. }
+                | crate::tab_motion::Slot::Closing { open, .. } => *open,
             })
             .sum();
-        let avail = viewport - STRIP_PAD - STRIP_NEW_TAB - group_room - share * 2.;
+        let avail = viewport - STRIP_PAD - STRIP_NEW_TAB - share * 2.;
         let selected = self.active_title_tab(cx);
         let now = std::time::Instant::now();
         let selection_changed = self.title_tab_selection.1 != selected;
@@ -7767,12 +7627,9 @@ impl Shell {
         let leaving = self.title_tab_selection.0.clone();
         let switching = leaving.is_some();
         // How far each tab is expanded: the selected one fully, easing over
-        // from the one it took over from. Grouped, every tab takes the same
-        // share so switching never moves a group.
+        // from the one it took over from.
         let expanded = |tab: &TitleTab| -> f32 {
-            if grouped {
-                0.
-            } else if selected.as_ref() == Some(tab) {
+            if selected.as_ref() == Some(tab) {
                 if switching { switch } else { 1. }
             } else if leaving.as_ref() == Some(tab) {
                 1. - switch
@@ -7832,9 +7689,7 @@ impl Shell {
             .map(|s| match s {
                 crate::tab_motion::Slot::Live { key, open }
                 | crate::tab_motion::Slot::Closing { key, open, .. } => {
-                    if away.contains(key) {
-                        0.
-                    } else if *open >= 1. {
+                    if *open >= 1. {
                         base_width(key) + 2.
                     } else {
                         let (w, give) = slot_size(key, *open);
@@ -7848,15 +7703,11 @@ impl Shell {
         let mut extra: HashMap<TitleTab, f32> = HashMap::new();
         let mut new_tab_lead = 2.;
         if crowded {
-            let leftover = (viewport - STRIP_PAD - STRIP_NEW_TAB - group_room - used).max(0.);
+            let leftover = (viewport - STRIP_PAD - STRIP_NEW_TAB - used).max(0.);
             let settled: Vec<&TitleTab> = slots
                 .iter()
                 .filter_map(|s| match s {
-                    crate::tab_motion::Slot::Live { key, open }
-                        if *open >= 1. && !away.contains(key) =>
-                    {
-                        Some(key)
-                    }
+                    crate::tab_motion::Slot::Live { key, open } if *open >= 1. => Some(key),
                     _ => None,
                 })
                 .collect();
@@ -7871,8 +7722,8 @@ impl Shell {
             }
         }
         let tab_width = |tab: &TitleTab| base_width(tab) + extra.get(tab).copied().unwrap_or(0.);
-        // The tabs' own width as drawn, peeking groups included: the scrolled
-        // part of the strip takes this much, up to the room it has.
+        // The tabs' own width as drawn: the scrolled part of the strip takes
+        // this much, up to the room it has.
         let tabs_extent: f32 = STRIP_LEAD
             + slots
                 .iter()
@@ -7889,55 +7740,22 @@ impl Shell {
                 })
                 .sum::<f32>()
             + extra.values().sum::<f32>()
-            + Self::group_room(&chips.widths)
             - 2.;
-        // What each project's tabs take this frame, gap before each
-        // included: every group box is sized by it, and a group easing shut
-        // left of the pointer holds the rest still by what its own give up.
-        let mut group_tabs: HashMap<String, f32> = HashMap::new();
-        let mut open_widths: HashMap<String, f32> = HashMap::new();
-        for slot in &slots {
-            let (crate::tab_motion::Slot::Live { key, open }
-            | crate::tab_motion::Slot::Closing { key, open, .. }) = slot;
-            let Some(project) = self.frame_project(&projects, key, cx) else {
-                continue;
-            };
-            let width = if *open >= 1. {
-                tab_width(key) + 2.
-            } else {
-                let (w, give) = slot_size(key, *open);
-                w + 2. - give
-            };
-            *group_tabs.entry(project.clone()).or_default() += width;
-            if away.contains(key) {
-                *open_widths.entry(project).or_default() += width;
-            }
-        }
-        self.hold_strip_still(open_widths);
-        let dragging = self.tab_drag.as_ref().filter(|d| d.active && !d.armed);
-        let dragged_item = dragging.map(|d| d.item.clone());
-        let dragged = dragging.and_then(|d| d.tab().cloned());
-        // Where the drag puts each item it moves among, by item.
-        let drag_shift = |item: &tab_groups::StripChild| {
-            self.tab_drag.as_ref().map_or(0., |d| {
-                d.items
-                    .iter()
-                    .position(|it| it == item)
-                    .map_or(0., |ix| d.shift(ix).as_f32())
-            })
-        };
+        let dragged = self
+            .tab_drag
+            .as_ref()
+            .filter(|d| d.active && !d.armed)
+            .map(|d| d.tab.clone());
+        // Where the drag puts each tab it moves among.
         let targets: Vec<f32> = tabs
             .iter()
-            .map(|tab| drag_shift(&tab_groups::StripChild::Tab(tab.clone())))
-            .collect();
-        let group_targets: Vec<(String, f32)> = entries
-            .iter()
-            .filter_map(|entry| match entry {
-                StripEntry::Group { project, .. } => Some((
-                    project.clone(),
-                    drag_shift(&tab_groups::StripChild::Group(project.clone())),
-                )),
-                StripEntry::Loose(_) => None,
+            .map(|tab| {
+                self.tab_drag.as_ref().map_or(0., |d| {
+                    d.tabs
+                        .iter()
+                        .position(|it| it == tab)
+                        .map_or(0., |ix| d.shift(ix).as_f32())
+                })
             })
             .collect();
         let mut moving = false;
@@ -7952,24 +7770,6 @@ impl Shell {
                 px(value)
             })
             .collect();
-        // A chip drag carries its group's box; the boxes it passes make room.
-        let mut group_shifts: HashMap<String, f32> = HashMap::new();
-        for (project, target) in group_targets {
-            let follow = dragged_item == Some(tab_groups::StripChild::Group(project.clone()));
-            let (value, active) = ease_shift(
-                &mut self.group_shifts,
-                project.clone(),
-                target,
-                follow,
-                reduced,
-            );
-            moving |= active;
-            group_shifts.insert(project, value);
-        }
-        let dragged_group = match dragged_item {
-            Some(tab_groups::StripChild::Group(project)) => Some(project),
-            _ => None,
-        };
         // Keep inactive headlines on their last pane. Only an in-tab focus
         // change rolls the title; selecting a tab settles it in the same frame.
         self.pane_ticks
@@ -8012,9 +7812,10 @@ impl Shell {
                 // Keep its ink stable until that press is released, even if
                 // hover hitboxes are being replaced during that redraw.
                 let hovered = self.tab_hover == Some(id)
-                    || self.tab_drag.as_ref().is_some_and(|drag| {
-                        drag.tab() == Some(&TitleTab::Session(id)) && !drag.active
-                    });
+                    || self
+                        .tab_drag
+                        .as_ref()
+                        .is_some_and(|drag| drag.tab == TitleTab::Session(id) && !drag.active);
                 // A collapsed tab drops its close button, so a click anywhere
                 // on it selects it. The selected one keeps it, over its mark
                 // on hover: it has nothing left to select, and a full strip
@@ -8025,7 +7826,7 @@ impl Shell {
                 let dragging = self
                     .tab_drag
                     .as_ref()
-                    .is_some_and(|d| d.tab() == Some(&TitleTab::Session(id)) && d.active);
+                    .is_some_and(|d| d.tab == TitleTab::Session(id) && d.active);
                 // Any chat in the tab with a saved draft dashes its plate, as
                 // the sidebar card does.
                 let draft = self
@@ -8272,9 +8073,10 @@ impl Shell {
                     let mark = Some(self.tab_project_mark(project, key.clone()));
                     let name = (w >= tab_colors::TAB_PROJECT_NAME_MIN_WIDTH)
                         .then(|| self.tab_project_name(project, key));
-                    let element = manager.update(cx, |m, cx| m.title_tab(id, w, mark, name, cx))?;
+                    let element = manager
+                        .update(cx, |m, cx| m.title_tab(id, tab.clone(), w, mark, name, cx))?;
                     let drag_id = tab.clone();
-                    let menu_id = id.clone();
+                    let menu_tab = tab.clone();
                     let dragging = dragged.as_ref() == Some(tab);
                     let element = div()
                         .id(SharedString::from(format!("pilot-tab-slot-{id}")))
@@ -8293,7 +8095,7 @@ impl Shell {
                             MouseButton::Right,
                             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                                 this.open_menu(
-                                    MenuTarget::PilotTab(menu_id.clone()),
+                                    MenuTarget::PilotTab(menu_tab.clone()),
                                     Anchor::Point(event.position),
                                     window,
                                     cx,
@@ -8379,28 +8181,16 @@ impl Shell {
                 }
             })
             .collect();
-        let (keys, elements): (Vec<_>, Vec<_>) = self
-            .grouped_strip(
-                &entries,
-                elements,
-                (&chips, &group_tabs),
-                (&group_shifts, dragged_group.as_deref()),
-                cx,
-            )
-            .into_iter()
-            .unzip();
-        // The active tab's slot among the strip's direct children, when loose.
-        let active_child = selected.as_ref().and_then(|tab| {
-            keys.iter()
-                .position(|key| *key == tab_groups::StripChild::Tab(tab.clone()))
-        });
+        let (keys, elements): (Vec<_>, Vec<_>) = elements.into_iter().unzip();
+        // The active tab's slot among the strip's children.
+        let active_child = selected
+            .as_ref()
+            .and_then(|tab| keys.iter().position(|key| key == tab));
         self.strip_children = keys;
         let reveal = {
             let reveal = self.reveal_tab.clone();
             let scroll = self.tab_scroll.clone();
-            let grouped = self.group_tab_bounds.clone();
             let frame = self.tabs_frame.clone();
-            let active = selected.clone();
             let settling = moving || opening || switching;
             move |_: Vec<Bounds<Pixels>>, _: &mut Window, cx: &mut App| {
                 if !reveal.get() {
@@ -8408,15 +8198,12 @@ impl Shell {
                 }
                 let offset = scroll.offset();
                 // Where the tab is drawn now, after this frame's scroll.
-                let bounds = match active_child {
-                    Some(ix) => scroll.bounds_for_item(ix).map(|b| Bounds {
+                let bounds = active_child.and_then(|ix| {
+                    scroll.bounds_for_item(ix).map(|b| Bounds {
                         origin: gpui::point(b.origin.x + offset.x, b.origin.y),
                         size: b.size,
-                    }),
-                    None => active
-                        .as_ref()
-                        .and_then(|tab| grouped.borrow().get(tab).copied()),
-                };
+                    })
+                });
                 let Some(bounds) = bounds else {
                     if !settling {
                         reveal.set(false);
@@ -9108,8 +8895,8 @@ impl Render for Shell {
                     this.close_app_search(window, cx);
                     return;
                 }
-                if let Some(TitleTab::Pilot { id, .. }) = this.active_title_tab(cx) {
-                    this.close_pilot_tab(&id, window, cx);
+                if let Some(tab @ TitleTab::Pilot { .. }) = this.active_title_tab(cx) {
+                    this.close_pilot_tab(&tab, window, cx);
                     return;
                 }
                 // ⌘W in the focused dock closes its terminal.

@@ -199,18 +199,18 @@ impl Shell {
     }
 
     /// Whether tab `id` waits on the user, works or rests, as the Agents
-    /// panel decides it for its chats.
+    /// panel decides it for its chats: a chat waiting on another machine
+    /// needs you too.
     pub(super) fn tab_status(&self, id: i64, cx: &App) -> TabStatus {
         let waits = self
             .workspace
             .layout(id)
             .leaf_ids()
             .into_iter()
-            .any(|pane| {
-                self.sessions
-                    .get(&pane)
-                    .is_some_and(|v| v.read(cx).needs_approval())
-            });
+            .filter(|pane| {
+                self.sessions.contains_key(pane) || self.session_summaries.contains_key(pane)
+            })
+            .any(|pane| self.session_metadata(pane, cx).needs_approval());
         if waits {
             TabStatus::NeedsYou
         } else if self.background_tab_running(id, cx) {
