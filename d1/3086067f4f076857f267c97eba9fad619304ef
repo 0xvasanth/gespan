@@ -1,0 +1,39 @@
+crates/gespan-gpui/src/shell/mobile_host.rs
+  s_0da20b58a4758d::t_fd5cf88830fb6e 590,598,609-616,618
+  s_0da20b58a4758d::t_aae60b53d85289 6-9
+mobile/src/features/files/DocumentScreen.tsx
+  s_0da20b58a4758d::t_5a60e38c4fac92 48-56
+mobile/tests/accountUsage.test.tsx
+  s_0da20b58a4758d::t_aef9dfa7abfcd7 177-190
+crates/gespan-gpui/src/mobile/methods.rs
+  s_0da20b58a4758d::t_fd5cf88830fb6e 12-13,24-56,58,74-80,89,102,117,127-140
+crates/gespan-core/src/inbox/events/tests.rs
+  s_0da20b58a4758d::t_4e159867318a20 1-561
+mobile/tests/DocumentScreen.test.tsx
+  s_0da20b58a4758d::t_aef9dfa7abfcd7 80-90
+crates/gespan-core/src/inbox/events.rs
+  s_0da20b58a4758d::t_4e159867318a20 553
+  s_0da20b58a4758d::t_935a8b81d20aa5 110-117
+crates/gespan-core/src/mobile/host.rs
+  s_0da20b58a4758d::t_17a785db755a7f 913-918
+  s_0da20b58a4758d::t_84882432a579d7 892-897,901-912,919-938
+  s_0da20b58a4758d::t_8e641dfc15c5c0 939-940
+crates/gespan-core/src/inbox.rs
+  s_0da20b58a4758d::t_939c489907d538 1012
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d13086067f4f076857f267c97eba9fad619304ef",
+  "prompts": {},
+  "sessions": {
+    "s_0da20b58a4758d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9df7b84-54d2-45d0-aa24-85fdfe81d8e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
