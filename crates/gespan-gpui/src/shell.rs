@@ -55,6 +55,7 @@ pub(crate) mod orchestrator_remote;
 #[cfg(test)]
 mod orchestrator_tests;
 mod orchestrator_tree;
+mod pages;
 pub(crate) use orchestrator_tree::effective_access;
 mod picker_preferences;
 pub(crate) mod pilot_flows;

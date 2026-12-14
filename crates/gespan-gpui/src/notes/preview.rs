@@ -158,3 +158,14 @@ impl Render for Preview {
             }))
     }
 }
+
+/// An edit waiting for its delayed save, for the shell's page tests.
+#[cfg(test)]
+impl super::Notes {
+    pub(crate) fn edit_for_test(&mut self, cx: &mut Context<Self>) {
+        self.edited(cx);
+    }
+    pub(crate) fn save_waiting_for_test(&self) -> bool {
+        self.debounce.is_some()
+    }
+}
