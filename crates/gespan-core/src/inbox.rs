@@ -1009,7 +1009,7 @@ impl Service {
         HostFactory::new(self.data_dir.clone(), self.cwd.clone())
     }
     /// The git host a row is on; see [`Item::provider_id`].
-    pub fn host_for(&self, item: &Item) -> Result<Box<dyn PullRequestHost>, String> {
+    fn host_for(&self, item: &Item) -> Result<Box<dyn PullRequestHost>, String> {
         self.hosts().require(item.provider_id()?)
     }
     pub fn connect(

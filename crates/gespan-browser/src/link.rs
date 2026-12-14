@@ -1204,7 +1204,7 @@ fn map_gate(error: GateError) -> CdpError {
 
 struct Closing {
     deadline: Instant,
-    done: mpsc::Sender<()>,
+    done: Vec<mpsc::Sender<()>>, // the first close and any made meanwhile
 }
 
 struct Loop {
@@ -1262,8 +1262,8 @@ fn run(socket: WebSocket<ReadHalf>, rx: mpsc::Receiver<LinkMsg>, inner: Arc<Link
 
 impl Loop {
     fn begin_close(&mut self, detach: Vec<CdpSessionId>, budget: Duration, done: mpsc::Sender<()>) {
-        if self.closing.is_some() {
-            return;
+        if let Some(closing) = &mut self.closing {
+            return closing.done.push(done);
         }
         *self.inner.status.lock().unwrap_or_else(|e| e.into_inner()) = LinkStatus::Closing;
         // From here on only system commands are written.
@@ -1295,7 +1295,7 @@ impl Loop {
         }
         self.closing = Some(Closing {
             deadline: Instant::now() + budget,
-            done,
+            done: vec![done],
         });
     }
 
@@ -1508,8 +1508,8 @@ impl Loop {
                 hook(closed_by);
             }
         }
-        if let Some(closing) = self.closing.take() {
-            let _ = closing.done.send(());
+        for done in self.closing.take().into_iter().flat_map(|c| c.done) {
+            let _ = done.send(());
         }
     }
 }

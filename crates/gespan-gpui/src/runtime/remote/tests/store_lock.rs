@@ -219,3 +219,74 @@ fn pinning_a_mixed_selection_sends_only_the_remote_session_to_its_host() {
     );
     assert!(saved(&store, remote).summary.pinned);
 }
+
+/// Runs `change` against a held host, and while the host call is in flight
+/// breaks the store (a thread panics holding it), so the local part of the
+/// change fails after the host accepted it. What `change` returned.
+fn store_breaks_mid_call(
+    held: Held,
+    store: &Database,
+    change: impl FnOnce(Arc<Connections>) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    let client = held.host.client.clone();
+    let worker = thread::spawn(move || change(client));
+    held.arrived.recv_timeout(Duration::from_secs(8)).unwrap();
+    let broken = store.clone();
+    let _ = thread::spawn(move || {
+        let _held = broken.lock().unwrap();
+        panic!("the store breaks while the host call is in flight");
+    })
+    .join();
+    held.release.send(()).unwrap();
+    let result = worker.join().unwrap();
+    drop(held.host);
+    result
+}
+
+#[test]
+fn a_failed_local_archive_still_ends_tool_access() {
+    let dir = Directory::new();
+    let store = dir.store();
+    let id = hosted(&store);
+    let db = store.clone();
+    let host = held("sessions.update", json!({}));
+    let result = store_breaks_mid_call(host, &store, move |client| {
+        sessions::archive(&db, move || Ok(client.clone()), id, true)
+    });
+    assert!(result.is_err(), "the local write failed: {result:?}");
+    assert!(!is_open(id), "the host archived it, so access ends anyway");
+}
+
+#[test]
+fn a_failed_local_removal_still_ends_tool_access() {
+    let dir = Directory::new();
+    let store = dir.store();
+    let id = hosted(&store);
+    let db = store.clone();
+    let host = held("sessions.delete", json!({}));
+    let result = store_breaks_mid_call(host, &store, move |client| {
+        sessions::delete(&db, move || Ok(client.clone()), id)
+    });
+    assert!(result.is_err(), "the local removal failed: {result:?}");
+    assert!(!is_open(id), "the host deleted it, so access ends anyway");
+}
+
+#[test]
+fn the_locked_setters_never_call_a_host() {
+    let dir = Directory::new();
+    let store = dir.store();
+    let id = hosted(&store);
+    let store = locked(&store).unwrap();
+    for refused in [
+        store.title(id, "Renamed"),
+        store.set_pinned(&[id], true),
+        store.set_work_item(id, None),
+    ] {
+        let error = refused.unwrap_err();
+        assert!(error.contains("store::patch"), "{error}");
+    }
+    assert_ne!(
+        store.remote_session(id).unwrap().unwrap().summary.title,
+        "Renamed"
+    );
+}

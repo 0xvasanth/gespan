@@ -45,6 +45,15 @@ export function DocumentScreen({
   const document = readable ? loaded : null;
   const [loadError, setError] = useState<string | null>(null);
   const error = readable ? loadError : "Open this document on your desktop.";
+  // A stop drops what was read, so sending again starts clean.
+  const [wasReadable, setWasReadable] = useState(readable);
+  if (readable !== wasReadable) {
+    setWasReadable(readable);
+    if (!readable) {
+      setDocument(null);
+      setError(null);
+    }
+  }
   useEffect(() => {
     if (!readable) return;
     let disposed = false;
