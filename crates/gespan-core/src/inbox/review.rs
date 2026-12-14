@@ -401,9 +401,9 @@ impl Service {
             return Err("Only pull requests can be reviewed".into());
         }
         check_review_body(verdict, body, comments)?;
-        match self.hosts().host(&item.provider) {
-            Some(host) => host.submit_review(item, verdict, body, comments),
-            None => Err("Reviews are not available for this host".into()),
+        match self.host_for(item) {
+            Ok(host) => host.submit_review(item, verdict, body, comments),
+            Err(_) => Err("Reviews are not available for this host".into()),
         }
     }
 

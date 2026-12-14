@@ -10,6 +10,8 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { useConnection } from "@/features/connection/ConnectionProvider";
+import { advertises } from "@/features/connection/methods";
 import type { DisplayedQuestionPrompt, Question, QuestionReply } from "@/features/workspace/types";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { Icon } from "@/ui/Icon";
@@ -38,8 +40,43 @@ export function QuestionCard({
   conversationId: string;
   prompt: DisplayedQuestionPrompt;
 }) {
+  const { catalog } = useConnection();
+  if (!advertises(catalog, "session.answerQuestion")) return <AnswerOnDesktop prompt={prompt} />;
   // A clear and replacement may be batched without ever rendering an empty card.
   return <QuestionForm key={`${conversationId}:${prompt.displayId}`} conversationId={conversationId} prompt={prompt} />;
+}
+
+/** The question, read only, on a desktop that can't take its answer from
+ *  the phone. */
+function AnswerOnDesktop({ prompt }: { prompt: DisplayedQuestionPrompt }) {
+  const styles = useStyles();
+  const colors = useColors();
+  const { height } = useWindowDimensions();
+  const title = prompt.questions[0]?.header?.trim() || prompt.title?.trim() || "Question";
+  return (
+    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)} style={styles.card}>
+      <LiquidView fill row={false} borderRadius={radii.card} style={StyleSheet.absoluteFill}>
+        <View />
+      </LiquidView>
+      <View style={styles.header}>
+        <Icon name="chat" size={14} color={colors.muted} />
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+      <ScrollView
+        style={[styles.body, { maxHeight: Math.min(BODY_MAX, height * BODY_SHARE) }]}
+        contentContainerStyle={styles.bodyContent}
+      >
+        {prompt.questions.map((question) => (
+          <Text key={question.id} style={styles.prompt}>
+            {question.prompt}
+          </Text>
+        ))}
+        <Text style={styles.meta}>Answer this on your desktop.</Text>
+      </ScrollView>
+    </Animated.View>
+  );
 }
 
 function QuestionForm({ conversationId, prompt }: {
@@ -50,6 +87,7 @@ function QuestionForm({ conversationId, prompt }: {
   const colors = useColors();
   const { height } = useWindowDimensions();
   const { answerQuestion, keepQuestionOpen } = useWorkspace();
+  const canKeepOpen = advertises(useConnection().catalog, "session.keepQuestionOpen");
   const kept = useRef<{ conversationId: string; requestId: number } | null>(null);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
@@ -118,7 +156,7 @@ function QuestionForm({ conversationId, prompt }: {
   );
 
   const interact = async () => {
-    if (prompt.autoResolveAt == null || (
+    if (!canKeepOpen || prompt.autoResolveAt == null || (
       kept.current?.conversationId === conversationId && kept.current.requestId === prompt.requestId
     )) return;
     const attempt = { conversationId, requestId: prompt.requestId };

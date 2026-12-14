@@ -334,7 +334,7 @@ pub fn short_repo(repo: &str) -> &str {
 }
 /// GitLab numbers merge requests `!214`; the rest use `#`.
 pub fn number_label(item: &Item) -> String {
-    let sign = crate::pull_requests::features(&item.provider).sign();
+    let sign = item.host_features().sign();
     format!("{sign}{}", item.number)
 }
 

@@ -323,6 +323,9 @@ impl Source for Pi {
     ) -> Result<Snapshot, FetchError> {
         probe(model)
     }
+    fn per_model(&self) -> bool {
+        true
+    }
 }
 fn probe(model: Option<&str>) -> Result<Snapshot, FetchError> {
     let model = model.unwrap_or("").trim_start_matches("pi:");

@@ -549,9 +549,7 @@ pub fn check_details_with(
 impl Service {
     /// What the job behind a check reported.
     pub fn check_details(&self, item: &Item, job_id: &str) -> Result<CheckDetails, String> {
-        self.hosts()
-            .require(&item.provider)?
-            .check_details(item, job_id)
+        self.host_for(item)?.check_details(item, job_id)
     }
     /// Reruns a pull request's failed jobs, and says what was started.
     /// `runs` are the workflow runs its checks name, where the host has them.
@@ -559,18 +557,14 @@ impl Service {
         if item.kind != "pr" {
             return Err("Only pull requests have checks to rerun".into());
         }
-        self.hosts()
-            .require(&item.provider)?
-            .rerun_failed(item, runs)
+        self.host_for(item)?.rerun_failed(item, runs)
     }
 }
 
 /// Whether a pull request's checks keep refreshing: open ones poll, while
 /// merged or closed ones load once and on demand.
 pub fn polls_checks(item: &Item) -> bool {
-    crate::pull_requests::features(&item.provider).checks
-        && item.kind == "pr"
-        && matches!(item.status(), "Open" | "Draft")
+    item.host_features().checks && item.kind == "pr" && matches!(item.status(), "Open" | "Draft")
 }
 
 /// A check with what its job reported: nothing without an Actions job, or

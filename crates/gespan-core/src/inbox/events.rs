@@ -151,7 +151,7 @@ pub fn watch_events(
     let mut repos = Vec::new();
     let mut seen = HashSet::new();
     for item in listed {
-        if crate::pull_requests::features(&item.provider).repo_events
+        if item.host_features().repo_events
             && item.occurrence.is_none()
             && !item.repo.trim().is_empty()
             && seen.insert((
@@ -163,7 +163,7 @@ pub fn watch_events(
         }
     }
     for listed in repos {
-        let provider = listed.provider.as_str();
+        let provider = listed.provider_id().unwrap_or(listed.provider.as_str());
         let (project, repo) = (listed.project_path.as_str(), listed.repo.trim());
         let wants = |event| watched(provider, event, listed).is_some();
         let here = |mut item: Item| {
@@ -451,19 +451,15 @@ impl LiveEvents {
         if author.is_empty() {
             return;
         }
-        let key = (
-            item.provider.clone(),
-            item.repo.to_lowercase(),
-            author.clone(),
-        );
+        let provider = item.provider_id().unwrap_or(&item.provider).to_owned();
+        let key = (provider, item.repo.to_lowercase(), author.clone());
         if let Some(permission) = self.access.get(&key) {
             comment.permission = permission.clone();
             return;
         }
         let found = self
             .service
-            .hosts()
-            .require(&item.provider)
+            .host_for(item)
             .and_then(|host| host.permission(item, &author));
         let permission = found.unwrap_or_else(|error| {
             tracing::warn!(%error, repo = %item.repo, "a comment author's permission was not found");
@@ -984,7 +980,7 @@ mod tests {
             watch("github", MERGED_EVENT, 0),
             watch("github", ISSUE_ASSIGNED_EVENT, 0),
         ];
-        // The list gives the repository; the items from gh carry no project.
+        // The list gives the repository (an old row's is GitHub); gh's items have no project.
         let bare = |number: i64, kind: &str| Item {
             kind: kind.into(),
             number,
@@ -1011,7 +1007,7 @@ mod tests {
         let mut other = pr("gitlab", 9, "2026-11-11T10:00:00Z");
         other.repo = "acme/gl".into();
         let listed = vec![
-            pr("github", 10, "2026-11-11T10:00:00Z"),
+            pr("", 10, "2026-11-11T10:00:00Z"),
             pr("github", 11, "2026-11-11T10:00:00Z"),
             other,
         ];
@@ -1058,37 +1054,40 @@ mod tests {
 
     #[test]
     fn an_author_whose_permission_cannot_be_found_is_not_trusted_and_not_asked_again() {
-        let mut live = LiveEvents::new(Service {
-            data_dir: std::env::temp_dir(),
-            cwd: std::env::temp_dir(),
-        });
-        // A project on another machine cannot be asked through this machine's
-        // gh, and a bot's login is not one GitHub's permission lookup takes.
-        let item = Item {
-            provider: "github".into(),
-            repo: "acme/app".into(),
-            project_path: "remote://box/work/app".into(),
-            ..Default::default()
-        };
-        let mut comment = said("c1", "comment", "alice", "Hi");
-        comment.permission.clear();
-        comment.author_association = "OWNER".into();
-        live.mark_permission(&item, &mut comment);
-        assert_eq!(comment.permission, "");
-        assert!(
-            !comment_items(&pr("github", 7, ""), &[comment.clone()], "")[0]
-                .occurrence
-                .as_ref()
-                .unwrap()
-                .trusted
-        );
-        // The answer is kept for the refresh, so the next comment by the same
-        // author is not looked up again.
-        assert_eq!(
-            live.access
-                .get(&("github".into(), "acme/app".into(), "alice".into())),
-            Some(&String::new())
-        );
+        // An old row with no provider is GitHub, and shares GitHub's answers.
+        for provider in ["github", ""] {
+            let mut live = LiveEvents::new(Service {
+                data_dir: std::env::temp_dir(),
+                cwd: std::env::temp_dir(),
+            });
+            // A project on another machine cannot be asked through this machine's
+            // gh, and a bot's login is not one GitHub's permission lookup takes.
+            let item = Item {
+                provider: provider.into(),
+                repo: "acme/app".into(),
+                project_path: "remote://box/work/app".into(),
+                ..Default::default()
+            };
+            let mut comment = said("c1", "comment", "alice", "Hi");
+            comment.permission.clear();
+            comment.author_association = "OWNER".into();
+            live.mark_permission(&item, &mut comment);
+            assert_eq!(comment.permission, "");
+            assert!(
+                !comment_items(&pr("github", 7, ""), &[comment.clone()], "")[0]
+                    .occurrence
+                    .as_ref()
+                    .unwrap()
+                    .trusted
+            );
+            // The answer is kept for the refresh, so the next comment by the same
+            // author is not looked up again.
+            assert_eq!(
+                live.access
+                    .get(&("github".into(), "acme/app".into(), "alice".into())),
+                Some(&String::new())
+            );
+        }
     }
 
     #[test]
