@@ -672,7 +672,7 @@ impl Inbox {
                         }),
                 )
             });
-        let diff_pill = self.diff.as_ref().map(|diff| {
+        let diff_pill = self.shown_diff().map(|diff| {
             div()
                 .debug_selector(|| "inbox-diff-pill".into())
                 .flex_none()
@@ -701,9 +701,7 @@ impl Inbox {
                 )
                 .child(files_label(diff.files.len()))
         });
-        let failed = self
-            .checks
-            .as_ref()
+        let failed = tab_load::checks(self)
             .map(|checks| {
                 checks
                     .checks
@@ -730,11 +728,9 @@ impl Inbox {
                             let count = match tab {
                                 Tab::Summary => None,
                                 Tab::Code => {
-                                    self.diff.as_ref().map(|diff| (diff.files.len(), false))
+                                    self.shown_diff().map(|diff| (diff.files.len(), false))
                                 }
-                                Tab::Checks => self
-                                    .checks
-                                    .as_ref()
+                                Tab::Checks => tab_load::checks(self)
                                     .map(|checks| (checks.checks.len(), failed > 0)),
                             };
                             glass::segment(
@@ -1034,7 +1030,7 @@ impl Inbox {
         if item.kind != "pr" || !features(&item.provider).checks {
             return None;
         }
-        let checks = self.checks.as_ref()?;
+        let checks = tab_load::checks(self)?;
         let rows = card_order(&checks.checks);
         let (overall, tone) = checks_overall(checks);
         let rest = rows.len().saturating_sub(SHOWN);
@@ -2013,38 +2009,17 @@ impl Inbox {
             .into_any_element()
     }
 
-    fn diff_view(&self) -> AnyElement {
-        div()
-            .min_h_0()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .when(self.extra_loading && self.diff.is_none(), |d| {
-                d.child(loading_panel("inbox-loading-changes", "Loading changes…"))
-            })
-            .when_some(self.extra_error.clone(), |d, text| d.child(error(text)))
-            .when(self.diff.is_some(), |d| {
-                d.child(div().flex_1().min_h_0().child(self.diff_view.clone()))
-            })
-            .when(self.diff.as_ref().is_some_and(|diff| diff.truncated), |d| {
-                d.child(message(
-                    "This diff is truncated. Open the pull request to see all changes.",
-                ))
-            })
-            .into_any_element()
-    }
-
     /// Settings' team list: the same choice as the Inbox's Teams filter.
     pub(crate) fn toggle_linear_team(&mut self, id: String, cx: &mut Context<Self>) {
         toggle(&mut self.state.feed.hidden_linear_teams, id);
         self.filters_changed(true, cx);
     }
-    fn filters_changed(&mut self, refetch: bool, cx: &mut Context<Self>) {
+    pub(super) fn filters_changed(&mut self, refetch: bool, cx: &mut Context<Self>) {
         self.save();
         if let Some(item) = self.visible_items(cx).first() {
             self.select(item.key(), cx);
         } else {
-            self.selected = None;
+            self.deselect(cx);
         }
         if refetch {
             self.refresh(cx);
@@ -2903,6 +2878,7 @@ mod tests {
 #[cfg(test)]
 mod glass_view_tests {
     use super::*;
+    use crate::ui::load::Load;
     use gpui::{
         Bounds, TestAppContext, VisualTestContext, WindowBounds, WindowHandle, WindowOptions,
         point, size,
@@ -3328,7 +3304,7 @@ mod glass_view_tests {
                 body: "What it changes".into(),
                 ..Default::default()
             });
-            inbox.checks = Some(checks(&[
+            inbox.checks.set(checks(&[
                 "pass", "fail", "pending", "pass", "pass", "skipping",
             ]));
         });
@@ -3370,7 +3346,11 @@ mod glass_view_tests {
                 inbox.snapshot.items = vec![item];
                 inbox.details = Some(Details::default());
                 inbox.tab = tab;
-                inbox.extra_loading = true;
+                match tab {
+                    Tab::Code => inbox.diff.state = Load::Loading { previous: None },
+                    Tab::Checks => inbox.checks.state = Load::Loading { previous: None },
+                    Tab::Summary => unreachable!(),
+                }
             });
             let mut visual = visual(window, cx);
             let card = visual
@@ -3384,11 +3364,10 @@ mod glass_view_tests {
             );
             window
                 .update(cx, |inbox, _, cx| {
-                    inbox.extra_loading = false;
                     if tab == Tab::Code {
-                        inbox.diff = Some(Diff::default());
+                        inbox.diff.set(Default::default());
                     } else {
-                        inbox.checks = Some(checks(&["pass"]));
+                        inbox.checks.set(checks(&["pass"]));
                     }
                     cx.notify();
                 })
@@ -3434,7 +3413,7 @@ mod glass_view_tests {
                 review_requests: vec!["cubic".into()],
                 ..Default::default()
             });
-            inbox.checks = Some(checks(&["pass"]));
+            inbox.checks.set(checks(&["pass"]));
         });
         let mut visual = visual(window, cx);
         let checks = visual.debug_bounds("inbox-checks-card").unwrap();
@@ -3454,7 +3433,7 @@ mod glass_view_tests {
             inbox.selected = Some(issue.key());
             inbox.snapshot.items = vec![issue];
             inbox.details = Some(Details::default());
-            inbox.checks = Some(checks(&["pass"]));
+            inbox.checks.set(checks(&["pass"]));
         });
         let mut visual = visual(window, cx);
         assert!(visual.debug_bounds("inbox-description-card").is_some());

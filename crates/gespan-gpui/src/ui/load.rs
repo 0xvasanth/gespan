@@ -33,6 +33,13 @@ impl<T> Load<T> {
             Self::Idle | Self::Ready(_) | Self::Failed { .. } => false,
         }
     }
+    /// Why the last fetch failed, while no newer one is on its way.
+    pub(crate) fn error(&self) -> Option<&str> {
+        match self {
+            Self::Failed { error, .. } => Some(error),
+            Self::Idle | Self::Loading { .. } | Self::Ready(_) => None,
+        }
+    }
     fn take_value(&mut self) -> Option<T> {
         match std::mem::replace(self, Self::Idle) {
             Self::Ready(value) => Some(value),

@@ -19,6 +19,7 @@ mod replies;
 #[cfg(test)]
 mod replies_tests;
 mod review_bar;
+mod tab_load;
 mod ui;
 pub(crate) use avatar::image as avatar_image;
 pub(crate) use menu::{ItemAutomation, ItemRun, new_automation_event};
@@ -30,9 +31,10 @@ use crate::{
     popover::AnchorSlot,
     runtime::{Database, locked},
     theme::*,
+    ui::load::Loader,
 };
 use gespan_core::{
-    inbox::{self as model, Checks, Details, Diff, Item, Service, Snapshot, Thread, queue},
+    inbox::{self as model, Checks, Details, Item, Service, Snapshot, Thread, queue},
     pull_requests::features,
     store::Session,
 };
@@ -195,21 +197,19 @@ pub(crate) struct Inbox {
     thread: Option<Thread>,
     document: Option<Entity<document::InboxDocument>>,
     comments: Vec<(model::Comment, Entity<document::InboxDocument>)>,
-    diff: Option<Diff>,
+    diff: Loader<tab_load::Code>,
     /// Comments and actions made here, whose update must not read as unread.
     self_activity: gespan_core::inbox::SelfActivity,
     diff_view: Entity<DiffView>,
-    checks: Option<Checks>,
+    checks: Loader<Checks>,
     ci: checks::CiState,
     tab: Tab,
     loading: bool,
     detail_loading: bool,
-    extra_loading: bool,
     posting: bool,
     acting: bool,
     error: Option<String>,
     detail_error: Option<String>,
-    extra_error: Option<String>,
     post_error: Option<String>,
     thread_error: Option<String>,
     expanded_comments: std::collections::HashSet<String>,
@@ -217,7 +217,6 @@ pub(crate) struct Inbox {
     replies: replies::Replies,
     generation: u64,
     detail_generation: u64,
-    extra_request: u64,
     filters_open: bool,
     connections_open: bool,
     filter_anchor: AnchorSlot,
@@ -557,7 +556,7 @@ impl Inbox {
                             {
                                 this.load_detail(false, cx);
                                 if this.tab == Tab::Checks
-                                    && !this.extra_loading
+                                    && !this.checks.state.is_loading()
                                     && this
                                         .item()
                                         .is_some_and(|item| model::ci_repair::polls_checks(&item))
@@ -628,27 +627,24 @@ impl Inbox {
             thread: None,
             document: None,
             comments: vec![],
-            diff: None,
+            diff: Loader::default(),
             self_activity: Default::default(),
             diff_view,
-            checks: None,
+            checks: Loader::default(),
             ci,
             tab: Tab::Summary,
             loading: false,
             detail_loading: false,
-            extra_loading: false,
             posting: false,
             acting: false,
             error: None,
             detail_error: None,
-            extra_error: None,
             post_error: None,
             thread_error: None,
             expanded_comments: Default::default(),
             replies: Default::default(),
             generation: 0,
             detail_generation: 0,
-            extra_request: 0,
             filters_open: false,
             connections_open: false,
             filter_anchor: AnchorSlot::default(),
@@ -1126,7 +1122,7 @@ impl Inbox {
         self.summary_rows = Default::default();
         self.focus_comment = false;
         self.tab = Tab::Summary;
-        self.diff = None;
+        self.diff.reset();
         self.review.reset();
         self.diff_view.update(cx, |view, cx| {
             view.set_drafts(vec![], cx);
@@ -1134,13 +1130,10 @@ impl Inbox {
         });
         self.review_body
             .update(cx, |input, cx| input.set_text(String::new(), cx));
-        self.extra_request += 1;
         self.diff_view
             .update(cx, |view, cx| view.set_files(vec![], cx));
-        self.checks = None;
+        self.checks.reset();
         self.ci.reset();
-        self.extra_loading = false;
-        self.extra_error = None;
         self.details = None;
         self.thread = None;
         self.document = None;
@@ -1265,75 +1258,6 @@ impl Inbox {
         })
         .detach();
     }
-    fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        self.tab = tab;
-        self.extra_error = None;
-        let Some(item) = self.item() else {
-            return;
-        };
-        if tab == Tab::Summary
-            || (tab == Tab::Code && self.diff.is_some())
-            || (tab == Tab::Checks && self.checks.is_some())
-        {
-            self.extra_loading = false;
-            cx.notify();
-            return;
-        }
-        self.extra_loading = true;
-        self.extra_request += 1;
-        let request = self.extra_request;
-        let key = item.key();
-        let (service, backend) = (self.service.clone(), self.ci.backend);
-        let task = cx.background_executor().spawn(async move {
-            if tab == Tab::Code {
-                (backend.diff)(&service, &item).map(|diff| {
-                    let files = diff::models(&diff);
-                    (Some((diff, files)), None)
-                })
-            } else {
-                (backend.checks)(&service, &item).map(|checks| (None, Some(checks)))
-            }
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                if this.selected.as_ref() != Some(&key)
-                    || this.tab != tab
-                    || request != this.extra_request
-                {
-                    return;
-                }
-                this.extra_loading = false;
-                match result {
-                    Ok((diff, checks)) => {
-                        if let Some((diff, files)) = diff {
-                            this.diff_view.update(cx, |view, cx| {
-                                view.file_count = Some(diff.files.len());
-                                view.totals = Some((
-                                    diff.additions.max(0).min(u32::MAX as i64) as u32,
-                                    diff.deletions.max(0).min(u32::MAX as i64) as u32,
-                                ));
-                                view.set_files(files, cx);
-                            });
-                            this.diff = Some(diff);
-                        }
-                        if let Some(checks) = checks {
-                            this.checks = Some(checks);
-                            // A failing pull request of yours opens on the
-                            // failed job's log.
-                            if this.item().is_some_and(|item| queue::is_mine(&item)) {
-                                this.open_first_failure(cx);
-                            }
-                        }
-                    }
-                    Err(error) => this.extra_error = Some(error),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
     fn post_comment(&mut self, cx: &mut Context<Self>) {
         if self.posting {
             return;
@@ -1377,15 +1301,6 @@ impl Inbox {
         })
         .detach();
         cx.notify();
-    }
-    /// The Files toolbar's refresh: the diff and its review threads again,
-    /// from the host. Drafts stay.
-    fn refresh_files(&mut self, cx: &mut Context<Self>) {
-        self.diff = None;
-        self.load_detail(false, cx);
-        if self.tab == Tab::Code {
-            self.set_tab(Tab::Code, cx);
-        }
     }
     fn document_cwd(&self) -> PathBuf {
         self.item()

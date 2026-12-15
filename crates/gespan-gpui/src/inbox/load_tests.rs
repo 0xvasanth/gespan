@@ -4,7 +4,7 @@
 //! retried. The host is the test's: each pull request's diff carries its
 //! number, and every fetch is counted.
 use super::*;
-use gespan_core::inbox::{Check, CheckSummary, ci_repair::CheckRef};
+use gespan_core::inbox::{Check, CheckSummary, Diff, ci_repair::CheckRef};
 use gpui::{TestAppContext, WindowHandle, WindowOptions};
 use std::cell::Cell;
 
@@ -98,13 +98,13 @@ fn read<R>(window: WindowHandle<Inbox>, cx: &mut TestAppContext, f: impl FnOnce(
 
 /// What the Code tab shows: the diff's additions, which name its pull request.
 fn diff_shown(inbox: &Inbox) -> Option<i64> {
-    inbox.diff.as_ref().map(|diff| diff.additions)
+    inbox.shown_diff().map(|diff| diff.additions)
 }
 fn checks_shown(inbox: &Inbox) -> bool {
-    inbox.checks.is_some()
+    tab_load::checks(inbox).is_some()
 }
 fn load_error(inbox: &Inbox) -> Option<String> {
-    inbox.extra_error.clone()
+    inbox.checks.state.error().map(str::to_string)
 }
 fn diffs() -> usize {
     DIFFS.with(Cell::get)
@@ -137,6 +137,23 @@ fn an_answer_for_another_pull_request_is_dropped(cx: &mut TestAppContext) {
     act(window, cx, |inbox, cx| inbox.set_tab(Tab::Code, cx));
     cx.run_until_parked();
     assert_eq!(read(window, cx, diff_shown), Some(2));
+}
+
+#[gpui::test]
+fn filtering_every_pull_request_away_drops_the_diff_on_its_way(cx: &mut TestAppContext) {
+    let window = two(cx);
+    act(window, cx, |inbox, cx| {
+        inbox.set_tab(Tab::Code, cx);
+        inbox.snapshot.items.clear();
+        inbox.filters_changed(false, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(read(window, cx, |inbox| inbox.selected.clone()), None);
+    assert_eq!(
+        read(window, cx, diff_shown),
+        None,
+        "1's diff landed with nothing selected"
+    );
 }
 
 #[gpui::test]
