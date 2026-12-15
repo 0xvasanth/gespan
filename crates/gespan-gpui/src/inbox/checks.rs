@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{glass, right_panel::spinner, runtime::locked, theme::*};
 use gespan_core::inbox::{
-    Check, Checks, Item, Service,
+    Check, Checks, Diff, Item, Service,
     ci_repair::{
         CheckAnnotation, CheckDetails, CheckFilter, CheckRef, CheckSelection, CheckStep,
         ChecksView, Counts, RepairEvidence, RepairGroup, RepairItem, RepairPhase, RepairState,
@@ -23,16 +23,19 @@ use gpui::{
 };
 use std::collections::{HashMap, HashSet};
 
-/// The host calls behind the tab, which tests answer from fixtures.
+/// The host calls behind the Code and Checks tabs, which tests answer from
+/// fixtures.
 #[derive(Clone, Copy)]
 pub(super) struct Backend {
-    checks: fn(&Service, &Item) -> Result<Checks, String>,
+    pub(super) diff: fn(&Service, &Item) -> Result<Diff, String>,
+    pub(super) checks: fn(&Service, &Item) -> Result<Checks, String>,
     details: fn(&Service, &Item, &str) -> Result<CheckDetails, String>,
     rerun: fn(&Service, &Item, &[String]) -> Result<String, String>,
 }
 impl Default for Backend {
     fn default() -> Self {
         Self {
+            diff: Service::diff,
             checks: Service::checks,
             details: Service::check_details,
             rerun: Service::rerun_failed,
@@ -64,12 +67,12 @@ fn details_key(check: &Check) -> String {
 /// selected item and is dropped with it.
 #[derive(Default)]
 pub(super) struct CiState {
-    backend: Backend,
+    pub(super) backend: Backend,
     repairs: Repairs,
     filter: CheckFilter,
     show_others: bool,
     selection: CheckSelection,
-    expanded: HashSet<CheckRef>,
+    pub(super) expanded: HashSet<CheckRef>,
     details: HashMap<String, DetailsLoad>,
     all_annotations: HashSet<CheckRef>,
     open_steps: HashSet<CheckRef>,
@@ -1528,6 +1531,7 @@ mod tests {
     }
     fn backend() -> Backend {
         Backend {
+            diff: |_, _| Ok(Diff::default()),
             checks: |_, _| Ok(fixture_checks()),
             details: job_details,
             rerun: |_, _, runs| Ok(rerun_notice(runs.len())),

@@ -12,6 +12,8 @@ mod git_settings;
 pub(crate) use git_settings::GitSettings;
 #[cfg(test)]
 mod git_tests;
+#[cfg(test)]
+mod load_tests;
 mod menu;
 mod replies;
 #[cfg(test)]
@@ -1281,15 +1283,15 @@ impl Inbox {
         self.extra_request += 1;
         let request = self.extra_request;
         let key = item.key();
-        let service = self.service.clone();
+        let (service, backend) = (self.service.clone(), self.ci.backend);
         let task = cx.background_executor().spawn(async move {
             if tab == Tab::Code {
-                service.diff(&item).map(|diff| {
+                (backend.diff)(&service, &item).map(|diff| {
                     let files = diff::models(&diff);
                     (Some((diff, files)), None)
                 })
             } else {
-                service.checks(&item).map(|checks| (None, Some(checks)))
+                (backend.checks)(&service, &item).map(|checks| (None, Some(checks)))
             }
         });
         cx.spawn(async move |this, cx| {
