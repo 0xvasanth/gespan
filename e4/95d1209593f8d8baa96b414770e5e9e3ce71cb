@@ -1,0 +1,28 @@
+crates/gespan-gpui/src/ui/mod.rs
+  s_ccdef1454d6646::t_dc39463dc8c868 1-3
+crates/gespan-gpui/src/ui/load/tests.rs
+  s_ccdef1454d6646::t_c0ba2a19bf056f 60-61
+  s_ccdef1454d6646::t_dc39463dc8c868 1-19,23-27,29-47,49-57,59,62-72,74-81,83-90,92-107,109-110,112-122,124-126
+  s_ccdef1454d6646::t_4f87b32f53da4e 20-22,28,48,58,73,82,91,108,111,123
+crates/gespan-gpui/src/ui/load.rs
+  s_ccdef1454d6646::t_dc39463dc8c868 1-67,69-73,75-111
+  s_ccdef1454d6646::t_8b23704f2e1d9b 68,74
+crates/gespan-gpui/src/main.rs
+  s_ccdef1454d6646::t_09f86b718d728c 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e495d1209593f8d8baa96b414770e5e9e3ce71cb",
+  "prompts": {},
+  "sessions": {
+    "s_ccdef1454d6646": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26a9558e-b841-4ad9-83a4-adf6fa762a41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
