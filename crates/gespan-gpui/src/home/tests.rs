@@ -423,3 +423,10 @@ fn layout_follows_the_content_width() {
         }
     );
 }
+
+/// Whether Home's clock is ticking, for the shell's page tests.
+impl Home {
+    pub(crate) fn ticking_for_test(&self) -> bool {
+        self.ticker.is_some()
+    }
+}

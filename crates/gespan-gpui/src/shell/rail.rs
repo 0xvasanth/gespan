@@ -10,9 +10,11 @@
 // A panic while drawing takes the whole app down, so render code here may
 // not index, slice, unwrap or expect.
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
+mod badges;
 use super::rail_plan::{self, Folder, FolderInput, FolderKind, Live};
 use super::session_groups::{PILOT_PREFIX, RenameTarget, toggle_group};
 use super::*;
+use crate::workspace::AppView;
 use gespan_core::session_groups::Entry;
 use gpui::{BoxShadow, Hsla, Stateful};
 
@@ -249,18 +251,6 @@ pub(super) fn automations_aria(going: usize, failing: usize) -> String {
     }
     parts.join(", ")
 }
-
-/// The Everywhere card's pages, in order, with their glyphs. Flows, Board
-/// and Notes join when Settings turns them on.
-const PAGES: [(&str, &str); 7] = [
-    ("Home", "home"),
-    ("My tasks", "circle-alert"),
-    ("Pull requests", "git-pull-request"),
-    ("Automations", "zap"),
-    ("Flows", "git-merge"),
-    ("Board", "kanban"),
-    ("Notes", "note"),
-];
 
 /// `.zone`: a rounded card on the rail. `tint` colours its border and fill,
 /// for the project card; without it, the neutral Everywhere card.
@@ -720,96 +710,31 @@ impl Shell {
     /// yellow count, Git with an unread dot, Automations with a run dot or
     /// a failed count.
     fn rail_page_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let flows_visible = crate::flows::visible(cx);
         let waiting = self.my_task_count(cx);
         let unread = self
             .inbox
             .as_ref()
             .map_or(0, |inbox| inbox.read(cx).unread_count());
         let (runs_going, runs_failing) = self.automation_state.rail_runs;
-        let open = self.app_view_label();
-        PAGES
+        let counts = badges::Counts {
+            waiting,
+            unread,
+            runs_going,
+            runs_failing,
+        };
+        let open = self.active_app_view;
+        AppView::ALL
             .into_iter()
-            .filter(|(label, _)| match *label {
-                "Notes" => self.workspace.preferences.notes,
-                "Automations" => self.workspace.sidebar_automations_visible,
-                "Flows" => flows_visible,
-                "Board" => self.workspace.preferences.board,
-                "Pull requests" => self.workspace.sidebar_inbox_visible,
-                _ => true,
-            })
-            .map(|(label, glyph)| {
-                let on = open == Some(label);
-                let aria: SharedString = match label {
-                    "My tasks" if waiting > 0 => format!("My tasks, {waiting} waiting").into(),
-                    "Pull requests" if unread > 0 => format!("Pull requests, {unread} new").into(),
-                    "Automations" => automations_aria(runs_going, runs_failing).into(),
-                    _ => label.into(),
-                };
+            .filter(|view| self.rail_shown(*view, cx))
+            .map(|view| {
+                let (label, glyph) = (view.label(), view.icon());
+                let on = open == Some(view);
                 let ink = rail_tint(label).unwrap_or_else(|| content(if on { 1. } else { 0.74 }));
-                let trailing: Option<AnyElement> = match label {
-                    "My tasks" if waiting > 0 => Some(
-                        div()
-                            .debug_selector(|| "sidebar-navigation-count-My tasks".into())
-                            .h(px(16.))
-                            .min_w(px(16.))
-                            .px(px(5.))
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(Hsla::from(rgb(WAIT)).opacity(0.22))
-                            .text_size(px(11.))
-                            .text_color(wait_ink())
-                            .child(waiting.to_string())
-                            .into_any_element(),
-                    ),
-                    "Pull requests" if unread > 0 => Some(
-                        div()
-                            .debug_selector(|| "sidebar-navigation-unread-Pull requests".into())
-                            .size(px(7.))
-                            .rounded_full()
-                            .bg(rail_tint("Pull requests").unwrap_or_else(accent_color))
-                            .into_any_element(),
-                    ),
-                    "Automations" if runs_going > 0 || runs_failing > 0 => Some(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .when(runs_going > 0, |d| {
-                                d.child(live_dot(Some(Live::Running)).debug_selector(|| {
-                                    "sidebar-navigation-running-Automations".into()
-                                }))
-                            })
-                            .when(runs_failing > 0, |d| {
-                                d.child(
-                                    div()
-                                        .debug_selector(|| {
-                                            "sidebar-navigation-failing-Automations".into()
-                                        })
-                                        .h(px(16.))
-                                        .min_w(px(16.))
-                                        .px(px(5.))
-                                        .rounded_full()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .bg(crate::glass::Tone::Bad.ink().opacity(0.22))
-                                        .text_size(px(11.))
-                                        .text_color(crate::glass::Tone::Bad.ink())
-                                        .child(runs_failing.to_string()),
-                                )
-                            })
-                            .into_any_element(),
-                    ),
-                    _ => None,
-                };
                 div()
                     .id(label)
                     .debug_selector(move || format!("sidebar-navigation-{label}"))
                     .role(Role::Button)
-                    .aria_label(aria)
+                    .aria_label(badges::aria(view, &counts))
                     .aria_selected(on)
                     .cursor_pointer()
                     .w_full()
@@ -825,8 +750,8 @@ impl Shell {
                     .when(on, selected)
                     .child(icon(glyph, 15.).flex_shrink_0().text_color(ink))
                     .child(div().flex_1().min_w_0().truncate().child(label))
-                    .children(trailing)
-                    .when(label == "Pull requests", |d| {
+                    .children(badges::trailing(view, &counts))
+                    .when(view == AppView::Inbox, |d| {
                         d.on_mouse_down(
                             MouseButton::Right,
                             cx.listener(|this, e: &gpui::MouseDownEvent, w, cx| {
@@ -840,16 +765,9 @@ impl Shell {
                             }),
                         )
                     })
-                    .on_click(cx.listener(move |this, _, window, cx| match label {
-                        "Home" => this.open_home(window, cx),
-                        "My tasks" => this.open_my_tasks(window, cx),
-                        "Pull requests" => this.open_inbox(window, cx),
-                        "Notes" => this.open_notes(window, cx),
-                        "Automations" => this.open_automations(window, cx),
-                        "Flows" => this.open_flows(window, cx),
-                        "Board" => this.open_board(window, cx),
-                        _ => (),
-                    }))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.open_page(view, window, cx)),
+                    )
                     .into_any_element()
             })
             .collect()

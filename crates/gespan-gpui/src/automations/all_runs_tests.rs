@@ -372,3 +372,10 @@ fn recent_runs_draws_the_feeds_rows(cx: &mut TestAppContext) {
     assert_eq!(rows[0].meta(false, false), "");
     assert_eq!(rows[0].title().1, "Nightly triage");
 }
+
+/// Whether the page thinks it is on screen, for the shell's page tests.
+impl Automations {
+    pub(crate) fn shown_for_test(&self) -> bool {
+        self.visible
+    }
+}

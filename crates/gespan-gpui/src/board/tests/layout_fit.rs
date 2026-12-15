@@ -218,3 +218,10 @@ fn a_long_one_word_title_wraps_in_the_drawer_from_its_first_letter(cx: &mut Test
         })
         .unwrap();
 }
+
+/// Whether the board thinks it is on screen, for the shell's page tests.
+impl crate::board::BoardView {
+    pub(crate) fn shown_for_test(&self) -> bool {
+        self.visible
+    }
+}

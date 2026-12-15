@@ -571,7 +571,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let prefs = &self.workspace.preferences;
-        let watching = self.window_active && self.app_view_label() == Some("Pull requests");
+        let watching = self.window_active && self.active_app_view == Some(AppView::Inbox);
         let notify = delivery::should_notify(
             prefs.notifications,
             self.notification_state.permission,
