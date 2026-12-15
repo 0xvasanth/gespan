@@ -402,11 +402,11 @@ max_lines = 1425
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox.rs"
-max_lines = 1813
+max_lines = 1730
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/checks.rs"
-max_lines = 1860
+max_lines = 1489
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/git_list.rs"
@@ -422,7 +422,7 @@ max_lines = 1090
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/ui.rs"
-max_lines = 3596
+max_lines = 3575
 
 [[rules]]
 path = "crates/gespan-gpui/src/input.rs"
