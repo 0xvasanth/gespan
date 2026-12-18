@@ -5,7 +5,7 @@
     "": {
       "name": "gespan-mobile",
       "dependencies": {
-        "@expo/ui": "~58.1.2",
+        "@expo/ui": "~59.0.1",
         "@hugeicons/core-free-icons": "^4.5.0",
         "@hugeicons/react-native": "^1.0.18",
         "@react-native-ai/apple": "^0.12.0",
@@ -299,7 +299,7 @@
 
     "@expo/sudo-prompt": ["@expo/sudo-prompt@9.3.2", "", {}, "sha512-HHQigo3rQWKMDzYDLkubN5WQOYXJJE2eNqIQC2axC2iO3mHdwnIR7FgZVvHWtBwAdzBgAP0ECp8KqS8TiMKvgw=="],
 
-    "@expo/ui": ["@expo/ui@58.1.2", "", { "dependencies": { "sf-symbols-typescript": "^2.1.0" }, "peerDependencies": { "@babel/core": "*", "expo": "*", "react": "*", "react-dom": "*", "react-native": "*", "react-native-worklets": "*" }, "optionalPeers": ["@babel/core", "react-dom", "react-native-worklets"] }, "sha512-NVtopj3sn39QH9DudfdEw2EZ+jXcl1az+Zn05W8VfZAWJdAbpVy7FWmR9kRvClM99XTcD14ag0kteI75LgvfnA=="],
+    "@expo/ui": ["@expo/ui@59.0.1", "", { "dependencies": { "sf-symbols-typescript": "^2.1.0" }, "peerDependencies": { "@babel/core": "*", "expo": "*", "react": "*", "react-dom": "*", "react-native": "*", "react-native-web": "*", "react-native-worklets": "*" }, "optionalPeers": ["@babel/core", "react-dom", "react-native-web", "react-native-worklets"] }, "sha512-XVHB+sMgsxDwChd4Gd6cbKUGtAuvi7pOmpIkUZIv5P0Btgw2ysGvatF+mcrTQmI9aTW1giQ3SjD/UmHvwCNmWw=="],
 
     "@expo/ws-tunnel": ["@expo/ws-tunnel@2.1.2", "", { "dependencies": { "2g": "^1.0.1", "fetch-nodeshim": "^0.4.12" }, "peerDependencies": { "ws": "^8.0.0" } }, "sha512-rL1m6Foo2nsgjT2FTXGJv29ctNopCfNxiP1TRntI4ZJt2+CVAi4S91+9eRHyoBdp/0sAM9XGFEt5poVaiHPziQ=="],
 
