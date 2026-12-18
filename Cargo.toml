@@ -61,7 +61,7 @@ objc2-web-kit = { version = "0.3", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false }
 p256 = "0.14"
 # Must match the parking_lot the vendored GPUI exposes in its API (0.12).
-parking_lot = "0.12"
+parking_lot = "0.13"
 petgraph = "0.8"
 proptest = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
