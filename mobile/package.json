@@ -3,7 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
-    "@expo/ui": "~58.1.2",
+    "@expo/ui": "~59.0.1",
     "@hugeicons/core-free-icons": "^4.5.0",
     "@hugeicons/react-native": "^1.0.18",
     "@react-native-ai/apple": "^0.12.0",
