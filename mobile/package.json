@@ -30,7 +30,7 @@
     "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
-    "expo-updates": "~58.0.23",
+    "expo-updates": "~59.0.0",
     "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",
     "react": "19.3.0",
