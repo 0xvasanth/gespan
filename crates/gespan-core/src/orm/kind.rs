@@ -104,7 +104,7 @@ impl Kind {
         }
     }
 
-    /// Registration point: SQL that Toasty's generated DDL cannot express,
+    /// Registration point: SQLite-only SQL that Toasty's generated DDL cannot express,
     /// run on every open after the migrations, on fresh and adopted files
     /// alike. Use it for what the hand-made tables had and Toasty drops:
     /// foreign-key cascades and CHECK rules (as triggers), partial and
@@ -112,7 +112,7 @@ impl Kind {
     /// idempotent (`CREATE TRIGGER IF NOT EXISTS`, `CREATE INDEX IF NOT
     /// EXISTS`). To change one, add it under a new name and drop the old one
     /// here (`DROP TRIGGER IF EXISTS`).
-    pub(crate) fn constraints(self) -> &'static [&'static str] {
+    pub fn constraints(self) -> &'static [&'static str] {
         match self {
             Kind::Gespan => {
                 static GESPAN: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
