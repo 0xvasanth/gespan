@@ -87,7 +87,7 @@ fn selected(window: WindowHandle<MyTasks>, visual: &mut VisualTestContext) -> Op
 }
 
 #[gpui::test]
-fn rows_are_grouped_by_age_with_the_longest_wait_first(cx: &mut TestAppContext) {
+fn waiting_rows_sit_under_waiting_on_you_longest_wait_first(cx: &mut TestAppContext) {
     let (window, mut visual) = page(cx);
     show(
         window,
@@ -99,16 +99,13 @@ fn rows_are_grouped_by_age_with_the_longest_wait_first(cx: &mut TestAppContext) 
             task("d", Kind::Question, "/work/api", 20),
         ],
     );
-    // The age groups follow the filter's WAITING choices, oldest first, and
-    // each holds only the rows of its age, longest wait first.
     let order = [
-        "my-tasks-group-8h",
+        "my-tasks-group-waiting",
         "my-tasks-row-c",
-        "my-tasks-group-1h",
         "my-tasks-row-b",
-        "my-tasks-group-recent",
         "my-tasks-row-d",
         "my-tasks-row-a",
+        "my-tasks-footer",
     ];
     for pair in order.windows(2) {
         assert!(
@@ -119,31 +116,12 @@ fn rows_are_grouped_by_age_with_the_longest_wait_first(cx: &mut TestAppContext) 
         );
     }
     assert_eq!(selected(window, &mut visual).as_deref(), Some("c"));
-}
-
-#[gpui::test]
-fn an_age_group_with_no_tasks_has_no_label(cx: &mut TestAppContext) {
-    let (window, mut visual) = page(cx);
-    show(
-        window,
-        &mut visual,
-        vec![
-            task("a", Kind::Question, "/work/web", 5),
-            task("b", Kind::Approval, "/work/api", 90),
-        ],
+    // Nothing answered today: no second section.
+    assert!(
+        visual
+            .debug_bounds("my-tasks-group-answered-today")
+            .is_none()
     );
-    assert!(visual.debug_bounds("my-tasks-group-1h").is_some());
-    assert!(visual.debug_bounds("my-tasks-group-recent").is_some());
-    assert!(visual.debug_bounds("my-tasks-group-8h").is_none());
-}
-
-#[test]
-fn ages_split_where_the_wait_filter_does() {
-    use super::list::age_group;
-    assert_eq!(age_group(59 * MINUTE).0, "recent");
-    assert_eq!(age_group(60 * MINUTE).0, "1h");
-    assert_eq!(age_group(8 * 60 * MINUTE - 1).0, "1h");
-    assert_eq!(age_group(8 * 60 * MINUTE).0, "8h");
 }
 
 #[test]
@@ -407,7 +385,76 @@ fn scrolling_up_at_the_top_loads_one_page_per_gesture(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_row_names_its_agent_after_its_kind_and_a_flow_step_does_not(cx: &mut TestAppContext) {
+fn todays_answers_follow_the_waiting_ones_and_open_on_answered(cx: &mut TestAppContext) {
+    let (window, mut visual) = page(cx);
+    window
+        .update(&mut visual, |view, _, cx| {
+            let answered = |key: &str, closed: u64, status| {
+                let mut record = task(key, Kind::FlowApproval, "/work/web", 30).record(cx);
+                record.status = status;
+                record.answer = Some("Approved".into());
+                record.closed_at = Some(closed);
+                record
+            };
+            use gespan_core::tasks::Status;
+            view.past = vec![
+                answered("today", NOW - 5 * MINUTE, Status::Answered),
+                // Withdrawn with no answer: not an answer.
+                answered("gone", NOW - 6 * MINUTE, Status::Withdrawn),
+            ];
+        })
+        .unwrap();
+    show(
+        window,
+        &mut visual,
+        vec![task("w", Kind::Question, "/work/api", 5)],
+    );
+    let order = [
+        "my-tasks-group-waiting",
+        "my-tasks-row-w",
+        "my-tasks-group-answered-today",
+        "my-tasks-past-today",
+    ];
+    for pair in order.windows(2) {
+        assert!(top(&mut visual, pair[0]) < top(&mut visual, pair[1]));
+    }
+    assert!(visual.debug_bounds("my-tasks-past-gone").is_none());
+    // The waiting task stays the one answered here.
+    assert_eq!(selected(window, &mut visual).as_deref(), Some("w"));
+    click(&mut visual, "my-tasks-past-today");
+    let (tab, past) = window
+        .read_with(&visual, |view, _| (view.tab, view.past_selected.clone()))
+        .unwrap();
+    assert_eq!(tab, Tab::Answered);
+    assert_eq!(past.as_deref(), Some("today"));
+}
+
+#[gpui::test]
+fn only_answers_closed_since_midnight_count_as_today(cx: &mut TestAppContext) {
+    use gespan_core::tasks::Status;
+    let records = cx.update(|cx| {
+        [
+            (1_000, Status::Answered),
+            (999, Status::Answered),
+            (2_000, Status::Withdrawn),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(ix, (closed, status))| {
+            let mut record = task(&ix.to_string(), Kind::Question, "/w", 1).record(cx);
+            record.closed_at = Some(closed);
+            record.status = status;
+            record
+        })
+        .collect::<Vec<_>>()
+    });
+    let today = super::list::answered_since(records.iter().collect(), 1_000);
+    let keys: Vec<&str> = today.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(keys, ["0"], "the one closed at midnight, answered");
+}
+
+#[gpui::test]
+fn a_row_leads_with_its_project_and_names_the_agent_that_asked(cx: &mut TestAppContext) {
     let (window, mut visual) = page(cx);
     let mut asked = task("a", Kind::Approval, "/work/web", 5);
     asked.agent = Some("Claude Code".into());
@@ -416,12 +463,16 @@ fn a_row_names_its_agent_after_its_kind_and_a_flow_step_does_not(cx: &mut TestAp
         &mut visual,
         vec![asked, task("f", Kind::FlowApproval, "/work/web", 3)],
     );
-    let pill = visual.debug_bounds("my-tasks-agent-a").expect("agent pill");
-    let row = visual.debug_bounds("my-tasks-row-a").unwrap();
-    assert!(row.contains(&pill.origin), "the pill sits in its own row");
-    assert!(pill.size.height <= px(22.));
-    // A Flow step's kind already says Flow: no second pill.
-    assert!(visual.debug_bounds("my-tasks-agent-f").is_none());
+    assert!(visual.debug_bounds("my-tasks-row-a").is_some());
+    assert_eq!(
+        super::list::origin_line("/work/web", Some("Claude Code"), "Session a"),
+        "web \u{b7} Claude Code \u{b7} Session a"
+    );
+    // A Flow step has no agent to name.
+    assert_eq!(
+        super::list::origin_line("/work/web", None, "Nightly"),
+        "web \u{b7} Nightly"
+    );
 }
 
 #[test]
@@ -472,6 +523,63 @@ fn a_draft_review_is_answered_from_its_card(cx: &mut TestAppContext) {
         [("run-7".to_owned(), true), ("run-7".to_owned(), false)],
         "Submit submits and Keep as draft keeps it, for the run that left it"
     );
+}
+
+#[gpui::test]
+fn j_and_k_move_and_a_number_picks_that_answer(cx: &mut TestAppContext) {
+    let (window, mut visual) = page(cx);
+    show(
+        window,
+        &mut visual,
+        vec![
+            task("a", Kind::FlowApproval, "/work/web", 9),
+            task("b", Kind::FlowApproval, "/work/web", 5),
+        ],
+    );
+    let decided = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = decided.clone();
+    let _sub = window
+        .update(&mut visual, |view, window, cx| {
+            view.focus.focus(window, cx);
+            cx.subscribe(&cx.entity(), move |_, _, event: &Event, _| {
+                if let Event::FlowDecide { run, approved, .. } = event {
+                    seen.borrow_mut().push((run.clone(), *approved));
+                }
+            })
+        })
+        .unwrap();
+    assert_eq!(selected(window, &mut visual).as_deref(), Some("a"));
+    visual.simulate_keystrokes("j");
+    assert_eq!(
+        selected(window, &mut visual).as_deref(),
+        Some("b"),
+        "J moves on"
+    );
+    visual.simulate_keystrokes("k");
+    assert_eq!(
+        selected(window, &mut visual).as_deref(),
+        Some("a"),
+        "K moves back"
+    );
+    // A Flow step numbers Approve 1 and Reject 2; there is no third, and a
+    // modified digit is not an answer.
+    visual.simulate_keystrokes("3 cmd-1");
+    assert!(
+        decided.borrow().is_empty(),
+        "moving and stray keys answer nothing"
+    );
+    visual.simulate_keystrokes("2");
+    assert_eq!(*decided.borrow(), [("a".to_owned(), false)]);
+    assert!(visual.debug_bounds("my-tasks-answers").is_some());
+    // While the note has focus the keys are typing, not answers.
+    window
+        .update(&mut visual, |view, window, cx| {
+            view.note.focus_handle(cx).focus(window, cx)
+        })
+        .unwrap();
+    visual.simulate_keystrokes("1 j");
+    assert_eq!(decided.borrow().len(), 1);
+    assert_eq!(selected(window, &mut visual).as_deref(), Some("a"));
 }
 
 /// The bounds of `selector` as (left, right, width).
@@ -615,8 +723,8 @@ fn a_long_queue_lays_out_only_the_rows_on_screen(cx: &mut TestAppContext) {
     let queue = window
         .read_with(&visual, |view, _| view.queue().len())
         .unwrap();
-    // Two age groups' labels and every task.
-    assert_eq!(queue, 302);
+    // The section's label and every task.
+    assert_eq!(queue, 301);
     let laid_out = (0..300)
         .filter(|i| {
             let selector: &'static str = Box::leak(format!("my-tasks-row-t{i}").into_boxed_str());
@@ -637,14 +745,14 @@ fn stepping_to_a_row_off_screen_scrolls_it_into_view(cx: &mut TestAppContext) {
         .map(|i| task(&format!("t{i}"), Kind::Question, "/work/web", 100 - i))
         .collect();
     show(window, &mut visual, tasks);
-    // The list opens at the top: the first group and the selected row show.
-    assert!(visual.debug_bounds("my-tasks-group-1h").is_some());
+    // The list opens at the top: the section label and the selected row show.
+    assert!(visual.debug_bounds("my-tasks-group-waiting").is_some());
     assert!(visual.debug_bounds("my-tasks-row-t0").is_some());
     assert!(visual.debug_bounds("my-tasks-row-t59").is_none());
     // Stepping to the next row, already on screen, leaves the list put.
     click(&mut visual, "my-tasks-next");
     assert_eq!(selected(window, &mut visual).as_deref(), Some("t1"));
-    assert!(visual.debug_bounds("my-tasks-group-1h").is_some());
+    assert!(visual.debug_bounds("my-tasks-group-waiting").is_some());
     click(&mut visual, "my-tasks-prev");
     // Back from the first task wraps to the last, at the bottom of the list.
     click(&mut visual, "my-tasks-prev");
@@ -723,7 +831,8 @@ fn an_empty_queue_keeps_its_shape_with_placeholder_rows(cx: &mut TestAppContext)
         );
         assert!(f32::from(ghost.left()) >= queue_left && f32::from(ghost.right()) <= queue_right);
         assert!(
-            (f32::from(ghost.size.height) + 4. - 97.).abs() < 1.,
+            // A Waiting row: a title and a line, no pills.
+            (f32::from(ghost.size.height) + 4. - 68.).abs() < 1.,
             "{selector} is a row's height, not {}",
             ghost.size.height
         );

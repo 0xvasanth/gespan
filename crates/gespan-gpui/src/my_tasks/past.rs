@@ -413,7 +413,11 @@ impl MyTasks {
                             .child(glass::status(word, tone)),
                     ),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.select_past(key.clone(), cx)))
+            // From Waiting's "Answered today", the answer opens on Answered.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_tab(Tab::Answered, cx);
+                this.select_past(key.clone(), cx)
+            }))
             .into_any_element()
     }
 

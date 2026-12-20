@@ -1,6 +1,10 @@
 //! The queue column: the page header, the Waiting / Answered / Decisions
-//! control, search and filter, and the tasks as glass rows grouped by how
-//! long they have waited.
+//! control, search and filter, the tasks as glass rows (on Waiting, what
+//! waits on you and then what you answered today), and the keys hint.
+//!
+//! This column is the page's side list. When the shared `SideCard` lands
+//! (`ui/side_card.rs`), `list_column` is what moves behind its `SideList`:
+//! the sections, rows and selection already live here alone.
 use super::*;
 use crate::glass::{self, Tone};
 use gpui::{AnyElement, BoxShadow, Div, FontWeight, Hsla, Role, SharedString, Stateful, list, px};
@@ -28,14 +32,11 @@ pub(super) fn queue_width(page_width: f32) -> f32 {
 pub(super) fn compact_tabs(page_width: f32) -> bool {
     queue_width(page_width) < FULL_TABS_WIDTH
 }
-/// A Waiting or Answered row's height with its gap: 12pt padding and a
-/// 1pt edge each side around a title, a line and the pills.
+/// An Answered row's height with its gap: 12pt padding and a 1pt edge
+/// each side around a title, a line and the pills.
 const ROW_HEIGHT_HINT: f32 = 97.;
-/// A decision row has no pills.
-const DECISION_ROW_HEIGHT_HINT: f32 = 68.;
-/// A task waiting this long is in the "Over 1 hour" group.
-const LONG_WAIT_MS: u64 = 60 * 60 * 1000;
-const EIGHT_HOURS_MS: u64 = 8 * LONG_WAIT_MS;
+/// A Waiting or decision row has no pills: a title and a line.
+const SHORT_ROW_HEIGHT_HINT: f32 = 68.;
 
 /// A kind's mark in the list and on the card.
 pub(super) fn kind_icon(kind: Kind) -> &'static str {
@@ -87,23 +88,6 @@ pub(super) fn pill_highlight() -> BoxShadow {
     BoxShadow::new(px(0.), px(1.), white(if is_light() { 0.9 } else { 0.06 })).inset()
 }
 
-/// The agent a task comes from, as a small pill after its kind.
-pub(super) fn agent_pill(name: String) -> Div {
-    div()
-        .h(px(22.))
-        .px(px(11.))
-        .rounded_full()
-        .bg(glass::fill())
-        .border_1()
-        .border_color(glass::edge())
-        .shadow(vec![pill_highlight()])
-        .flex()
-        .items_center()
-        .text_size(px(11.))
-        .text_color(content(0.64))
-        .child(name)
-}
-
 /// The square a kind's mark sits on, at the start of a row or the card.
 pub(super) fn tile(kind: Kind, side: f32) -> Div {
     div()
@@ -148,18 +132,6 @@ pub(super) fn waited_long(ms: u64) -> String {
             0 => format!("{}d", minutes / 1440),
             h => format!("{}d {h}h", minutes / 1440),
         },
-    }
-}
-
-/// The age group a wait falls in, as the filter's WAITING choices name
-/// them: its selector suffix and its label.
-pub(super) fn age_group(wait_ms: u64) -> (&'static str, &'static str) {
-    if wait_ms >= EIGHT_HOURS_MS {
-        ("8h", "Over 8 hours")
-    } else if wait_ms >= LONG_WAIT_MS {
-        ("1h", "Over 1 hour")
-    } else {
-        ("recent", "Recent")
     }
 }
 
@@ -329,6 +301,81 @@ pub(super) fn row_line(text: String) -> Div {
         .child(text)
 }
 
+/// The Waiting tab's sections, in order (V3 Tasks, variant A): what waits
+/// on you, then what you answered today, so the list shows both at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Section {
+    WaitingOnYou,
+    AnsweredToday,
+}
+
+impl Section {
+    pub(super) const ALL: [Section; 2] = [Section::WaitingOnYou, Section::AnsweredToday];
+
+    /// Its label's selector suffix and its words.
+    pub(super) fn facts(self) -> (&'static str, &'static str) {
+        match self {
+            Section::WaitingOnYou => ("waiting", "Waiting on you"),
+            Section::AnsweredToday => ("answered-today", "Answered today"),
+        }
+    }
+}
+
+/// Answers from today the Waiting tab lists under its own; the rest are a
+/// click away on Answered.
+pub(super) const ANSWERED_TODAY_ROWS: usize = 5;
+
+/// The letter tile that leads a row: the project's first letter.
+pub(super) fn project_mark(project: &str) -> Div {
+    let name = super::project_display(project);
+    let letter: String = name
+        .chars()
+        .next()
+        .map(|c| c.to_lowercase().collect())
+        .unwrap_or_default();
+    div()
+        .size(px(28.))
+        .flex_shrink_0()
+        .rounded(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(glass::fill())
+        .border_1()
+        .border_color(glass::edge())
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(content(0.75))
+        .child(letter)
+}
+
+/// A row's second line: the project, the agent that asked, then where it
+/// was asked ("gespan · Claude Code · Build the glass Home").
+pub(super) fn origin_line(project: &str, agent: Option<&str>, source: &str) -> String {
+    [
+        Some(super::project_display(project).as_str()),
+        agent,
+        Some(source),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ")
+}
+
+/// The records answered (not withdrawn) at or after `since`, in order.
+pub(super) fn answered_since(records: Vec<&TaskRecord>, since: u64) -> Vec<&TaskRecord> {
+    records
+        .into_iter()
+        .filter(|record| record.status == gespan_core::tasks::Status::Answered)
+        .filter(|record| record.closed_at.is_some_and(|at| at >= since))
+        .collect()
+}
+
+/// The hint along the bottom of the list.
+pub(super) const LIST_FOOTER: &str = "J / K to move \u{b7} answering opens the next one";
+
 /// One entry in the queue: a group label, or a row by the key of what it
 /// shows. The list keeps only these; a row's element is built when the row
 /// scrolls into view, so a long Answered list costs only what is on screen.
@@ -345,37 +392,55 @@ pub(super) enum QueueRow {
 }
 
 impl MyTasks {
-    /// The Waiting tab's queue, grouped by age, and the row selected.
+    /// The Waiting tab's queue, one run of rows per [`Section`], and the
+    /// row selected.
     fn waiting_queue(&self, cx: &gpui::App) -> (Vec<QueueRow>, Option<QueueRow>) {
         let shown = self.visible(cx);
         let selected = self
             .selected_in(&shown)
             .map(|t| QueueRow::Waiting(t.key.clone()));
         let mut rows = Vec::new();
-        let mut group = None;
-        // `visible` is longest wait first, so each age group is one run.
-        for task in &shown {
-            let (id, label) = age_group(self.now_ms.saturating_sub(task.since_ms));
-            if group != Some(id) {
-                rows.push(QueueRow::Group {
-                    selector: format!("my-tasks-group-{id}"),
-                    label: label.into(),
-                    first: group.is_none(),
-                });
-                group = Some(id);
+        for section in Section::ALL {
+            let entries: Vec<QueueRow> = match section {
+                // `visible` is longest wait first.
+                Section::WaitingOnYou => shown
+                    .iter()
+                    .map(|task| QueueRow::Waiting(task.key.clone()))
+                    .collect(),
+                Section::AnsweredToday => self
+                    .answered_today(cx)
+                    .into_iter()
+                    .take(ANSWERED_TODAY_ROWS)
+                    .map(|record| QueueRow::Past(record.key.clone()))
+                    .collect(),
+            };
+            if entries.is_empty() {
+                continue;
             }
-            rows.push(QueueRow::Waiting(task.key.clone()));
+            let (id, label) = section.facts();
+            rows.push(QueueRow::Group {
+                selector: format!("my-tasks-group-{id}"),
+                label: label.into(),
+                first: rows.is_empty(),
+            });
+            rows.extend(entries);
         }
         (rows, selected)
+    }
+
+    /// Requests answered since midnight that search and filters leave,
+    /// newest first.
+    fn answered_today(&self, cx: &gpui::App) -> Vec<&TaskRecord> {
+        let midnight = crate::home::day_start(self.now_ms as i64, 0).max(0) as u64;
+        answered_since(self.visible_past(cx), midnight)
     }
 
     fn waiting_row(&self, task: &TaskItem, on: bool, cx: &mut Context<Self>) -> AnyElement {
         let key = task.key.clone();
         let wait = self.now_ms.saturating_sub(task.since_ms);
-        let (word, tone) = kind_status(task.kind);
         task_row(format!("my-tasks-row-{}", task.key), on)
             .aria_label(SharedString::from(task.headline.clone()))
-            .child(tile(task.kind, 32.))
+            .child(project_mark(&task.project))
             .child(
                 div()
                     .flex_1()
@@ -387,22 +452,11 @@ impl MyTasks {
                         task.headline.clone(),
                         Some((waited(wait), faint())),
                     ))
-                    .child(row_line(format!(
-                        "{} \u{b7} {}",
-                        task.source_label,
-                        super::project_display(&task.project)
-                    )))
-                    .child(
-                        div()
-                            .mt(px(4.))
-                            .flex()
-                            .gap(px(6.))
-                            .child(glass::status(word, tone))
-                            .children(task.agent.clone().map(|name| {
-                                let selector = format!("my-tasks-agent-{}", task.key);
-                                agent_pill(name).debug_selector(move || selector.clone())
-                            })),
-                    ),
+                    .child(row_line(origin_line(
+                        &task.project,
+                        task.agent.as_deref(),
+                        &task.source_label,
+                    ))),
             )
             .on_click(cx.listener(move |this, _, _, cx| this.select(&key, cx)))
             .into_any_element()
@@ -452,10 +506,13 @@ impl MyTasks {
         // Rows not yet measured count at a typical row's height, so
         // revealing one far down lands on it rather than short of it.
         let hint = px(match self.tab {
-            Tab::Waiting | Tab::Answered => ROW_HEIGHT_HINT,
-            Tab::Decisions => DECISION_ROW_HEIGHT_HINT,
+            Tab::Answered => ROW_HEIGHT_HINT,
+            Tab::Waiting | Tab::Decisions => SHORT_ROW_HEIGHT_HINT,
         });
-        if rows != self.queue || self.queue_tab != self.tab {
+        // A tab switch lands on a list already laid out, so its selection can
+        // be revealed straight away.
+        let switched = self.queue_tab != self.tab;
+        if rows != self.queue || switched {
             let top = self.queue_state.logical_scroll_top();
             self.queue_state.reset_with_uniform_height(rows.len(), hint);
             if self.queue_tab == self.tab {
@@ -466,7 +523,7 @@ impl MyTasks {
         }
         if selected != self.queue_selected {
             // Not on the first render: the list has no height to reveal in.
-            if self.queue_selected.is_some()
+            if (self.queue_selected.is_some() || switched)
                 && let Some(ix) = selected
                     .as_ref()
                     .and_then(|row| self.queue.iter().position(|r| r == row))
@@ -622,10 +679,13 @@ impl MyTasks {
                     .flex()
                     .flex_col()
                     .gap(px(14.))
-                    .child(glass::page_header(
-                        "Tasks",
-                        "Everything your agents are waiting on you for.",
-                    ))
+                    .child(
+                        div()
+                            .text_size(px(20.))
+                            .line_height(px(26.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Tasks"),
+                    )
                     .child(div().flex().child(self.tab_control(cx)))
                     .child(tools),
             )
@@ -645,7 +705,8 @@ impl MyTasks {
                     .flex()
                     .flex_col()
                     .when_some(empty, |d, text| {
-                        d.child(ghost_rows(text, self.tab != Tab::Decisions))
+                        // Only Answered rows carry the status pills.
+                        d.child(ghost_rows(text, self.tab == Tab::Answered))
                     })
                     .when(empty.is_none(), |d| {
                         d.child(
@@ -658,6 +719,21 @@ impl MyTasks {
                         )
                     }),
             )
+            // J and K move through what waits; the other tabs have no keys.
+            .when(self.tab == Tab::Waiting, |d| {
+                d.child(
+                    div()
+                        .debug_selector(|| "my-tasks-footer".into())
+                        .flex_shrink_0()
+                        .px(px(18.))
+                        .py(px(10.))
+                        .border_t_1()
+                        .border_color(glass::hairline())
+                        .text_size(px(11.5))
+                        .text_color(faint())
+                        .child(LIST_FOOTER),
+                )
+            })
             .into_any_element()
     }
 }
