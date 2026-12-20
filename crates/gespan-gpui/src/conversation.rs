@@ -7,6 +7,7 @@ mod btw;
 mod commands;
 mod continue_outside;
 pub(crate) use continue_outside::ContinueOutside;
+mod composer_bar;
 pub(crate) mod composer_card;
 pub(crate) mod composer_features;
 mod composer_shelf;
@@ -20,6 +21,7 @@ pub(crate) mod git_actions;
 mod history;
 mod hold;
 mod orchestration_card;
+pub(crate) mod overview;
 pub(crate) use browser::BrowserTabOpened;
 pub(crate) use hold::HoldChanged;
 mod browser;
@@ -3364,7 +3366,7 @@ impl Conversation {
     }
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn composer(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let radius = 12.;
+        let radius = 16.;
         let command = if self.follow_ups.draft_selected {
             Some(input::Command::Draft)
         } else if self.settings.orchestrator {
@@ -3398,8 +3400,6 @@ impl Conversation {
                 cx,
             )
         });
-        let kind = Kind::from_id(&self.summary.provider);
-        let no_agent = self.no_agent_hint(cx);
         let menu: Vec<_> = self
             .menu
             .as_ref()
@@ -3541,142 +3541,8 @@ impl Conversation {
                             .pb(px(14.))
                             .child(self.completion.clone()),
                     )
-                    .child(
-                        div()
-                            .debug_selector(|| "composer-toolbar".into())
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .px_2()
-                            .pb(px(10.))
-                            .child(
-                                tool_pill("composer-add", "Add files or choose a mode")
-                                    .aria_expanded(self.menu_is(ComposerMenu::Add))
-                                    .when(self.menu_is(ComposerMenu::Add), |d| d.bg(content(0.2)))
-                                    .child(self.add_anchor.probe())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.toggle_menu(ComposerMenu::Add, window, cx)
-                                    }))
-                                    .w(px(26.))
-                                    .justify_center()
-                                    .text_color(content(0.5))
-                                    .child(
-                                        icon("plus", 14.)
-                                            .text_color(content(0.5))
-                                            .group_hover("composer-add", |s| {
-                                                s.text_color(content(1.))
-                                            }),
-                                    ),
-                            )
-                            .child(dictation::mic_button(
-                                &self.dictation,
-                                &self.input,
-                                dictation::MicStyle::Pill,
-                                cx,
-                            ))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .child(
-                                        tool_pill("composer-model", "Model")
-                                            .debug_selector(|| "composer-model".into())
-                                            .when_some(no_agent, |d, hint| {
-                                                d.aria_description(hint)
-                                                    .opacity(0.5)
-                                                    .tooltip(move |_, cx| {
-                                                        cx.new(|_| HintTooltip(hint)).into()
-                                                    })
-                                            })
-                                            .min_w_0()
-                                            .max_w(px(220.))
-                                            .flex_shrink(1.)
-                                            .aria_label(format!(
-                                                "{}, {}{}",
-                                                kind.label(),
-                                                self.model_label(),
-                                                trigger_effort
-                                                    .as_ref()
-                                                    .map(|effort| format!(", effort {effort}"))
-                                                    .unwrap_or_default()
-                                            ))
-                                            .child(self.model_anchor.probe())
-                                            .aria_expanded(self.menu_is(ComposerMenu::Model) || self.menu_is(ComposerMenu::Recent) || self.pilot_ui.models.is_some())
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                // Disabled: it leads to where a CLI is set up.
-                                                if this.no_agent_hint(cx).is_some() {
-                                                    this.open_agent_settings(window, cx);
-                                                } else {
-                                                    this.toggle_menu(ComposerMenu::Model, window, cx)
-                                                }
-                                            }))
-                                            .on_mouse_down(
-                                                MouseButton::Right,
-                                                cx.listener(|this, _, window, cx| {
-                                                    cx.stop_propagation();
-                                                    this.open_recent_models(window, cx)
-                                                }),
-                                            )
-                                            .child(provider_icon(&self.summary.provider, 16.))
-                                            .child(pill_label(self.model_label()))
-                                            .when_some(trigger_effort, |d, effort| {
-                                                d.child(
-                                                    div()
-                                                        .debug_selector(|| "composer-model-effort".into())
-                                                        .flex_shrink_0()
-                                                        .text_size(px(11.))
-                                                        .text_color(content(0.5))
-                                                        .child(effort),
-                                                )
-                                            })
-                                            .child(icon("chevron-down", 12.)),
-                                    )
-                                    .children(controls)
-                                    .child(
-                                        tool_pill("composer-access", "Access")
-                                            .aria_label(format!(
-                                                "Access, {}",
-                                                self.settings.access.label()
-                                            ))
-                                            .aria_expanded(self.menu_is(ComposerMenu::Access))
-                                            .child(self.access_anchor.probe())
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.toggle_menu(ComposerMenu::Access, window, cx)
-                                            }))
-                                            .child(
-                                                icon(
-                                                    match self.settings.access {
-                                                        AccessMode::FullAccess => "shield-alert",
-                                                        AccessMode::AutoAcceptEdits => {
-                                                            "pencil-edit"
-                                                        }
-                                                        AccessMode::Auto => "sparkles",
-                                                        _ => "square-lock",
-                                                    },
-                                                    14.,
-                                                )
-                                                .text_color(
-                                                    if self.settings.access
-                                                        == AccessMode::FullAccess
-                                                    {
-                                                        tint(AMBER_400, 0.9)
-                                                    } else {
-                                                        content(1.)
-                                                    },
-                                                ),
-                                            )
-                                            .child(pill_label(self.settings.access.label()))
-                                            .child(icon("chevron-down", 12.)),
-                                    )
-                                    .children(self.browser_pill(cx)),
-                            )
-                            .child(self.action(has_value, window, cx)),
-                    )
-                    .children(self.attachment_drop_overlay(12.)),
+                    .child(self.composer_toolbar(has_value, trigger_effort, controls, window, cx))
+                    .children(self.attachment_drop_overlay(radius)),
             )
             .children(runner.map(|runner| {
                 runner.cached(crate::composer_runner::Runner::placement())
@@ -3812,6 +3678,7 @@ impl Conversation {
                         })),
                 )
             })
+            .child(self.access_trigger(cx))
             .child(
                 div()
                     .ml_auto()
@@ -3853,6 +3720,7 @@ impl Conversation {
                             )
                         },
                     )
+                    .children(self.send_keys_hint())
                     .children(self.watch_chip(cx))
                     .children(self.continue_chip(cx))
                     .when(show_context, |d| {
@@ -4259,7 +4127,7 @@ mod composer_motion_tests {
                                 .painted_quads()
                                 .into_iter()
                                 .find(|quad| {
-                                    (quad.corner_radii.top_left.0 / scale - 11.).abs() < 0.1
+                                    (quad.corner_radii.top_left.0 / scale - 15.).abs() < 0.1
                                         && quad.background.as_solid() == Some(content(0.03))
                                         && (quad.bounds.size.width.0 / scale
                                             - f32::from(composer.size.width))
@@ -4319,7 +4187,7 @@ mod composer_motion_tests {
                     .painted_quads()
                     .into_iter()
                     .find(|q| {
-                        (q.corner_radii.top_left.0 / w.scale_factor() - 12.).abs() < 0.1
+                        (q.corner_radii.top_left.0 / w.scale_factor() - 16.).abs() < 0.1
                             && q.bounds.size.width.0 / w.scale_factor() > 500.
                     })
                     .expect("the composer box must be painted at its animated position");

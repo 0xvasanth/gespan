@@ -122,6 +122,7 @@ impl Shell {
                     )
                 }),
         )
+        .children(self.chat_head_tools(&here, cx))
         .child(self.page_head_tools(&here, cx))
         .child(self.panel_toggle(cx))
         .into_any_element()

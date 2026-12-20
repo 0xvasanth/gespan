@@ -1,6 +1,7 @@
 //! Shared provider accounts, identities and per-account subscription snapshots.
 pub(crate) mod chat_signin;
 mod masked;
+pub(crate) mod plan;
 pub(crate) mod resets;
 mod signin;
 pub(crate) mod ui;
@@ -25,7 +26,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-
 pub(crate) struct Shared(pub Entity<Accounts>);
 impl Global for Shared {}
 pub(crate) fn get(cx: &App) -> Option<Entity<Accounts>> {

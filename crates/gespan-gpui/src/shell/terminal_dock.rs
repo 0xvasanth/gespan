@@ -1214,7 +1214,7 @@ mod tests {
                 let panel = shell.right_panel.clone().unwrap();
                 assert_eq!(panel.read(cx).tab(), RightTab::Terminal);
                 assert_eq!(
-                    panel.read(cx).tabs(),
+                    panel.read(cx).tabs(cx)[1..],
                     [
                         RightTab::Files,
                         RightTab::Terminal,
@@ -1270,7 +1270,7 @@ mod tests {
                 shell.apply_preferences(cx);
                 let panel = shell.right_panel.clone().unwrap();
                 assert_eq!(panel.read(cx).tab(), RightTab::Files);
-                assert!(!panel.read(cx).tabs().contains(&RightTab::Terminal));
+                assert!(!panel.read(cx).tabs(cx).contains(&RightTab::Terminal));
                 shell.toggle_terminal(window, cx);
                 assert!(shell.workspace.docks[&shell.workspace.project].open);
                 shell.toggle_terminal(window, cx);
