@@ -275,6 +275,7 @@ impl Shell {
                     // Centred on the panel's own border, inside the card's.
                     .child(self.right_panel_edge(cx).left(px(-1.5)))
             });
+        let lead = self.page_side_frame(false, cx);
         let footer = self.footer_row(cx);
         vec![
             div()
@@ -338,6 +339,7 @@ impl Shell {
                                 .min_h_0()
                                 .flex()
                                 .gap(px(self.side_card_gap()))
+                                .children(lead)
                                 .child(card)
                                 .children(side),
                         )
@@ -361,6 +363,39 @@ impl Shell {
             return 0.;
         }
         PANEL_GAP * (self.right_drawn / full).clamp(0., 1.)
+    }
+    /// A page's list, in its own card before the content card (V3); boxy
+    /// draws it as a column before the workspace. With the sidebar closed,
+    /// the window's navigation floats over the corner, so the list starts
+    /// below it.
+    fn page_side_frame(&self, boxy: bool, cx: &gpui::App) -> Option<gpui::Div> {
+        let list = self.page_side_card(cx)?;
+        let closed = 1. - self.sidebar_fraction;
+        let frame = div().h_full().flex_shrink_0().flex();
+        Some(if boxy {
+            frame
+                .debug_selector(|| "boxy-page-side".into())
+                .pt(px(TITLE_BAR_HEIGHT * closed))
+                .border_r_1()
+                .border_color(crate::right_panel::stroke())
+                .child(list)
+        } else {
+            frame
+                .mr(px(PANEL_GAP))
+                .pt(px((TITLE_BAR_HEIGHT - PANEL_TOP_GAP) * closed))
+                .child(
+                    div()
+                        .debug_selector(|| "rounded-page-side".into())
+                        .h_full()
+                        .flex()
+                        .overflow_hidden()
+                        .bg(inset_pane_fill())
+                        .rounded(px(CARD_RADIUS))
+                        .border_1()
+                        .border_color(content(0.08))
+                        .child(list),
+                )
+        })
     }
     /// The page header, drawn cached: it redraws when what it names does.
     fn page_head_frame(&self) -> AnyElement {
@@ -421,6 +456,7 @@ impl Shell {
             .bg(pane_fill())
             .child(head)
             .child(div().flex_1().min_h_0().flex().child(main).children(panel));
+        let lead = self.page_side_frame(true, cx);
         div()
             .flex_1()
             .min_h_0()
@@ -462,6 +498,7 @@ impl Shell {
                         ),
                 )
             })
+            .children(lead)
             .child(workspace)
             .children(self.sidebar_resize(cx))
             .child(

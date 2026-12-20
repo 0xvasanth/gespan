@@ -33,6 +33,15 @@ impl Shell {
         self.active_app_view.and_then(|view| self.page(view))
     }
 
+    /// The active page's list card, drawn left of the content card. Settings
+    /// and a Pilot take the content card's place, so they hide it.
+    pub(super) fn page_side_card(&self, cx: &App) -> Option<gpui::AnyView> {
+        if self.settings.is_some() || self.pilot_active(cx) {
+            return None;
+        }
+        self.active_page()?.side_card(cx)
+    }
+
     /// Opens a page. Each takes different data in, so opening stays a
     /// method per page.
     pub(super) fn open_page(&mut self, view: AppView, window: &mut Window, cx: &mut Context<Self>) {

@@ -7,8 +7,8 @@ use crate::{
     my_tasks::MyTasks, notes::Notes,
 };
 use gpui::{
-    AnyElement, App, Context, Entity, Focusable, IntoElement, Render, StyleRefinement, Styled,
-    Window,
+    AnyElement, AnyView, App, Context, Entity, Focusable, IntoElement, Render, StyleRefinement,
+    Styled, Window,
 };
 
 pub(crate) trait Page: Render + Focusable {
@@ -19,6 +19,11 @@ pub(crate) trait Page: Render + Focusable {
     fn holds_focus(&self, _window: &Window, _cx: &App) -> bool {
         false
     }
+    /// The list the page keeps in its own card left of the content card
+    /// (`ui::side_card`), once it has one.
+    fn side_card(&self) -> Option<AnyView> {
+        None
+    }
 }
 
 /// GPUI entities are typed; this erased view of one lets the shell treat
@@ -28,6 +33,7 @@ pub(crate) trait PageHandle {
     fn focus(&self, window: &mut Window, cx: &mut App);
     fn holds_focus(&self, window: &Window, cx: &App) -> bool;
     fn body(&self, cached: bool) -> AnyElement;
+    fn side_card(&self, cx: &App) -> Option<AnyView>;
 }
 
 impl<P: Page> PageHandle for Entity<P> {
@@ -40,6 +46,9 @@ impl<P: Page> PageHandle for Entity<P> {
     }
     fn holds_focus(&self, window: &Window, cx: &App) -> bool {
         self.read(cx).holds_focus(window, cx)
+    }
+    fn side_card(&self, cx: &App) -> Option<AnyView> {
+        self.read(cx).side_card()
     }
     fn body(&self, cached: bool) -> AnyElement {
         if cached {
@@ -92,6 +101,9 @@ impl Page for Inbox {
     fn hidden(&mut self, _cx: &mut Context<Self>) {}
     fn holds_focus(&self, window: &Window, cx: &App) -> bool {
         Inbox::holds_focus(self, window, cx)
+    }
+    fn side_card(&self) -> Option<AnyView> {
+        Inbox::side_card(self)
     }
 }
 

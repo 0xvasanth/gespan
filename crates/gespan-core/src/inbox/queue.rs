@@ -10,6 +10,8 @@ use crate::store::Store;
 use chrono::{Datelike, Local, TimeZone};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
+mod review_state;
+pub use review_state::{review_state, ReviewState};
 
 /// Rows on one page of the list.
 pub const PAGE_SIZE: usize = 25;
@@ -167,12 +169,9 @@ fn approvers(item: &Item) -> Vec<String> {
     names.sort_by_key(|name| name != "you");
     names
 }
+/// Drafts never reach it: `waiting` returns for them first.
 fn approved(item: &Item) -> bool {
-    match item.review_decision.as_str() {
-        "approved" => true,
-        "" => !approvers(item).is_empty() && changes_requested(item).is_empty(),
-        _ => false,
-    }
+    review_state(item) == Some(ReviewState::Approved)
 }
 fn failed_line(item: &Item) -> String {
     let checks = &item.check_summary;
