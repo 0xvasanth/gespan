@@ -1,0 +1,28 @@
+crates/gespan-gpui/src/pilots/reviewer.rs
+  s_33dec2f9a6ffd1::t_bc898980d3d304 1-2,4,8-16,22-24,36-37,40-86,88-138,140-141,143-159,162-178,180-181,184-192,194-205,207-208,210-212,217,219-244,249-252,263-265
+  s_33dec2f9a6ffd1::t_84ca371034efe7 3,5-7,17-21,25-35,38-39,87,139,142,160-161,179,182-183,193,206,209,213-216,218,245-248,253-262
+crates/gespan-core/src/pilot/code_review.rs
+  s_33dec2f9a6ffd1::t_d347f73143cf0a 166-235,249,251,256-260,378-408
+crates/gespan-gpui/src/pilots/code_review_tests.rs
+  s_33dec2f9a6ffd1::t_be8e83b9d51200 473-513
+crates/gespan-gpui/src/pilots/mod.rs
+  s_33dec2f9a6ffd1::t_2c2c7da9cd5d39 31
+crates/gespan-gpui/src/runs/row.rs
+  s_33dec2f9a6ffd1::t_91c6951b5d1222 133-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94178752e981ccc696b4ee74338da2489edc862b",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
