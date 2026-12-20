@@ -1,0 +1,63 @@
+crates/gespan-gpui/src/pilots/settings_page.rs
+  s_33dec2f9a6ffd1::t_c0629e45df0924 1-7,9-32,36-40,45-46,54-89,93,95-212,220-234,236-242,244-245,247-268,270-312,314-322,324,327,329-337,339-410,414-417,419-422,425-427,429,431-458,460-463,468,470-473,475-511
+  s_33dec2f9a6ffd1::t_21bfe9fcb4ee68 8,33-35,41-44,47-53,90-92,94,213-219,235,243,246,269,313,323,325-326,328,338,411-413,418,423-424,428,430,459,464-467,469,474
+crates/gespan-gpui/src/settings/quiet.rs
+  s_33dec2f9a6ffd1::t_b9b7553c65ab8d 1-10,12-84,86-188,190-343
+  s_33dec2f9a6ffd1::t_35d37cc1736610 11,85,189
+crates/gespan-gpui/src/pilots/settings_tests.rs
+  s_33dec2f9a6ffd1::t_41d631615972e8 1-3,7-40,45-46,63-64,75-159,161-164,167-168,170-177,179,189,191-264
+  s_33dec2f9a6ffd1::t_89f78d5b775e58 4-6,41-44,47-62,65-74,160,165-166,169,178,180-188,190
+crates/gespan-gpui/src/pilots/timeline.rs
+  s_33dec2f9a6ffd1::t_313e92848e8a10 1-8,11-14,18,26-28,36-38,47-90,93-103,105-119,126,130-247
+  s_33dec2f9a6ffd1::t_199bd32b7acc6e 9-10,15-17,19-25,29-35,39-46,91-92,104,120-125,127-129
+crates/gespan-gpui/src/pilots/chrome.rs
+  s_33dec2f9a6ffd1::t_72ac40c73604ea 1-63
+crates/gespan-gpui/src/pilots/docs.rs
+  s_33dec2f9a6ffd1::t_f2dcebe7986271 4,8,28-29,104-116,227,240-241,246-263
+crates/gespan-gpui/src/pilots/graph.rs
+  s_33dec2f9a6ffd1::t_5ff13c46b3b0e2 1-4,9,11,14,46-66,145-157,294,311-352,356-357,360-389,393-436,438-444,446-455,460-471,473-475,477-499,501-586,588-590,593-599,601-631,636,640-674
+crates/gespan-gpui/src/pilots/graph_tests.rs
+  s_33dec2f9a6ffd1::t_ebc93e14e07c9e 1-139
+crates/gespan-gpui/src/pilots/history.rs
+  s_33dec2f9a6ffd1::t_340c833c9a24dd 8,11,14,45,175-179,191-197,201-204,206-207,211,213-230,234,239-240,242-244,480-483,486,491-503,662,697,714-724
+crates/gespan-gpui/src/pilots/list_row.rs
+  s_33dec2f9a6ffd1::t_874dc31d45ffa8 1-124
+crates/gespan-gpui/src/pilots/mod.rs
+  s_33dec2f9a6ffd1::t_bcfaafec10ddcf 18,20,37,42
+crates/gespan-gpui/src/pilots/panels.rs
+  s_33dec2f9a6ffd1::t_9bd6f00ea8aea2 26,49-52,445-446,448,477-479,490-494,500,516-532,535-540,920,971,1006
+crates/gespan-gpui/src/pilots/roadmap.rs
+  s_33dec2f9a6ffd1::t_f31aa5f3df1ad5 14,16,960-962,970-971,977-981,983,986,988-989,993,995-996,1000-1014,1016,1022-1024,1026-1027,1029-1038
+crates/gespan-gpui/src/pilots/tests.rs
+  s_33dec2f9a6ffd1::t_881ea27fff76f6 570,572,575,1427-1429,1432-1435,1535,1538,1540,4747,4765-4766,5875,5893-5895,5898,5900-5902,5904,5906-5913,6021-6028
+crates/gespan-gpui/src/settings/mod.rs
+  s_33dec2f9a6ffd1::t_047f5a84e5d3e9 24
+crates/gespan-gpui/src/shell.rs
+  s_33dec2f9a6ffd1::t_975c2a61cbac92 1422,1439
+crates/gespan-gpui/src/shell/page_head.rs
+  s_33dec2f9a6ffd1::t_49263aa41f3420 152,242-246
+crates/gespan-gpui/src/shell/pilots.rs
+  s_33dec2f9a6ffd1::t_7ce154306a4470 77-101
+crates/gespan-gpui/src/trace.rs
+  s_33dec2f9a6ffd1::t_d2317f273dce10 35-37,56,61-93,95-99,140-145,149-166,269,305,349-404
+crates/gespan-gpui/src/transcript/pilot_trace.rs
+  s_33dec2f9a6ffd1::t_71e473102a604a 97-99,280-283,285
+loq.toml
+  s_33dec2f9a6ffd1::t_27d92431ce372d 429,461,465,469,477
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cf9a4497abab39efecd619cd02b3e9b58d630d7",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
