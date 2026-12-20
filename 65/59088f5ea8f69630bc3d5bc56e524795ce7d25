@@ -1,0 +1,57 @@
+crates/gespan-gpui/src/ui/side_card.rs
+  s_33dec2f9a6ffd1::t_b402cc9404ec3f 1-48
+  s_33dec2f9a6ffd1::t_c1442a3e038d79 49-68
+crates/gespan-gpui/src/inbox/head_tests.rs
+  s_33dec2f9a6ffd1::t_3ca18f54cabdf7 1-3,5-9,12-21,26-113,134-150,154-168,170-171,173,175-248
+  s_33dec2f9a6ffd1::t_1e2d68a41c46d0 4,10-11,22-25,114-133,151-153,169,172,174
+crates/gespan-core/src/inbox/queue.rs
+  s_33dec2f9a6ffd1::t_fc2233e5b2e2c3 13-14,172,174
+crates/gespan-core/src/inbox/queue/review_state.rs
+  s_33dec2f9a6ffd1::t_af0aeb68e3ae44 1-133
+crates/gespan-gpui/src/inbox.rs
+  s_33dec2f9a6ffd1::t_0cbf908d2b43d2 1-4,8,17-18,21,26,92,139-141,588,1553
+crates/gespan-gpui/src/inbox/detail_head.rs
+  s_33dec2f9a6ffd1::t_1cfb663b226381 1-485
+crates/gespan-gpui/src/inbox/git_list.rs
+  s_33dec2f9a6ffd1::t_efa0b2eb33f504 33,311,502-504,544,548-549
+crates/gespan-gpui/src/inbox/git_tests.rs
+  s_33dec2f9a6ffd1::t_570610b13132f3 13,18,37,44,83,92,101
+crates/gespan-gpui/src/inbox/pager.rs
+  s_33dec2f9a6ffd1::t_d04e5a27fedaac 1-128
+crates/gespan-gpui/src/inbox/side.rs
+  s_33dec2f9a6ffd1::t_ddbc1aee925a74 1-118
+crates/gespan-gpui/src/inbox/tests.rs
+  s_33dec2f9a6ffd1::t_58aa8f7822d127 1-182
+crates/gespan-gpui/src/inbox/ui.rs
+  s_33dec2f9a6ffd1::t_d247a4eab4df0c 1,6-7,36-40,126,344,366,418-421,424-425,436,489,533-534,2126,2138-2139,2147
+crates/gespan-gpui/src/shell/app_views.rs
+  s_33dec2f9a6ffd1::t_72adabf2697d1b 1,454
+crates/gespan-gpui/src/shell/layout.rs
+  s_33dec2f9a6ffd1::t_55b41d6d3e79c1 278,342,367-399,459,501
+crates/gespan-gpui/src/shell/pages/mod.rs
+  s_33dec2f9a6ffd1::t_cf7aa00fb3daf4 36-44
+crates/gespan-gpui/src/shell/pages/page.rs
+  s_33dec2f9a6ffd1::t_5702c231e97324 10-11,22-26,36,50-52,105-107
+crates/gespan-gpui/src/shell/pages/tests.rs
+  s_33dec2f9a6ffd1::t_e7d0841803627e 393-461
+crates/gespan-gpui/src/ui/mod.rs
+  s_33dec2f9a6ffd1::t_371ac2e1659165 4
+loq.toml
+  s_33dec2f9a6ffd1::t_12415fef243a20 173,405,413,425
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6559088f5ea8f69630bc3d5bc56e524795ce7d25",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "unknown"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
