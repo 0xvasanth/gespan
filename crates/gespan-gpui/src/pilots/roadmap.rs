@@ -11,9 +11,9 @@ use super::*;
 use crate::popover::{Anchor, MenuAction, MenuItem, menu_popover};
 use gespan_core::flow::graph::{self as layout, GraphRow};
 use gespan_core::flow::{
-    FAILED, Flow, FlowRun, FlowState, FlowStore, FlowVisit, RunStatus, SUCCEEDED, diagram,
+    FAILED, Flow, FlowRun, FlowState, FlowStore, FlowVisit, SUCCEEDED, diagram,
 };
-use gpui::{FontWeight, Hsla, ScrollHandle};
+use gpui::{FontWeight, ScrollHandle};
 
 /// The empty state's copy, exactly.
 pub(super) const EMPTY: &str = "This Pilot has no Flows yet. Ask it to create one below.";
@@ -957,105 +957,85 @@ impl Roadmap {
             .map(|v| v.version)
     }
 
-    /// "This run · <task> · v<n>", how far it is and how long it has taken.
+    /// The run shown (`.sec`, `.ovr`, `.runbar`): its name, the step it is
+    /// on and how long it took, the version it ran, and one bar segment
+    /// per step in that step's colour.
     fn run_card(&self, cx: &App) -> Option<AnyElement> {
         let run_id = self.run.as_deref()?;
         let run = self.runs.iter().find(|r| r.id == run_id)?;
         let rows = self.layout.as_ref().map(|(_, rows)| rows.as_slice())?;
-        let newest = self.runs.first().is_some_and(|r| r.id == run.id);
         let name = run
             .tag
             .as_ref()
-            .map_or(run.flow.name.as_str(), |t| t.task.as_str());
-        let mut label = format!("{} · {name}", if newest { "This run" } else { "Run" });
-        if let Some(version) = self.run_version(run) {
-            label.push_str(&format!(" · v{version}"));
-        }
+            .map_or(run.flow.name.as_str(), |t| t.task.as_str())
+            .to_owned();
         let step = layout::current_row(rows, &self.visits).map_or(0, |i| i + 1);
-        let waiting = self.graph.read(cx).any_waiting();
-        let (status, tone) = match run.status {
-            RunStatus::Succeeded => ("Done".to_string(), StatusTone::Ok),
-            RunStatus::Failed => ("Failed".to_string(), StatusTone::Bad),
-            RunStatus::Cancelled => ("Stopped".to_string(), StatusTone::Muted),
-            _ if waiting => (format!("Step {step} of {}", rows.len()), StatusTone::Wait),
-            _ => (format!("Step {step} of {}", rows.len()), StatusTone::Run),
-        };
         let end = run
             .finished_at
             .unwrap_or_else(|| gespan_core::time::now_ms() as i64);
         let took = crate::shell::running_elapsed((end - run.created_at).max(0) as u64);
+        let line = super::timeline::run_line(run.status, step, rows.len(), &took);
+        let version = self
+            .run_version(run)
+            .map(|v| format!("v{v} of the pipeline"));
+        let tones = self.graph.read(cx).row_tones();
         Some(
-            crate::glass::card()
+            div()
                 .debug_selector(|| "pilot-roadmap-run-card".into())
                 .flex_shrink_0()
-                .mb(px(12.))
-                .px(px(10.))
-                .py(px(8.))
-                .rounded(px(10.))
+                .mb(px(14.))
                 .flex()
-                .items_center()
-                .gap(px(8.))
+                .flex_col()
+                .gap(px(4.))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
                         .truncate()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(content(0.92))
-                        .child(label),
+                        .text_color(faint_ink())
+                        .child(name),
                 )
-                .child(status_chip(status, tone))
                 .child(
                     div()
-                        .flex_shrink_0()
-                        .text_size(px(11.5))
-                        .line_height(px(16.))
-                        .text_color(faint_ink())
-                        .child(took),
+                        .flex()
+                        .items_center()
+                        .gap(px(9.))
+                        .min_h(px(24.))
+                        .text_size(px(12.))
+                        .text_color(content(0.7))
+                        .child(div().min_w_0().truncate().child(line))
+                        .children(version.map(|v| {
+                            div()
+                                .ml_auto()
+                                .flex_shrink_0()
+                                .text_size(px(11.5))
+                                .text_color(faint_ink())
+                                .child(v)
+                        })),
                 )
+                .child(run_bar(&tones))
                 .into_any_element(),
         )
     }
 }
 
-#[derive(Clone, Copy)]
-enum StatusTone {
-    Ok,
-    Bad,
-    Run,
-    Wait,
-    Muted,
-}
-
-/// The board's `.status` chip: a dot and a word on a tint of its colour.
-fn status_chip(label: String, tone: StatusTone) -> AnyElement {
-    let (ink, base): (Hsla, Hsla) = match tone {
-        StatusTone::Ok => (rgb(0x6ee7b7).into(), rgb(0x6ee7b7).into()),
-        StatusTone::Bad => (rgb(0xfda4af).into(), rgb(0xfda4af).into()),
-        StatusTone::Run => (rgb(0x8cc4ff).into(), rgb(0x459bf7).into()),
-        StatusTone::Wait => (rgb(0xf5dc84).into(), rgb(0xe8c547).into()),
-        StatusTone::Muted => (content(0.62), content(0.4)),
-    };
+/// One segment per step, filled in its mark's colour.
+fn run_bar(tones: &[crate::glass::Tone]) -> AnyElement {
+    use crate::glass::Tone;
     div()
-        .debug_selector(|| "pilot-roadmap-run-status".into())
-        .flex_none()
-        .h(px(22.))
-        .pl(px(8.))
-        .pr(px(9.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
+        .debug_selector(|| "pilot-roadmap-run-bar".into())
+        .h(px(5.))
         .rounded_full()
-        .bg(base.opacity(0.10))
-        .border_1()
-        .border_color(base.opacity(0.22))
-        .text_size(px(11.5))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(ink)
-        .child(div().size(px(6.)).rounded_full().bg(ink))
-        .child(label)
+        .overflow_hidden()
+        .flex()
+        .gap(px(2.))
+        .bg(content(0.08))
+        .children(tones.iter().map(|&tone| {
+            div().flex_1().h_full().map(|d| match tone {
+                Tone::Muted => d,
+                Tone::Ok | Tone::Waiting | Tone::Running | Tone::Bad => d.bg(tone.ink()),
+            })
+        }))
         .into_any_element()
 }
 

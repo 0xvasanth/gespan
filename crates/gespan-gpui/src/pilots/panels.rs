@@ -23,7 +23,7 @@ pub(super) enum OverviewTab {
     /// The pull requests a reviewer Pilot's repo review has reviewed.
     Reviews,
 }
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum SettingsSection {
     General,
     Soul,
@@ -46,6 +46,10 @@ impl Route {
         }
     }
 }
+/// The panel head's height, as the page head beside it.
+pub(super) const PANEL_HEAD_HEIGHT: f32 = 48.;
+/// The panel's last tab: it opens Settings in the chat's place.
+pub(super) const SETTINGS_TAB: &str = "Settings";
 /// The panel's tabs, in order, by label.
 pub(super) const OVERVIEW_TABS: [(OverviewTab, &str); 4] = [
     (OverviewTab::Pipeline, "Pipeline"),
@@ -100,129 +104,6 @@ pub(super) fn button(
         .text_color(content(0.8))
         .hover(|s| s.bg(content(0.08)).text_color(content(1.)))
         .child(label)
-}
-/// A Setup card (`.card`): a titled head with one line saying what it holds,
-/// above its rows.
-fn setup_card(id: &'static str, title: &'static str, caption: &'static str) -> Div {
-    crate::glass::card()
-        .debug_selector(move || id.into())
-        .overflow_hidden()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .px(px(16.))
-                .pt(px(14.))
-                .pb(px(10.))
-                .border_b_1()
-                .border_color(crate::glass::hairline())
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(content(1.))
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
-                        .text_color(content(0.64))
-                        .child(caption),
-                ),
-        )
-}
-/// A row in a Setup card (`.set-row`): label and description on the left,
-/// its control on the right, a hairline above every row but the first.
-fn set_row(
-    label: impl Into<SharedString>,
-    description: Option<SharedString>,
-    first: bool,
-    control: Option<AnyElement>,
-) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(20.))
-        .px(px(16.))
-        .py(px(14.))
-        .when(!first, |d| {
-            d.border_t_1().border_color(crate::glass::hairline())
-        })
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(content(1.))
-                        .child(label.into()),
-                )
-                .when_some(description, |d, text| {
-                    d.child(
-                        div()
-                            .mt(px(2.))
-                            .truncate()
-                            .text_size(px(12.))
-                            .line_height(px(18.))
-                            .text_color(content(0.64))
-                            .child(text),
-                    )
-                }),
-        )
-        .children(control)
-}
-/// A Setup picker (`.select`): the value and a caret on a glass plate.
-fn select_pill(id: impl Into<gpui::ElementId>, aria: String, value: SharedString) -> Stateful<Div> {
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(aria)
-        .cursor_pointer()
-        .flex_none()
-        .h(px(30.))
-        .max_w(px(240.))
-        .px(px(10.))
-        .rounded(px(8.))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .text_size(px(12.5))
-        .text_color(content(1.))
-        .bg(crate::glass::fill_strong())
-        .border_1()
-        .border_color(crate::glass::edge())
-        .shadow(vec![
-            gpui::BoxShadow::new(px(0.), px(1.), crate::theme::white(0.10)).inset(),
-        ])
-        .hover(|s| s.bg(content(0.10)))
-        .child(div().truncate().child(value))
-        .child(icon("chevron-down", 10.).text_color(content(0.64)))
-}
-/// A small tag (`.mini`): a project in the header, a project's machine.
-pub(super) fn mini(label: impl Into<SharedString>) -> Div {
-    div()
-        .flex_none()
-        .h(px(20.))
-        .px(px(7.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .text_size(px(11.))
-        .whitespace_nowrap()
-        .text_color(content(0.64))
-        .bg(crate::theme::white(0.05))
-        .border_1()
-        .border_color(crate::theme::white(0.09))
-        .child(label.into())
 }
 /// Where a project lives, for its tag in Setup › Projects.
 pub(super) fn project_machine(path: &str) -> String {
@@ -561,22 +442,10 @@ impl Pilots {
             f.set_text(text, cx);
             f
         });
-        let key_owned = key.to_string();
-        self.observations.push(
-            cx.subscribe(&field, move |this, input, _: &input::Changed, cx| {
-                if key_owned == "pilot-name" {
-                    let name = input.read(cx).content.trim().chars().take(40).collect();
-                    if let Some(id) = this.active.clone() {
-                        if let Some(pilot) = this.roster.get_mut(&id).filter(|p| !p.is_system()) {
-                            pilot.name = name;
-                        }
-                        this.configure_chat(&id, cx);
-                        this.save(cx);
-                    }
-                }
+        self.observations
+            .push(cx.subscribe(&field, move |_, _, _: &input::Changed, cx| {
                 cx.notify();
-            }),
-        );
+            }));
         self.fields.insert(key.into(), field.clone());
         field
     }
@@ -605,8 +474,9 @@ impl Pilots {
             self.reload_roadmap(cx);
         }
     }
-    /// The panel's top row: the four tabs as one segmented control, sized
-    /// to their labels, then Setup (sliders). No pilot-name row above it.
+    /// The panel's head (`.shead`): Pipeline, History, Docs and Schedule as
+    /// one quiet segmented control, then Settings, which opens in the
+    /// chat's place.
     pub(super) fn panel_overview_header(
         &self,
         _expand_label: bool,
@@ -617,15 +487,17 @@ impl Pilots {
             .id("pilot-overview-header")
             .debug_selector(|| "pilot-overview-header".into())
             .flex_shrink_0()
-            .px(px(12.))
-            .pt(px(12.))
+            .h(px(PANEL_HEAD_HEIGHT))
+            .pl(px(10.))
+            .pr(px(8.))
+            .border_b_1()
+            .border_color(content(0.06))
             .flex()
             .items_center()
-            .gap(px(6.))
             .child(self.overview_controls(false, window, cx))
             .into_any_element()
     }
-    /// The Pipeline / History / Docs / Schedule tabs, then the Setup button.
+    /// The panel's tabs, then Settings.
     pub(crate) fn overview_controls(
         &self,
         _expand_label: bool,
@@ -641,70 +513,31 @@ impl Pilots {
             tab => tab,
         };
         let id = pilot.id.clone();
-        let label = pilot.label();
-        div()
+        let setup = self.settings.is_some();
+        let settings = cx.listener(move |this, _, window, cx| this.toggle_setup(&id, window, cx));
+        let tab = |label: &'static str, lit: bool| {
+            let id = SharedString::from(format!("pilot-tab-{label}"));
+            crate::settings::quiet::option(id, label, lit)
+                .debug_selector(move || format!("pilot-overview-tab-{label}"))
+                .role(Role::Tab)
+                // Equal shares; in a narrow panel a label clips rather
+                // than overlaps.
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .px(px(8.))
+        };
+        crate::settings::quiet::segmented("pilot-overview-tabs", "Pilot panels")
+            .debug_selector(|| "pilot-overview-tabs".into())
+            .role(Role::TabList)
             .flex_1()
             .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .child(
-                crate::glass::segmented()
-                    .id("pilot-overview-tabs")
-                    .debug_selector(|| "pilot-overview-tabs".into())
-                    .role(Role::TabList)
-                    .aria_label("Pilot panels")
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .children(tabs_for(pilot).iter().copied().map(|(tab, label)| {
-                        let selected = selected_tab == tab;
-                        crate::glass::segment(
-                            SharedString::from(format!("pilot-tab-{label}")),
-                            label,
-                            selected,
-                        )
-                        .debug_selector(move || format!("pilot-overview-tab-{label}"))
-                        .role(Role::Tab)
-                        .aria_label(label)
-                        .aria_selected(selected)
-                        // Sized to their labels; in a narrow panel they
-                        // give up padding, then clip, rather than overlap.
-                        .flex_auto()
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .overflow_hidden()
-                        .justify_center()
-                        .h(px(28.))
-                        .px(px(8.))
-                        .text_size(px(12.))
-                        .on_click(cx.listener(move |this, _, _, cx| this.select_overview(tab, cx)))
-                    })),
-            )
-            .child(
-                div()
-                    .id("pilot-setup")
-                    .debug_selector(|| "pilot-setup".into())
-                    .role(Role::Button)
-                    .aria_label(format!("{label} setup"))
-                    .tooltip(|_, cx| cx.new(|_| crate::conversation::HintTooltip("Setup")).into())
-                    .cursor_pointer()
-                    .flex_shrink_0()
-                    .size(px(30.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(crate::glass::edge())
-                    .bg(content(0.035))
-                    .when(self.settings.is_some(), |d| d.bg(content(0.11)))
-                    .hover(|s| s.bg(content(0.08)))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon("sliders", 15.).text_color(content(0.74)))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.toggle_setup(&id, window, cx);
-                    })),
-            )
+            .overflow_hidden()
+            .children(tabs_for(pilot).iter().copied().map(|(t, label)| {
+                tab(label, selected_tab == t && !setup)
+                    .on_click(cx.listener(move |this, _, _, cx| this.select_overview(t, cx)))
+            }))
+            .child(tab(SETTINGS_TAB, setup).on_click(settings))
             .into_any_element()
     }
     /// Leaves Setup for the chat, saving an open file.
@@ -981,481 +814,6 @@ impl Pilots {
             .child(self.activity.as_ref().unwrap().view.clone())
             .into_any_element()
     }
-    /// Setup: a page in the chat's place (not a modal), with General, Soul
-    /// and Memory down a left column and the chosen one at full width.
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
-    pub(super) fn setup_page(
-        &mut self,
-        pilot: &Pilot,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let section = self.settings?;
-        let body = match section {
-            SettingsSection::General => div()
-                .id("pilot-setup-general")
-                .size_full()
-                .overflow_y_scroll()
-                .child(
-                    div()
-                        .max_w(px(760.))
-                        .px(px(28.))
-                        .pt(px(20.))
-                        .pb(px(28.))
-                        .child(self.general_settings(pilot, window, cx)),
-                )
-                .into_any_element(),
-            SettingsSection::Soul => self.soul_setup(pilot, cx),
-            SettingsSection::Memory => self.memory_page(pilot, window, cx),
-        };
-        self.bind_settings_blurs(window, cx);
-        let id = pilot.id.clone();
-        let state = self
-            .chats
-            .get(&pilot.id)
-            .map(|v| v.read(cx).pilot_status(cx).to_owned())
-            .unwrap_or_else(|| "idle".into());
-        let status = match state.as_str() {
-            "needs-you" => Some(("Needs you", crate::glass::Tone::Waiting)),
-            "working" => Some(("Working", crate::glass::Tone::Running)),
-            _ => None,
-        };
-        // The project it works in, as the board's header tag.
-        let project = pilot.projects.first().map(|project| {
-            self.owner
-                .read(cx, |o, _| {
-                    o.workspace.project_appearance.get(project).cloned()
-                })
-                .flatten()
-                .unwrap_or_default()
-                .label(project)
-        });
-        let header = div()
-            .debug_selector(|| "pilot-setup-header".into())
-            .h(px(56.))
-            .flex_shrink_0()
-            .px(px(20.))
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .border_b_1()
-            .border_color(content(0.06))
-            .child(avatar::avatar(
-                &pilot.mascot,
-                pilot.color,
-                &state,
-                28.,
-                true,
-            ))
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(px(6.))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(17.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(content(1.))
-                            .child(pilot.label()),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_size(px(13.))
-                            .text_color(content(0.54))
-                            .child("/ Setup"),
-                    ),
-            )
-            .children(status.map(|(label, tone)| crate::glass::status(label, tone)))
-            .children(
-                project.map(|label| mini(label).debug_selector(|| "pilot-setup-project".into())),
-            )
-            .child(div().flex_1())
-            .child(
-                crate::glass::button(
-                    "pilot-setup-back",
-                    "Back to chat",
-                    crate::glass::Button::Ghost,
-                )
-                .debug_selector(|| "pilot-setup-back".into())
-                .h(px(30.))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.toggle_setup(&id, window, cx);
-                })),
-            );
-        let nav = div()
-            .id("pilot-settings-navigation")
-            .debug_selector(|| "pilot-settings-navigation".into())
-            .role(Role::Navigation)
-            .aria_label("Setup sections")
-            .w(px(180.))
-            .flex_shrink_0()
-            .h_full()
-            .px(px(10.))
-            .py(px(16.))
-            .border_r_1()
-            .border_color(content(0.06))
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .children(
-                [
-                    (SettingsSection::General, "General"),
-                    (SettingsSection::Soul, "Soul"),
-                    (SettingsSection::Memory, "Memory"),
-                ]
-                .into_iter()
-                .map(|(tab, label)| {
-                    let row_id = format!("pilot-settings-{label}");
-                    let on = section == tab;
-                    div()
-                        .id(SharedString::from(row_id.clone()))
-                        .debug_selector(move || row_id.clone())
-                        .role(Role::Tab)
-                        .aria_label(label)
-                        .aria_selected(on)
-                        .cursor_pointer()
-                        .w_full()
-                        .h(px(32.))
-                        .flex_shrink_0()
-                        .px(px(10.))
-                        .rounded(px(8.))
-                        .flex()
-                        .items_center()
-                        .text_size(px(12.5))
-                        .text_color(if on { content(1.) } else { content(0.86) })
-                        .when(on, |d| {
-                            d.bg(content(0.11)).shadow(vec![
-                                gpui::BoxShadow::new(px(0.), px(1.), crate::theme::white(0.08))
-                                    .inset(),
-                            ])
-                        })
-                        .when(!on, |d| d.hover(|d| d.bg(content(0.06))))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.save_open_file(cx);
-                            this.settings = Some(tab);
-                            window.focus(&this.settings_focus, cx);
-                            cx.notify();
-                        }))
-                }),
-            );
-        Some(
-            div()
-                .id("pilot-settings-dialog")
-                .debug_selector(|| "pilot-setup".into())
-                .role(Role::Region)
-                .track_focus(&self.settings_focus)
-                .aria_label(format!("{} setup", pilot.label()))
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .flex()
-                .flex_col()
-                .child(header)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .child(nav)
-                        .child(div().flex_1().min_w_0().h_full().child(body)),
-                )
-                .into_any_element(),
-        )
-    }
-    /// Setup › General: Identity, Model and permissions, Projects and
-    /// Conversation, each a glass card in one 760px column.
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
-    fn general_settings(
-        &mut self,
-        pilot: &Pilot,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let name = self.field("pilot-name", "Pilot name", pilot.name.clone(), false, cx);
-        name.update(cx, |f, cx| {
-            f.set_font_size(12.5);
-            f.set_line_height(18.);
-            f.set_centered(false);
-            f.set_placeholder(pilot.label(), cx);
-        });
-        let add = pilot.id.clone();
-        let reset = pilot.id.clone();
-        let chat = self.chat();
-        let model = chat
-            .as_ref()
-            .map(|v| v.read(cx).pilot_model_label())
-            .unwrap_or_else(|| "Loading…".into());
-        let mode = chat
-            .as_ref()
-            .map(|v| v.read(cx).settings.access)
-            .unwrap_or(AccessMode::Auto);
-        let model_options = chat
-            .as_ref()
-            .map(|v| v.read(cx).pilot_model_options())
-            .unwrap_or_default();
-        let identity = setup_card(
-            "pilot-setup-identity",
-            "Identity",
-            "How it shows up in the sidebar and tabs.",
-        )
-        .child(
-            div()
-                .px(px(16.))
-                .py(px(14.))
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .child(
-                    crate::glass::field()
-                        .id("pilot-name-field")
-                        .debug_selector(|| "pilot-name-field".into())
-                        .h(px(34.))
-                        .w_full()
-                        .text_color(content(1.))
-                        .child(div().flex_1().min_w_0().child(name)),
-                )
-                .child(
-                    div()
-                        .id("pilot-mascots")
-                        .debug_selector(|| "pilot-mascots".into())
-                        .role(Role::RadioGroup)
-                        .aria_label("Mascot")
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(8.))
-                        .children(MASCOTS.iter().map(|mascot| {
-                            let on = pilot.mascot == *mascot;
-                            let tint = gpui::Hsla::from(rgb(pilot.color));
-                            let pick = mascot.to_string();
-                            div()
-                                .id(SharedString::from(format!("pilot-mascot-{mascot}")))
-                                .debug_selector(move || format!("pilot-mascot-{mascot}"))
-                                .role(Role::RadioButton)
-                                .aria_label(format!("{mascot} mascot"))
-                                .aria_selected(on)
-                                .cursor_pointer()
-                                .size(px(40.))
-                                .flex_none()
-                                .rounded(px(10.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .border_1()
-                                .map(|d| {
-                                    if on {
-                                        d.bg(tint.opacity(0.14)).border_color(tint.opacity(0.5))
-                                    } else {
-                                        d.bg(crate::theme::white(0.04))
-                                            .border_color(crate::theme::white(0.08))
-                                            .hover(|s| s.bg(content(0.08)))
-                                    }
-                                })
-                                .child(avatar::avatar(mascot, pilot.color, "idle", 24., true))
-                                .on_click(
-                                    cx.listener(move |this, _, _, cx| this.pick_mascot(&pick, cx)),
-                                )
-                        })),
-                ),
-        );
-        let options = model_options.into_iter().filter_map(|item| {
-            let MenuItem::Action(option) = item else {
-                return None;
-            };
-            let label = option.label.clone();
-            let value = option
-                .value
-                .clone()
-                .unwrap_or_else(|| if option.checked { "On" } else { "Off" }.into());
-            let anchor = AnchorSlot::default();
-            let probe = anchor.probe();
-            Some(set_row(
-                label.clone(),
-                None,
-                false,
-                Some(
-                    select_pill(
-                        SharedString::from(format!("pilot-option-{}", option.id)),
-                        format!("{label}, {value}"),
-                        value,
-                    )
-                    .child(probe)
-                    .on_click(cx.listener(move |this, _, w, cx| {
-                        if option.submenu.is_empty() {
-                            if let Some(chat) = this.chat()
-                                && let Err(e) = chat
-                                    .update(cx, |v, cx| v.pilot_pick_model_option(&option.id, cx))
-                            {
-                                this.error = Some(e);
-                            }
-                            this.changed(cx);
-                        } else {
-                            this.open_model_option(
-                                option.label.clone(),
-                                option.submenu.clone(),
-                                anchor.clone(),
-                                w,
-                                cx,
-                            );
-                        }
-                    }))
-                    .into_any_element(),
-                ),
-            ))
-        });
-        let model_card = setup_card(
-            "pilot-setup-model",
-            "Model and permissions",
-            "What it thinks with and what it may do without asking.",
-        )
-        .child(set_row(
-            "Model",
-            Some("Used for the chat and the steps it starts.".into()),
-            true,
-            Some(
-                select_pill(
-                    "pilot-settings-model",
-                    format!("Choose model, {model}"),
-                    model,
-                )
-                .debug_selector(|| "pilot-settings-model".into())
-                .child(self.model_anchor.probe())
-                .on_click(cx.listener(|this, _, w, cx| this.open_model_picker(w, cx)))
-                .into_any_element(),
-            ),
-        ))
-        .children(options)
-        .child(set_row(
-            "Permissions",
-            Some("What it may do without asking.".into()),
-            false,
-            Some(
-                select_pill(
-                    "pilot-settings-access",
-                    format!("Permissions, {}", mode.label()),
-                    mode.label().into(),
-                )
-                .debug_selector(|| "pilot-settings-access".into())
-                .when(mode == AccessMode::FullAccess, |d| {
-                    d.text_color(rgb(0xffb900))
-                })
-                .child(self.access_anchor.probe())
-                .on_click(cx.listener(|this, _, w, cx| this.open_access_picker(w, cx)))
-                .into_any_element(),
-            ),
-        ));
-        let projects = setup_card(
-            "pilot-setup-projects",
-            "Projects",
-            "Where it can start sessions, notes and folders.",
-        )
-        .children(pilot.projects.iter().enumerate().map(|(ix, project)| {
-            let remove = project.clone();
-            let appearance = self
-                .owner
-                .read(cx, |o, _| {
-                    o.workspace.project_appearance.get(project).cloned()
-                })
-                .flatten()
-                .unwrap_or_default();
-            let shown = gespan_core::remote::parse_remote_path(project)
-                .map(|remote| remote.host_path)
-                .unwrap_or_else(|| project.clone());
-            let group: SharedString = format!("pilot-project-{ix}").into();
-            set_row(appearance.label(project), Some(shown.into()), ix == 0, None)
-                .id(("pilot-project", ix))
-                .debug_selector(move || format!("pilot-project-{ix}"))
-                .group(group.clone())
-                .child(
-                    icon_button("pilot-remove-project", "Remove project", "close")
-                        .opacity(0.)
-                        .group_hover(group, |s| s.opacity(1.))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(id) = this.active.clone() {
-                                if let Some(m) = this.roster.get_mut(&id) {
-                                    m.projects.retain(|p| p != &remove);
-                                }
-                                this.configure_chat(&id, cx);
-                                this.save(cx);
-                            }
-                        })),
-                )
-                .child(mini(project_machine(project)))
-        }))
-        .child(
-            div()
-                .id("pilot-add-project")
-                .debug_selector(|| "pilot-add-project".into())
-                .role(Role::Button)
-                .aria_label("Add project")
-                .cursor_pointer()
-                .px(px(16.))
-                .py(px(14.))
-                .when(!pilot.projects.is_empty(), |d| {
-                    d.border_t_1().border_color(crate::glass::hairline())
-                })
-                .text_size(px(13.))
-                .line_height(px(18.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(content(0.64))
-                .hover(|s| s.bg(crate::glass::hover_fill()).text_color(content(1.)))
-                .child(self.projects_anchor.probe())
-                .child("+ Add project")
-                .on_click(cx.listener(move |this, _, w, cx| this.pick_project(&add, w, cx))),
-        );
-        let conversation = setup_card(
-            "pilot-setup-conversation",
-            "Conversation",
-            "Start the chat fresh. Soul, memory and docs stay.",
-        )
-        .child(set_row(
-            "Reset conversation",
-            Some("Clears all messages.".into()),
-            true,
-            Some(
-                crate::glass::button("pilot-reset", "Reset", crate::glass::Button::Ghost)
-                    .debug_selector(|| "pilot-reset".into())
-                    .role(Role::Button)
-                    .aria_label("Reset conversation")
-                    .h(px(28.))
-                    .text_color(crate::theme::diff_foreground(false))
-                    .on_click(
-                        cx.listener(move |this, _, w, cx| this.reset_conversation(&reset, w, cx)),
-                    )
-                    .into_any_element(),
-            ),
-        ));
-        div()
-            .id("pilot-general-settings")
-            .debug_selector(|| "pilot-general-settings".into())
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(identity)
-            .child(model_card)
-            .child(projects)
-            .child(conversation)
-            .into_any_element()
-    }
-    /// Identity's avatar row: the picked mascot is the Pilot's at once.
-    pub(super) fn pick_mascot(&mut self, mascot: &str, cx: &mut Context<Self>) {
-        let Some(id) = self.active.clone() else {
-            return;
-        };
-        if let Some(pilot) = self.roster.get_mut(&id) {
-            if pilot.mascot == mascot {
-                return;
-            }
-            pilot.mascot = mascot.to_string();
-        }
-        self.configure_chat(&id, cx);
-        self.save(cx);
-        cx.notify();
-    }
     /// PilotMenu, beside the row's options button or at a right-click.
     pub(super) fn open_options(
         &mut self,
@@ -1559,7 +917,7 @@ impl Pilots {
                 .into_any_element()
         })
     }
-    fn open_model_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_model_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(chat) = self.chat() else {
             return;
         };
@@ -1610,7 +968,7 @@ impl Pilots {
         });
         cx.notify();
     }
-    fn open_model_option(
+    pub(super) fn open_model_option(
         &mut self,
         label: SharedString,
         choices: Vec<MenuAction>,
@@ -1645,40 +1003,7 @@ impl Pilots {
         });
         cx.notify();
     }
-    fn open_access_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let options = self
-            .chat()
-            .map(|chat| chat.read(cx).pilot_access_options())
-            .unwrap_or_default();
-        let menu = cx.new(|cx| {
-            Menu::new("Permissions", options, window, cx)
-                .style(MenuStyle::Access)
-                .width(288.)
-        });
-        let picked = cx.subscribe(&menu, |this, _, event: &MenuEvent, cx| {
-            if let MenuEvent::Picked(id, _) = event
-                && let Some(view) = this.chat()
-            {
-                view.update(cx, |v, cx| {
-                    v.pilot_access(
-                        AccessMode::from_id(id.strip_prefix("access:").unwrap_or(id)),
-                        cx,
-                    )
-                });
-            }
-            this.picker = None;
-            cx.notify();
-        });
-        self.picker = Some(OpenPicker {
-            menu,
-            anchor: Anchor::Slot(self.access_anchor.clone()),
-            width: 288.,
-            align: crate::popover::Align::Start,
-            _events: vec![picked],
-        });
-        cx.notify();
-    }
-    fn pick_project(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pick_project(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let projects = self
             .owner
             .read(cx, |owner, _| owner.workspace.projects.clone())

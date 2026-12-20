@@ -21,8 +21,8 @@ mod preferences;
 pub(crate) mod render_smoke_tests;
 mod skill_document;
 pub(crate) use palettes::{PALETTES, palette};
+pub(crate) mod quiet;
 pub(crate) mod widgets;
-
 pub(crate) use keymap::apply as apply_keybindings;
 pub(crate) use model::Section;
 pub(crate) use pages::{ACCENTS, binding_label, command_shortcut, swatch};

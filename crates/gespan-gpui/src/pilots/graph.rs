@@ -1,26 +1,21 @@
-//! The Pipeline tab's graph: a Flow drawn top to bottom as the board draws
-//! it. One card per step, a parallel step's branches side by side between a
-//! fork and a join, a conditional branch dashed. With a run shown each card
-//! wears its step's status in that run.
+//! The Pipeline tab's steps: a Flow drawn top to bottom as a timeline. One
+//! line per step, a parallel step's branches as chips under its name, a
+//! conditional branch dashed. With a run shown each step wears its status
+//! in that run.
 //!
 //! Keyboard: Tab or Down walks the cards in reading order, Up or Shift-Tab
 //! walks back, Left and Right move within a row, Enter opens the details of
 //! the selected card and Escape clears the selection.
+use super::timeline;
 use super::*;
+use crate::glass::Tone;
 use gespan_core::flow::graph::{Card, CardStatus, GraphRow, branch_condition};
 use gespan_core::flow::{Flow, FlowState};
-use gpui::{FocusHandle, FontWeight, Hsla, relative};
+use gpui::{FocusHandle, Hsla};
 use std::time::{Duration, Instant};
 
 /// How long the "changed" mark stays on a step.
 const CHANGED_FOR: Duration = Duration::from_secs(10);
-/// The width of a step on its own row.
-const STEP_W: f32 = 220.;
-/// The gap between branches.
-const BRANCH_GAP: f32 = 8.;
-/// The stem between two rows, and the height of a fork or join.
-const STEM: f32 = 10.;
-const FORK: f32 = 16.;
 
 #[derive(Clone, Debug)]
 pub(crate) enum GraphEvent {
@@ -48,6 +43,27 @@ pub(crate) struct PipelineGraph {
 
 impl EventEmitter<GraphEvent> for PipelineGraph {}
 
+#[cfg(test)]
+#[path = "graph_tests.rs"]
+mod graph_tests;
+
+/// What one line of the timeline shows; [`PipelineGraph::draw`] lays it
+/// out. A step and a parallel step fill it in their own ways.
+struct StepLine {
+    key: String,
+    title: String,
+    tone: Tone,
+    /// The short word at the end of the name: how long, waiting, next.
+    note: String,
+    /// The muted line under the name: what it does, or why it failed.
+    brief: Option<String>,
+    /// A parallel step's branches.
+    chips: Vec<AnyElement>,
+    answers: Vec<AnyElement>,
+    /// Selected or just changed.
+    picked: bool,
+}
+
 impl Focusable for PipelineGraph {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -62,25 +78,8 @@ fn ink(alpha_light: f32, dark: u32) -> Hsla {
         rgb(dark).into()
     }
 }
-fn title_ink() -> Hsla {
-    ink(0.92, 0xebebeb)
-}
 pub(super) fn faint_ink() -> Hsla {
     ink(0.55, 0x8a8a8a)
-}
-fn line_ink() -> Hsla {
-    content(0.22)
-}
-
-const OK: u32 = 0x6ee7b7;
-const WAIT: u32 = 0xe8c547;
-const BAD: u32 = 0xfda4af;
-const RUN: u32 = 0x459bf7;
-
-fn tint(hex: u32, alpha: f32) -> Hsla {
-    let mut color: Hsla = rgb(hex).into();
-    color.a = alpha;
-    color
 }
 
 impl PipelineGraph {
@@ -143,9 +142,19 @@ impl PipelineGraph {
         }
     }
 
-    /// Whether a running step waits for the user.
-    pub fn any_waiting(&self) -> bool {
-        self.waiting.iter().any(|id| self.waits(id))
+    /// Each row's mark, top to bottom, for the run bar.
+    pub(super) fn row_tones(&self) -> Vec<Tone> {
+        self.rows
+            .iter()
+            .map(|row| match row {
+                GraphRow::Step(id) => timeline::tone(self.status(id), self.waits(id)),
+                GraphRow::Branches { branches, .. } => {
+                    let statuses: Vec<_> = branches.iter().map(|b| self.status(b)).collect();
+                    let waits = branches.iter().any(|b| self.waits(b));
+                    timeline::tone(timeline::row_status(&statuses), waits)
+                }
+            })
+            .collect()
     }
 
     /// The steps drawn, in reading order.
@@ -282,7 +291,7 @@ impl PipelineGraph {
             return "Pipeline".into();
         };
         match self.selected.as_deref().and_then(|id| flow.state(id)) {
-            Some(state) => format!("{}, {}", state.title(), self.subtitle(flow, state.id())),
+            Some(state) => format!("{}, {}", state.title(), self.spoken(flow, state.id())),
             None => {
                 let steps = self.order().len();
                 let noun = if steps == 1 { "step" } else { "steps" };
@@ -299,229 +308,370 @@ impl PipelineGraph {
         self.status(id) == CardStatus::Running && self.waiting.contains(id)
     }
 
-    /// The line under a step's title.
-    fn subtitle(&self, flow: &Flow, id: &str) -> String {
-        let card = self.cards.get(id);
-        let visit = card.and_then(|c| c.visit.as_ref());
-        let took = |end: i64| {
-            let start = visit.map_or(end, |v| v.started_at);
-            crate::shell::running_elapsed((end - start).max(0) as u64)
-        };
-        let condition = || branch_condition(flow, id);
-        let brief = || match flow.state(id) {
+    /// What a screen reader says for step `id`: the note and the line
+    /// under its name, from the same helpers the timeline draws with.
+    fn spoken(&self, flow: &Flow, id: &str) -> String {
+        let status = self.status(id);
+        let condition = branch_condition(flow, id);
+        let note = timeline::note(status, self.waits(id), &self.took(id), condition.as_deref());
+        [Some(note), self.brief_line(flow, id)]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// How long step `id` ran, or has been running.
+    fn took(&self, id: &str) -> String {
+        let visit = self.cards.get(id).and_then(|c| c.visit.as_ref());
+        let now = gespan_core::time::now_ms() as i64;
+        let end = visit.and_then(|v| v.finished_at).unwrap_or(now);
+        let start = visit.map_or(end, |v| v.started_at);
+        crate::shell::running_elapsed((end - start).max(0) as u64)
+    }
+
+    /// From the first branch's start to the last one's end.
+    fn span(&self, branches: &[String]) -> String {
+        let visits: Vec<_> = branches
+            .iter()
+            .filter_map(|b| self.cards.get(b).and_then(|c| c.visit.as_ref()))
+            .collect();
+        let now = gespan_core::time::now_ms() as i64;
+        let start = visits.iter().map(|v| v.started_at).min().unwrap_or(now);
+        let end = visits
+            .iter()
+            .map(|v| v.finished_at.unwrap_or(now))
+            .max()
+            .unwrap_or(start);
+        crate::shell::running_elapsed((end - start).max(0) as u64)
+    }
+
+    /// The line under a step's name: what went wrong, or what it does.
+    fn brief_line(&self, flow: &Flow, id: &str) -> Option<String> {
+        let text = self.failure(id).unwrap_or_else(|| match flow.state(id) {
             Some(FlowState::Agent(a)) => first_line(&a.brief),
             Some(FlowState::Approval(a)) => first_line(&a.message),
             _ => String::new(),
-        };
-        match card.map_or(CardStatus::Idle, |c| c.status) {
-            CardStatus::Done => took(visit.and_then(|v| v.finished_at).unwrap_or_default()),
-            CardStatus::Running if self.waits(id) => "Waiting on you".into(),
-            CardStatus::Running => {
-                let now = gespan_core::time::now_ms() as i64;
-                format!("Running · {}", took(now))
-            }
-            CardStatus::Failed => visit.and_then(|v| v.error.clone()).map_or_else(
-                || "Failed".into(),
-                |e| format!("Failed · {}", first_line(&e)),
-            ),
-            CardStatus::Stopped => "Stopped".into(),
-            CardStatus::Skipped => "Skipped".into(),
-            CardStatus::Next => "next".into(),
-            CardStatus::Idle => condition().unwrap_or_else(brief),
-        }
+        });
+        (!text.is_empty()).then_some(text)
     }
 
-    fn card(&self, id: &str, wide: bool, marked: &[String], cx: &mut Context<Self>) -> AnyElement {
-        let Some(flow) = &self.flow else {
-            return div().into_any_element();
-        };
-        let title = flow.state(id).map_or(id, FlowState::title).to_owned();
-        let status = self.status(id);
-        let waits = self.waits(id);
-        let conditional = branch_condition(flow, id).is_some();
-        let selected = self.selected.as_deref() == Some(id);
-        let changed = marked.iter().any(|m| m == id);
-        let subtitle = self.subtitle(flow, id);
-        let session = self
-            .cards
+    /// The first line of a failed step's error.
+    fn failure(&self, id: &str) -> Option<String> {
+        self.cards
+            .get(id)
+            .filter(|c| c.status == CardStatus::Failed)
+            .and_then(|c| c.visit.as_ref())
+            .and_then(|v| v.error.as_deref())
+            .map(first_line)
+            .filter(|line| !line.is_empty())
+    }
+
+    /// Why a parallel step's branches failed: "macOS build: <error>" for
+    /// each, on one line.
+    fn failed_branches(&self, flow: &Flow, branches: &[String]) -> Option<String> {
+        let failed: Vec<String> = branches
+            .iter()
+            .filter(|b| self.status(b) == CardStatus::Failed)
+            .map(|b| {
+                let title = flow.state(b).map_or(b.as_str(), FlowState::title);
+                match self.failure(b) {
+                    Some(why) => format!("{title}: {why}"),
+                    None => title.to_owned(),
+                }
+            })
+            .collect();
+        (!failed.is_empty()).then(|| failed.join(" · "))
+    }
+
+    fn session_of(&self, id: &str) -> Option<i64> {
+        self.cards
             .get(id)
             .and_then(|c| c.visit.as_ref())
             .and_then(|v| v.session_id.as_deref())
-            .and_then(|s| s.parse::<i64>().ok());
-        let (border, fill) = match status {
-            CardStatus::Done => (tint(OK, 0.35), tint(OK, 0.07)),
-            CardStatus::Running if waits => (tint(WAIT, 0.55), tint(WAIT, 0.10)),
-            CardStatus::Running => (tint(RUN, 0.55), tint(RUN, 0.10)),
-            CardStatus::Failed => (tint(BAD, 0.45), tint(BAD, 0.08)),
-            _ if conditional => (content(0.22), content(0.02)),
-            _ => (content(0.12), content(0.035)),
-        };
-        let mark = match status {
-            CardStatus::Done => crate::theme::icon("step-done", 12.)
-                .text_color(rgb(OK))
-                .into_any_element(),
-            CardStatus::Failed => crate::theme::icon("step-failed", 12.)
-                .text_color(rgb(BAD))
-                .into_any_element(),
-            // A live dot wears a 3px halo, drawn as a ring around it: a
-            // spread shadow on a round element comes out square.
-            CardStatus::Running => {
-                let hex = if waits { WAIT } else { RUN };
-                div()
-                    .size(px(7.))
-                    .flex_shrink_0()
-                    .relative()
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(-3.))
-                            .top(px(-3.))
-                            .size(px(13.))
-                            .rounded_full()
-                            .bg(tint(hex, 0.2)),
-                    )
-                    .child(div().absolute().size(px(7.)).rounded_full().bg(rgb(hex)))
-                    .into_any_element()
-            }
-            _ => div()
-                .size(px(7.))
-                .rounded_full()
-                .flex_shrink_0()
-                .bg(content(0.22))
-                .into_any_element(),
-        };
+            .and_then(|s| s.parse::<i64>().ok())
+    }
+
+    /// "Answer" on a waiting step; a branch's names which branch it is.
+    fn answer(
+        &self,
+        id: &str,
+        branch: Option<&str>,
+        session: i64,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let selector = format!("pipeline-answer-{id}");
+        let label = branch.map_or_else(|| "Answer".to_owned(), |b| format!("Answer · {b}"));
+        crate::glass::button(
+            SharedString::from(selector.clone()),
+            label.clone(),
+            crate::glass::Button::Primary,
+        )
+        .debug_selector(move || selector.clone())
+        .role(Role::Button)
+        .aria_label(label)
+        .h(px(24.))
+        .text_size(px(11.5))
+        .self_start()
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.stop_propagation();
+            cx.emit(GraphEvent::Answer(session));
+        }))
+        .into_any_element()
+    }
+
+    /// Selects step `id` on a click; a double-click opens it.
+    fn on_pick(
+        &self,
+        id: &str,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
         let key = id.to_owned();
-        let open = id.to_owned();
+        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+            cx.stop_propagation();
+            window.focus(&this.focus, cx);
+            this.select(Some(key.clone()), cx);
+            if event.click_count() >= 2 {
+                cx.emit(GraphEvent::Open(key.clone()));
+            }
+        })
+    }
+
+    /// A branch of a parallel step, as a chip under its name.
+    fn chip(&self, id: &str, marked: &[String], cx: &mut Context<Self>) -> AnyElement {
+        let Some(flow) = &self.flow else {
+            return div().into_any_element();
+        };
+        let tone = timeline::tone(self.status(id), self.waits(id));
+        let glyph = timeline::glyph(tone);
+        let ink = match tone {
+            Tone::Muted => content(0.55),
+            Tone::Ok | Tone::Waiting | Tone::Running | Tone::Bad => tone.ink(),
+        };
+        let title = flow.state(id).map_or(id, FlowState::title);
+        let picked = self.selected.as_deref() == Some(id) || marked.iter().any(|m| m == id);
+        let condition = branch_condition(flow, id);
+        let conditional = condition.is_some();
         let selector = format!("pipeline-step-{id}");
-        let quiet = matches!(status, CardStatus::Stopped | CardStatus::Skipped);
         div()
             .id(SharedString::from(selector.clone()))
             .debug_selector(move || selector.clone())
-            .when(wide, |d| d.flex_1().min_w_0())
-            .when(!wide, |d| d.w(px(STEP_W)).flex_none())
-            .px(px(9.))
-            .py(px(7.))
-            .rounded(px(10.))
-            .border_1()
-            .when(conditional && status == CardStatus::Idle, |d| {
-                d.border_dashed()
-            })
-            .border_color(if selected || changed {
-                tint(RUN, 0.85)
-            } else {
-                border
-            })
-            .bg(fill)
-            .when(waits, |d| d.shadow(vec![ring(tint(WAIT, 0.08), 3.)]))
-            .when(quiet, |d| d.opacity(0.6))
-            .flex()
-            .flex_col()
-            .gap(px(2.))
             .cursor_pointer()
-            .on_click(
-                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                    window.focus(&this.focus, cx);
-                    this.select(Some(key.clone()), cx);
-                    if event.click_count() >= 2 {
-                        cx.emit(GraphEvent::Open(open.clone()));
-                    }
-                }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(px(12.5))
-                    .line_height(px(14.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(title_ink())
-                    .child(mark)
-                    .child(div().min_w_0().truncate().child(title)),
-            )
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(11.5))
-                    .line_height(px(16.))
-                    .text_color(faint_ink())
-                    .child(subtitle),
-            )
-            .when_some(session.filter(|_| waits), |d, session| {
-                let id = format!("pipeline-answer-{id}");
+            .h(px(22.))
+            .px(px(8.))
+            .rounded(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .text_size(px(11.))
+            .text_color(ink)
+            .bg(match tone {
+                Tone::Muted => content(0.05),
+                Tone::Ok | Tone::Waiting | Tone::Running | Tone::Bad => ink.opacity(0.09),
+            })
+            .border_1()
+            .border_color(if picked {
+                Tone::Running.ink().opacity(0.85)
+            } else {
+                gpui::transparent_black()
+            })
+            .when(conditional && tone == Tone::Muted && !picked, |d| {
+                d.border_dashed().border_color(content(0.22))
+            })
+            // One line however narrow the panel: long words clip.
+            .min_w_0()
+            .max_w_full()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .when(!glyph.is_empty(), |d| {
+                d.child(div().flex_none().child(glyph))
+            })
+            .child(div().min_w_0().truncate().child(title.to_owned()))
+            // When a branch that hasn't run would run.
+            .when_some(condition.filter(|_| tone == Tone::Muted), |d, when| {
                 d.child(
-                    crate::glass::button(
-                        SharedString::from(id.clone()),
-                        "Answer",
-                        crate::glass::Button::Primary,
-                    )
-                    .debug_selector(move || id.clone())
-                    .role(Role::Button)
-                    .aria_label("Answer")
-                    .mt(px(4.))
-                    .h(px(24.))
-                    .text_size(px(11.5))
-                    .self_start()
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.emit(GraphEvent::Answer(session));
-                    })),
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(faint_ink())
+                        .child(when),
                 )
             })
+            .on_click(self.on_pick(id, cx))
             .into_any_element()
     }
 
-    /// The rows with the stems, forks and joins between them.
+    /// A step on its own line.
+    fn step_line(
+        &self,
+        flow: &Flow,
+        id: &str,
+        marked: &[String],
+        cx: &mut Context<Self>,
+    ) -> StepLine {
+        let status = self.status(id);
+        let waits = self.waits(id);
+        let condition = branch_condition(flow, id);
+        StepLine {
+            key: id.to_owned(),
+            title: flow.state(id).map_or(id, FlowState::title).to_owned(),
+            tone: timeline::tone(status, waits),
+            note: timeline::note(status, waits, &self.took(id), condition.as_deref()),
+            brief: self.brief_line(flow, id),
+            chips: Vec::new(),
+            answers: self
+                .session_of(id)
+                .filter(|_| waits)
+                .map(|s| self.answer(id, None, s, cx))
+                .into_iter()
+                .collect(),
+            picked: self.selected.as_deref() == Some(id) || marked.iter().any(|m| m == id),
+        }
+    }
+
+    /// A parallel step: its branches as chips, each waiting one with its
+    /// own Answer, and why any failed.
+    fn branches_line(
+        &self,
+        flow: &Flow,
+        parallel: &str,
+        branches: &[String],
+        marked: &[String],
+        cx: &mut Context<Self>,
+    ) -> StepLine {
+        let statuses: Vec<_> = branches.iter().map(|b| self.status(b)).collect();
+        let status = timeline::row_status(&statuses);
+        let waits = branches.iter().any(|b| self.waits(b));
+        StepLine {
+            key: parallel.to_owned(),
+            title: flow
+                .state(parallel)
+                .map_or(parallel, FlowState::title)
+                .to_owned(),
+            tone: timeline::tone(status, waits),
+            note: timeline::note(status, waits, &self.span(branches), None),
+            brief: self.failed_branches(flow, branches),
+            chips: branches.iter().map(|b| self.chip(b, marked, cx)).collect(),
+            answers: branches
+                .iter()
+                .filter(|b| self.waits(b))
+                .filter_map(|b| self.session_of(b).map(|s| (b, s)))
+                .map(|(b, s)| {
+                    let name = flow.state(b).map_or(b.as_str(), FlowState::title);
+                    self.answer(b, Some(name), s, cx)
+                })
+                .collect(),
+            // The chips carry the selection, one branch at a time.
+            picked: false,
+        }
+    }
+
+    /// One line of the timeline, drawn from its facts.
+    fn draw(&self, line: StepLine, last: bool, cx: &mut Context<Self>) -> AnyElement {
+        let StepLine {
+            key,
+            title,
+            tone,
+            note,
+            brief,
+            chips,
+            answers,
+            picked,
+        } = line;
+        let selector = format!("pipeline-step-{key}");
+        let has_chips = !chips.is_empty();
+        div()
+            .id(SharedString::from(format!("pipeline-row-{key}")))
+            .relative()
+            .flex()
+            .gap(px(10.))
+            .when(!last, |d| d.pb(px(12.)).child(timeline::spine()))
+            .child(timeline::dot(tone))
+            .child(
+                div()
+                    .id(SharedString::from(selector.clone()))
+                    .when(!has_chips, |d| {
+                        d.debug_selector(move || selector.clone())
+                            .cursor_pointer()
+                            .on_click(self.on_pick(&key, cx))
+                    })
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    // Selected or just changed: a blue ring, as the cards had.
+                    // Always bordered, so picking doesn't shift the line.
+                    .ml(px(-7.))
+                    .px(px(6.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .map(|d| {
+                        if picked {
+                            d.border_color(Tone::Running.ink().opacity(0.85))
+                                .bg(Tone::Running.ink().opacity(0.06))
+                        } else {
+                            d.border_color(gpui::transparent_black())
+                        }
+                    })
+                    .child(timeline::name(title, note, tone))
+                    .children(brief.map(timeline::brief))
+                    .when(has_chips, |d| {
+                        d.child(
+                            div()
+                                .mt(px(6.))
+                                .flex()
+                                .flex_wrap()
+                                .gap(px(6.))
+                                .children(chips),
+                        )
+                    })
+                    .when(!answers.is_empty(), |d| {
+                        d.child(div().flex().flex_wrap().gap(px(6.)).children(answers))
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// The timeline, then how often a failed branch is retried.
     fn rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut out = Vec::new();
         let rows = self.rows.clone();
         let marked = self.marked(cx);
-        for (i, row) in rows.iter().enumerate() {
-            if i > 0 {
-                out.push(stem());
-            }
-            match row {
-                GraphRow::Step(id) => out.push(
-                    div()
-                        .flex()
-                        .justify_center()
-                        .child(self.card(id, false, &marked, cx))
-                        .into_any_element(),
-                ),
-                GraphRow::Branches {
-                    branches, retries, ..
-                } => {
-                    if i > 0 {
-                        out.push(fork(branches.len(), true));
-                    }
-                    out.push(
-                        div()
-                            .flex()
-                            .gap(px(BRANCH_GAP))
-                            .children(branches.iter().map(|b| self.card(b, true, &marked, cx)))
-                            .into_any_element(),
-                    );
-                    if *retries > 0 {
-                        out.push(
-                            div()
-                                .debug_selector(|| "pipeline-retries".into())
-                                .pt(px(4.))
-                                .text_center()
-                                .text_size(px(11.5))
-                                .line_height(px(16.))
-                                .text_color(faint_ink())
-                                .child(format!(
-                                    "↻ a failed branch is fixed and retried, up to {retries}×"
-                                ))
-                                .into_any_element(),
-                        );
-                    }
-                    if rows.get(i + 1).is_some() {
-                        out.push(fork(branches.len(), false));
-                    }
-                }
-            }
+        let mut out: Vec<AnyElement> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| {
+                let flow = self.flow.as_ref()?;
+                let line = match row {
+                    GraphRow::Step(id) => self.step_line(flow, id, &marked, cx),
+                    GraphRow::Branches {
+                        parallel, branches, ..
+                    } => self.branches_line(flow, parallel, branches, &marked, cx),
+                };
+                Some(self.draw(line, i + 1 == rows.len(), cx))
+            })
+            .collect();
+        let retries = rows
+            .iter()
+            .filter_map(|row| match row {
+                GraphRow::Branches { retries, .. } => Some(*retries),
+                GraphRow::Step(_) => None,
+            })
+            .max()
+            .unwrap_or(0);
+        if retries > 0 {
+            out.push(
+                div()
+                    .debug_selector(|| "pipeline-retries".into())
+                    .mt(px(4.))
+                    .text_size(px(11.5))
+                    .line_height(px(17.))
+                    .text_color(faint_ink())
+                    .child(format!(
+                        "A failed branch is fixed and retried, up to {retries}×."
+                    ))
+                    .into_any_element(),
+            );
         }
         out
     }
@@ -535,60 +685,12 @@ enum Move {
     Right,
 }
 
-fn ring(color: Hsla, spread: f32) -> gpui::BoxShadow {
-    gpui::BoxShadow::new(px(0.), px(0.), color).spread_radius(px(spread))
-}
-
 fn first_line(text: &str) -> String {
     text.lines()
         .map(str::trim)
         .find(|l| !l.is_empty())
         .unwrap_or_default()
         .to_owned()
-}
-
-/// The 1px stem between two rows.
-fn stem() -> AnyElement {
-    div()
-        .w(px(1.))
-        .h(px(STEM))
-        .self_center()
-        .bg(line_ink())
-        .into_any_element()
-}
-
-/// A fork above `n` branches (`down`) or the join below them: a stem at the
-/// centre, a bar across the branch centres and a drop to each.
-fn fork(n: usize, down: bool) -> AnyElement {
-    let centre = |i: usize| (2 * i + 1) as f32 / (2 * n) as f32;
-    let bar_y = FORK / 2.;
-    let line = || div().absolute().bg(line_ink());
-    let (stem_top, drop_top) = if down { (0., bar_y) } else { (bar_y, 0.) };
-    div()
-        .relative()
-        .h(px(FORK))
-        .child(
-            line()
-                .left(relative(0.5))
-                .top(px(stem_top))
-                .w(px(1.))
-                .h(px(bar_y)),
-        )
-        .child(
-            line()
-                .left(relative(centre(0)))
-                .right(relative(centre(0)))
-                .top(px(bar_y))
-                .h(px(1.)),
-        )
-        .children((0..n).map(|i| {
-            line()
-                .left(relative(centre(i)))
-                .top(px(drop_top))
-                .w(px(1.))
-                .h(px(bar_y))
-        }))
-        .into_any_element()
 }
 
 impl Render for PipelineGraph {

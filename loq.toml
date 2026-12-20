@@ -426,7 +426,7 @@ max_lines = 3575
 
 [[rules]]
 path = "crates/gespan-gpui/src/input.rs"
-max_lines = 2455
+max_lines = 2452
 
 [[rules]]
 path = "crates/gespan-gpui/src/input/code.rs"
@@ -458,15 +458,15 @@ max_lines = 1558
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/mod.rs"
-max_lines = 1945
+max_lines = 1944
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/panels.rs"
-max_lines = 1814
+max_lines = 1143
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/roadmap.rs"
-max_lines = 1705
+max_lines = 1702
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/schedule_ui.rs"
@@ -474,7 +474,7 @@ max_lines = 1493
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/tests.rs"
-max_lines = 7622
+max_lines = 7411
 
 [[rules]]
 path = "crates/gespan-gpui/src/popover.rs"

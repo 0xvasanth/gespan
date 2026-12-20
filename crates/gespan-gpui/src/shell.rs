@@ -1419,7 +1419,7 @@ impl Shell {
                     .detach();
                 },
             ));
-            let mut pilot_chrome = pilots.read(cx).overview_chrome();
+            let mut pilot_chrome = pilots.read(cx).overview_chrome(cx);
             let mut pilot_error = pilots.read(cx).error.clone();
             let mut pilot_session = pilots.read(cx).routed_session();
             let mut pilot_launches = pilots.read(cx).pilot_folders(&this.workspace.project);
@@ -1436,7 +1436,7 @@ impl Shell {
                         pilot_launches = launches;
                         this.notify_sidebar(cx);
                     }
-                    let chrome = pilots.read(cx).overview_chrome();
+                    let chrome = pilots.read(cx).overview_chrome(cx);
                     if chrome != pilot_chrome {
                         pilot_chrome = chrome;
                         this.invalidate_chrome(cx);
