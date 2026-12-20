@@ -206,7 +206,7 @@ impl Pilot {
         }
     }
     pub fn normalize(&mut self) {
-        self.name = self.name.trim().chars().take(40).collect();
+        self.name = self.name.trim().chars().take(NAME_MAX).collect();
         if !MASCOTS.contains(&self.mascot.as_str()) {
             self.mascot = MASCOTS[0].into();
         }
@@ -278,6 +278,24 @@ pub struct Roster {
     #[serde(skip_serializing_if = "Option::is_none")]
     desktop_source: Option<Vec<Pilot>>,
 }
+
+/// The longest name a Pilot keeps, in characters.
+const NAME_MAX: usize = 40;
+
+/// The name a repo's reviewer Pilot is made with: "Reviewer · " and the
+/// repo's last part, so `github:acme/app` gets "Reviewer · app", cut to
+/// what a Pilot's name keeps.
+pub fn reviewer_name(repo: &str) -> String {
+    let name = repo
+        .rsplit(['/', ':'])
+        .find(|part| !part.trim().is_empty())
+        .unwrap_or(repo);
+    format!("Reviewer · {name}")
+        .chars()
+        .take(NAME_MAX)
+        .collect()
+}
+
 impl Roster {
     pub fn load(store: &Store) -> Result<Self, String> {
         let mut roster: Self = store
@@ -363,14 +381,9 @@ impl Roster {
             }
             return pilot.id.clone();
         }
-        let name = repo
-            .rsplit(['/', ':'])
-            .find(|part| !part.trim().is_empty())
-            .unwrap_or(repo.as_str())
-            .to_string();
         let (mascot, color) = self.next_look();
         let mut pilot = Pilot {
-            name: format!("Reviewer · {name}"),
+            name: reviewer_name(&repo),
             mascot: mascot.to_string(),
             color,
             projects: vec![project.to_string()],
