@@ -1,0 +1,21 @@
+crates/gespan-gpui/src/inbox/head_tests.rs
+  s_33dec2f9a6ffd1::t_54a217f2c2fe47 4,32-41
+crates/gespan-gpui/src/inbox/detail_head.rs
+  s_33dec2f9a6ffd1::t_50983889c732d8 443-444,446-458,460-489,499-501,507-508
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57c7215328df4081f0dea7614f370b536700bce1",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "unknown"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
