@@ -26,6 +26,12 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     labels: [dependencies, rust]
+    ignore:
+      # inventory 0.3.26+ expands `cfg(target_os = "qnx")` inside Toasty's
+      # Model derive, which fails Clippy's unexpected_cfgs under -D warnings
+      # (QNX's target_os is "nto"). Drop once inventory fixes it.
+      - dependency-name: inventory
+        versions: [">= 0.3.26"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]

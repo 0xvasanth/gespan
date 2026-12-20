@@ -140,7 +140,7 @@ windows = "0.101"
 windows-sys = "0.101"
 wry = "0.58"
 x509-parser = "0.18"
-zip = { version = "9.9", default-features = false }
+zip = { version = "9.10", default-features = false }
 zstd = "0.14"
 zune-jpeg = "0.5"
 
