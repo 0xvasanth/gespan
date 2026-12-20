@@ -391,11 +391,12 @@ fn turning_a_page_off_in_settings_closes_it(cx: &mut TestAppContext) {
     }
 }
 
-/// Pull requests keeps its list in a card of its own, left of the content
-/// card under the page head (V3); a page without a list has none, and
+/// Pull requests and Automations keep their list in a card of its own, left
+/// of the content card under the page head (V3); a page without a list has
+/// none, and
 /// Settings, which takes the content card's place, hides it.
 #[gpui::test]
-fn pull_requests_draws_its_list_in_a_card_before_the_content(cx: &mut TestAppContext) {
+fn list_pages_draw_their_list_in_a_card_before_the_content(cx: &mut TestAppContext) {
     let (window, _) = setup(cx);
     let visual = &mut VisualTestContext::from_window(window.into(), cx);
     open(window, AppView::Inbox, Route::TitleTab, visual);
@@ -410,6 +411,13 @@ fn pull_requests_draws_its_list_in_a_card_before_the_content(cx: &mut TestAppCon
         "{side:?} sits before {content:?}"
     );
     assert!(side.contains(&list.center()), "the list is inside its card");
+    open(window, AppView::Automations, Route::TitleTab, visual);
+    visual.refresh().unwrap();
+    let side = visual
+        .debug_bounds("rounded-page-side")
+        .expect("Automations draws its list's card");
+    let new = visual.debug_bounds("new-automation").unwrap();
+    assert!(side.contains(&new.center()), "New sits in the list's card");
     open(window, AppView::Notes, Route::TitleTab, visual);
     visual.refresh().unwrap();
     assert!(visual.debug_bounds("rounded-page-side").is_none());

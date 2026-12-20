@@ -282,7 +282,7 @@ max_lines = 1112
 
 [[rules]]
 path = "crates/gespan-gpui/src/automations.rs"
-max_lines = 1573
+max_lines = 1473
 
 [[rules]]
 path = "crates/gespan-gpui/src/automations/editor.rs"

@@ -20,10 +20,18 @@ pub(crate) trait SideList: Render {
     /// Hands the page the card the shell will draw, so it stops drawing the
     /// list inline. Until then the page draws its list itself.
     fn set_side_card(&mut self, card: AnyView);
+    /// The card handed over by `set_side_card`, for the shell to draw.
+    fn side_card(&self) -> Option<AnyView>;
     /// The page's focus, and the field in the card that keeps its own.
     fn side_focus(&self, cx: &App) -> (FocusHandle, FocusHandle);
     /// A key pressed in the card, as the page would hear it.
     fn side_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>);
+    /// Focus is in the page or in the card's own field, which sits outside
+    /// the page: either way Escape is the page's.
+    fn side_holds_focus(&self, window: &Window, cx: &App) -> bool {
+        let (page, field) = self.side_focus(cx);
+        page.contains_focused(window, cx) || field.contains_focused(window, cx)
+    }
 }
 
 pub(crate) struct SideCard<P: SideList> {

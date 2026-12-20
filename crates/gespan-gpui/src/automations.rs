@@ -29,6 +29,7 @@ use std::{
 
 #[cfg(test)]
 mod all_runs_tests;
+mod aside;
 #[cfg(test)]
 mod contract_tests;
 mod editor;
@@ -39,6 +40,8 @@ mod layout_tests;
 mod review_setup;
 #[cfg(test)]
 mod review_setup_tests;
+#[cfg(test)]
+mod side_tests;
 mod trigger_menu;
 
 /// Event providers and schedules are separate from agent harness branding.
@@ -151,6 +154,9 @@ struct ChoiceMenu {
 pub(crate) struct Automations {
     /// The gallery's selectable text.
     pub(crate) text: crate::selectable::SelectionScope,
+    /// The card the shell draws the list in (`ui::side_card`); without one
+    /// the list stays inline.
+    side_card: Option<gpui::AnyView>,
     service: Arc<Mutex<Service>>,
     database: Option<Database>,
     cwd: String,
@@ -251,6 +257,7 @@ impl Automations {
         let feed_changed = cx.observe(&feed, |_, _, cx| cx.notify());
         let mut this = Self {
             text: crate::selectable::SelectionScope::new(cx),
+            side_card: None,
             service,
             database: None,
             cwd,
@@ -330,10 +337,6 @@ impl Automations {
     #[cfg(test)]
     pub(crate) fn project_picker_open(&self) -> bool {
         self.project_picker.is_some()
-    }
-    /// Whether keyboard focus is in this page, a picker it opened included.
-    pub(crate) fn holds_focus(&self, window: &Window, cx: &App) -> bool {
-        self.focus.contains_focused(window, cx)
     }
     pub(crate) fn set_pilots(&mut self, pilots: Vec<(String, String)>, cx: &mut Context<Self>) {
         if self.pilots != pilots {
@@ -1324,73 +1327,8 @@ fn ghost_button(
     glass::button(id, label, glass::Button::Ghost).role(Role::Button)
 }
 impl Render for Automations {
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let query = self.filter.read(cx).content.to_lowercase();
-        let visible: Vec<_> = self
-            .automations
-            .iter()
-            .filter(|a| {
-                format!("{} {} {}", a.name, a.prompt, a.cwd)
-                    .to_lowercase()
-                    .contains(query.trim())
-            })
-            .cloned()
-            .collect();
-        let list = self.render_list(&visible, &query, cx);
-        let aside = div()
-            .w(px(340.))
-            .flex_shrink_0()
-            .border_r_1()
-            .border_color(glass::hairline())
-            .bg(if is_light() {
-                content(0.03)
-            } else {
-                black(0.12)
-            })
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .px(px(18.))
-                    .pt(px(22.))
-                    .pb(px(14.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(14.))
-                    .child(glass::page_header(
-                        "Automations",
-                        "What starts on its own, and every run it made.",
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                glass::field()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(icon("search", 14.).text_color(content(0.55)))
-                                    .child(div().flex_1().min_w_0().child(self.filter.clone())),
-                            )
-                            .child(
-                                // Reversed so the plus leads the word.
-                                glass::button("new-automation", "New", glass::Button::Primary)
-                                    .debug_selector(|| "new-automation".into())
-                                    .role(Role::Button)
-                                    .aria_label("New automation")
-                                    .px(px(12.))
-                                    .gap(px(6.))
-                                    .flex_row_reverse()
-                                    .child(icon("plus", 13.).text_color(background_base()))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.show_gallery(cx);
-                                    })),
-                            ),
-                    ),
-            )
-            .child(list);
+        let aside = self.side_card.is_none().then(|| self.aside(cx));
         let main_content = if self.review_setup.is_some() {
             self.render_review_setup(cx)
         } else if self.showing_runs() {
@@ -1410,47 +1348,9 @@ impl Render for Automations {
             .flex()
             .flex_col()
             .text_color(content(1.))
-            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
-                    // Let the trigger menu close its active submenu first.
-                    if this.trigger_menu.is_some() {
-                        cx.propagate();
-                        return;
-                    }
-                    if this.confirm_delete {
-                        this.confirm_delete = false;
-                    } else if this.choice.is_some()
-                        || this.trigger_menu.is_some()
-                        || this.models.is_some()
-                        || this.project_picker.is_some()
-                    {
-                        if this.project_picker.is_some() {
-                            window.focus(&this.project_focus, cx);
-                        }
-                        this.choice = None;
-                        this.trigger_menu = None;
-                        this.models = None;
-                        this.project_picker = None;
-                    } else if this.feed.read(cx).menu_open() {
-                        cx.propagate();
-                        return;
-                    } else if !this.showing_runs() && !this.automations.is_empty() {
-                        // An editor, the gallery or the review sheet gives
-                        // way to All runs; All runs closes the page.
-                        this.show_every_run(cx);
-                    } else if this.review_setup.is_some()
-                        || (this.editor.is_some() && !this.gallery)
-                    {
-                        this.show_gallery(cx);
-                    } else {
-                        cx.emit(Event::Close);
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
+            .capture_key_down(cx.listener(Self::escape_key))
             .child(
-                div().flex_1().min_h_0().flex().child(aside).child(
+                div().flex_1().min_h_0().flex().children(aside).child(
                     div()
                         .flex_1()
                         .min_w_0()
