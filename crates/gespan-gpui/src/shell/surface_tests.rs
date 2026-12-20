@@ -539,10 +539,20 @@ fn settings_back_and_sidebar_toggle(cx: &mut TestAppContext) {
         .unwrap();
 }
 
+/// Board tests open a card drawer whose "Add subtask" row sits about 45px
+/// above the bottom of the 900px test window on macOS. On Linux and Windows
+/// the shell lays out taller and that row ends below the window, where a
+/// simulated click lands on nothing (an 850px window fails the same way on
+/// macOS). Give the drawer room so these tests check keys, not window size.
+fn make_room_for_the_card_drawer(window: WindowHandle<Shell>, cx: &mut VisualTestContext) {
+    cx.simulate_window_resize(window.into(), gpui::size(px(1500.), px(1200.)));
+    cx.run_until_parked();
+}
 #[gpui::test]
 fn escape_steps_back_inside_the_board_and_never_leaves_it(cx: &mut TestAppContext) {
     let (window, _) = setup(cx, false);
     let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    make_room_for_the_card_drawer(window, visual);
     window
         .update(visual, |shell, window, cx| {
             Surface::Board.open(shell, window, cx)
@@ -744,6 +754,7 @@ mod real_keys {
     fn alt_arrows_move_a_focused_subtask(cx: &mut TestAppContext) {
         let (window, mut visual) = board(cx);
         let visual = &mut visual;
+        make_room_for_the_card_drawer(window, visual);
         tap(visual, "board-card-1");
         tap(visual, "board-subtask-add");
         for title in ["one", "two"] {
