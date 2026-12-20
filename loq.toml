@@ -393,10 +393,6 @@ path = "crates/gespan-gpui/src/git_picker.rs"
 max_lines = 1203
 
 [[rules]]
-path = "crates/gespan-gpui/src/home.rs"
-max_lines = 1675
-
-[[rules]]
 path = "crates/gespan-gpui/src/import_dialog.rs"
 max_lines = 1425
 

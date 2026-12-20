@@ -1,10 +1,10 @@
-//! The shell's side of Home: opening it, the snapshot it draws from (My
-//! tasks, the open agents, the Inbox and the usage cache) and where its
+//! The shell's side of Home: opening it, the snapshot it draws from (Tasks,
+//! the open agents, the Inbox and the projects) and where its
 //! clicks go.
 use super::agents_panel::AgentState;
 use super::*;
 use crate::conversation::approval_card::Card;
-use crate::home::{self, Data, Home, OneClick, Page, Usage, Waiting, Working};
+use crate::home::{self, Data, Home, OneClick, Page, Waiting, Working};
 use crate::my_tasks::{Body, Source};
 
 impl Shell {
@@ -74,6 +74,11 @@ impl Shell {
                             }
                             _ => None,
                         },
+                        pilot: match &task.source {
+                            Source::Pilot { pilot, .. } => Some(pilot.clone()),
+                            Source::Session(id) => crate::board::turns::pilot_of_session(*id, cx),
+                            Source::FlowRun(_) | Source::DraftReview { .. } | Source::Log => None,
+                        },
                     })
                     .collect()
             })
@@ -85,10 +90,13 @@ impl Shell {
             .map(|agent| Working {
                 id: agent.id,
                 title: agent.title,
-                provider: agent.provider,
                 origin: agent.origin,
                 project: agent.cwd,
                 started_at: agent.started_at,
+                // Its own chat, a habit it runs, or a chat it launched.
+                pilot: agent
+                    .pilot
+                    .or_else(|| crate::board::turns::pilot_of_session(agent.id, cx)),
             })
             .collect();
         let inbox = self
@@ -99,30 +107,29 @@ impl Shell {
             waiting,
             working,
             inbox,
-            usage: self.home_usage(cx),
+            projects: self.home_projects(cx),
         }
     }
 
-    /// Each provider's tightest plan window, for the account this project
-    /// uses. Providers that never reported usage are left out.
-    fn home_usage(&self, cx: &App) -> Vec<Usage> {
-        let Some(accounts) = crate::accounts::get(cx) else {
-            return Vec::new();
-        };
-        let accounts = accounts.read(cx);
-        let now = gespan_core::usage::now_ms();
-        Kind::ALL
+    /// The open projects in the sidebar's order, with their look and the
+    /// Pilot that works on each.
+    fn home_projects(&self, cx: &App) -> Vec<home::Project> {
+        let pilots = self.pilots.as_ref().map(|pilots| pilots.read(cx));
+        self.workspace
+            .projects
             .iter()
-            .filter_map(|kind| {
-                let snapshot = accounts.project_snapshot(*kind, &self.workspace.project)?;
-                let (window, used) = snapshot.tightest(now)?;
-                Some(Usage {
-                    provider: kind.id().to_owned(),
-                    label: kind.label().to_owned(),
-                    used,
-                    // A window past its reset has no reset to count down to.
-                    resets_at: window.resets_at.filter(|at| *at > now),
-                })
+            .map(|path| home::Project {
+                path: path.clone(),
+                label: self.project_label(path),
+                color: self.appearance(path).color,
+                pilots: pilots.map_or_else(Vec::new, |pilots| {
+                    pilots
+                        .roster
+                        .listed()
+                        .filter(|pilot| pilot.works_on(path))
+                        .map(|pilot| (pilot.id.clone(), pilot.label()))
+                        .collect()
+                }),
             })
             .collect()
     }

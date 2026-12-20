@@ -133,12 +133,6 @@ fn the_panel_links_open_the_same_pages(cx: &mut TestAppContext) {
     open_home(window, visual);
     click(visual, "home-open-my-tasks");
     assert_eq!(view(window, visual), Some(AppView::MyTasks));
-    open_home(window, visual);
-    click(visual, "home-open-runs");
-    assert_eq!(view(window, visual), Some(AppView::Automations));
-    open_home(window, visual);
-    click(visual, "home-all-agents");
-    assert!(drawn(visual, "agents-panel"));
 }
 
 #[gpui::test]
@@ -189,11 +183,6 @@ fn switching_the_range_changes_the_counts(cx: &mut TestAppContext) {
     click(visual, "home-range-month");
     let (range, total, _) = read(visual);
     assert_eq!((range, total), (Range::Month, 3));
-    // The month draws thirty bars; the others a week.
-    assert!(drawn(visual, "home-bar-29"));
-    click(visual, "home-range-today");
-    assert!(drawn(visual, "home-bar-6"));
-    assert!(!drawn(visual, "home-bar-7"));
 }
 
 #[gpui::test]
@@ -202,9 +191,18 @@ fn an_empty_home_says_so_in_every_panel(cx: &mut TestAppContext) {
     let visual = &mut VisualTestContext::from_window(window.into(), cx);
     open_home(window, visual);
     // The test shell has no accounts installed and no Inbox loaded.
-    for panel in ["waiting", "working", "chart", "usage", "today"] {
+    for panel in ["waiting", "today"] {
         assert!(drawn(visual, &format!("home-{panel}-empty")), "{panel}");
     }
+    // With no agents working, the open project is still listed, quietly,
+    // under "Working now, by project".
+    let label = window
+        .update(visual, |shell, _, _| {
+            shell.project_label(&shell.workspace.project)
+        })
+        .unwrap();
+    assert!(drawn(visual, &format!("home-project-{label}")), "{label}");
+    assert!(!drawn(visual, "home-working-empty"));
     let summary = home(window, visual).read_with(visual, |home, _| {
         home.summary(gespan_core::time::now_ms() as i64)
     });
@@ -357,6 +355,46 @@ fn a_question_on_home_opens_my_tasks_on_that_task(cx: &mut TestAppContext) {
     assert_eq!(selected, Some(key));
 }
 
+#[gpui::test]
+fn a_running_chat_is_listed_under_its_project_and_opens_from_home(cx: &mut TestAppContext) {
+    let window = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    let id = other_session(window, visual);
+    window
+        .update(visual, |shell, _, cx| {
+            shell.sessions[&id].update(cx, |view, cx| {
+                view.busy = true;
+                cx.emit(SessionChanged);
+            })
+        })
+        .unwrap();
+    open_home(window, visual);
+    // Listed under the project its folder is in, not the open one.
+    let label = window
+        .read_with(visual, |shell, cx| {
+            shell.project_label(&shell.sessions[&id].read(cx).summary.cwd)
+        })
+        .unwrap();
+    let group = visual
+        .debug_bounds(Box::leak(format!("home-project-{label}").into_boxed_str()))
+        .expect("the project group");
+    let row = visual
+        .debug_bounds(Box::leak(format!("home-agent-{id}").into_boxed_str()))
+        .expect("the running chat's row");
+    assert!(
+        group.contains(&row.center()),
+        "the chat sits inside its project"
+    );
+    click(visual, &format!("home-agent-{id}"));
+    let (active, page) = window
+        .read_with(visual, |shell, _| {
+            (shell.workspace.active, shell.active_app_view)
+        })
+        .unwrap();
+    assert_eq!(active, Some(id), "the chat opens");
+    assert_eq!(page, None, "and replaces Home");
+}
+
 fn other_session(window: WindowHandle<Shell>, visual: &mut VisualTestContext) -> i64 {
     window
         .read_with(visual, |shell, _| {
@@ -388,18 +426,28 @@ fn home_caps_its_width_on_a_big_screen_and_stacks_on_a_narrow_one(cx: &mut TestA
     open_home(window, visual);
 
     lay_out(visual, 2600., 1400.);
+    let waiting = bounds(visual, "home-waiting");
     let needs = bounds(visual, "home-tile-needs-you");
-    let inbox = bounds(visual, "home-tile-inbox");
-    let content = (inbox.right() - needs.left()).as_f32();
+    let working_tile = bounds(visual, "home-tile-working");
+    let content = (working_tile.right() - waiting.left()).as_f32();
     assert!(
         (crate::home::MAX_WIDTH - 1.0..=crate::home::MAX_WIDTH + 1.).contains(&content),
         "content stops at the cap on a big screen, got {content}"
     );
-    assert_eq!(needs.top(), inbox.top(), "four tiles in one row");
-    let waiting = bounds(visual, "home-waiting");
-    let chart = bounds(visual, "home-chart");
-    assert!(chart.left() > waiting.right(), "two columns side by side");
+    // The lists on the left, the tiles two by two on the right, 1.6 : 1.
+    assert!(needs.left() > waiting.right(), "two columns side by side");
+    assert_eq!(needs.top(), working_tile.top());
+    assert!(bounds(visual, "home-tile-runs").top() > needs.bottom());
+    let projects = bounds(visual, "home-working");
+    assert!(
+        projects.top() >= waiting.bottom(),
+        "projects under Needs you"
+    );
+    let left = projects.size.width.as_f32();
+    let right = (working_tile.right() - needs.left()).as_f32();
+    assert!((1.45..=1.75).contains(&(left / right)), "{left} : {right}");
     let today = bounds(visual, "home-today");
+    assert!(today.top() > bounds(visual, "home-tile-inbox").bottom());
     assert!(
         today.bottom().as_f32() < 1400. - 200.,
         "panels are as tall as what they show, not stretched to the window"
@@ -407,20 +455,22 @@ fn home_caps_its_width_on_a_big_screen_and_stacks_on_a_narrow_one(cx: &mut TestA
 
     // A wider window only widens the margins, half on each side.
     lay_out(visual, 3000., 1400.);
-    let moved = (bounds(visual, "home-tile-needs-you").left() - needs.left()).as_f32();
+    let moved = (bounds(visual, "home-waiting").left() - waiting.left()).as_f32();
     assert!(
         (199.0..=201.).contains(&moved),
         "content stays centred, moved {moved}"
     );
 
-    // Narrow: one column, Waiting first, the chart under Working; tiles two a row.
+    // Narrow: one column; the tiles follow the lists, two to a row, and
+    // Today comes last.
     lay_out(visual, 900., 1400.);
-    let working = bounds(visual, "home-working");
-    let chart = bounds(visual, "home-chart");
-    assert!(chart.top() >= working.bottom(), "columns stack when narrow");
-    assert_eq!(chart.left(), working.left());
+    let waiting = bounds(visual, "home-waiting");
+    let needs = bounds(visual, "home-tile-needs-you");
+    assert!(needs.top() > waiting.bottom(), "columns stack when narrow");
+    assert_eq!(needs.left(), waiting.left());
+    assert!(bounds(visual, "home-today").top() > bounds(visual, "home-tile-runs").bottom());
     assert!(
-        bounds(visual, "home-tile-runs").top() > bounds(visual, "home-tile-needs-you").bottom(),
+        bounds(visual, "home-tile-runs").top() > needs.bottom(),
         "tiles wrap two to a row"
     );
     assert_eq!(
