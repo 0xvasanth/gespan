@@ -1343,17 +1343,10 @@ impl Pilots {
         })
         .detach();
     }
-    /// This project's Pilots as the left nav lists them, with each one's
-    /// status word: live Pilots lead, then the open one, then the rest as
-    /// arranged. A Pilot is this project's when it works on it or when
-    /// `also` names it (it has sessions here). Empty while Settings hides
-    /// Pilots.
-    pub(crate) fn rail_roster(
-        &self,
-        project: Option<&str>,
-        also: &HashSet<String>,
-        cx: &App,
-    ) -> Vec<(String, String)> {
+    /// Every Pilot as the left nav lists it, with its status word: live
+    /// Pilots lead, then the open one, then the rest as arranged. Empty
+    /// while Settings hides Pilots.
+    pub(crate) fn rail_roster(&self, cx: &App) -> Vec<(String, String)> {
         if !self.prefs.pilots {
             return Vec::new();
         }
@@ -1370,7 +1363,6 @@ impl Pilots {
             .roster
             .pilots
             .iter()
-            .filter(|m| project.is_none_or(|p| m.works_on(p)) || also.contains(&m.id))
             .map(|m| (m.id.clone(), status(&m.id)))
             .collect();
         roster.sort_by_key(|(id, state)| self.rail_rank(id, state));
@@ -1384,22 +1376,20 @@ impl Pilots {
             _ => 3,
         }
     }
-    /// The left nav's Pilots section, in the project card. `updated` says
-    /// when each session last changed, for the age of a Pilot whose chat is
-    /// not loaded; `also` names Pilots with sessions here that do not list
-    /// the project.
+    /// The left nav's Pilots zone: every Pilot. `updated` says when each
+    /// session last changed, for the age of a Pilot whose chat is not
+    /// loaded; `project`, the open one, is where a new Pilot starts.
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(crate) fn rail(
         &mut self,
         project: Option<String>,
         updated: &HashMap<i64, u64>,
-        also: &HashSet<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if !self.prefs.pilots {
             return div().into_any_element();
         }
-        let ranked = self.rail_roster(project.as_deref(), also, cx);
+        let ranked = self.rail_roster(cx);
         let ranks: Vec<u8> = ranked
             .iter()
             .map(|(id, state)| self.rail_rank(id, state))

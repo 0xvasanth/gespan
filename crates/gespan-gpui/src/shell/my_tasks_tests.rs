@@ -77,7 +77,7 @@ fn my_tasks_is_the_first_sidebar_entry_and_shows_the_open_count(cx: &mut TestApp
     let visual = &mut VisualTestContext::from_window(window.into(), cx);
     visual.refresh().unwrap();
     let entry = visual
-        .debug_bounds("sidebar-navigation-My tasks")
+        .debug_bounds("sidebar-navigation-Tasks")
         .expect("My tasks is in the sidebar");
     let inbox = visual
         .debug_bounds("sidebar-navigation-Pull requests")
@@ -90,7 +90,7 @@ fn my_tasks_is_the_first_sidebar_entry_and_shows_the_open_count(cx: &mut TestApp
     );
     assert!(
         visual
-            .debug_bounds("sidebar-navigation-count-My tasks")
+            .debug_bounds("sidebar-navigation-count-Tasks")
             .is_none()
     );
 
@@ -101,7 +101,7 @@ fn my_tasks_is_the_first_sidebar_entry_and_shows_the_open_count(cx: &mut TestApp
     );
     assert!(
         visual
-            .debug_bounds("sidebar-navigation-count-My tasks")
+            .debug_bounds("sidebar-navigation-count-Tasks")
             .is_some()
     );
     window
@@ -113,7 +113,7 @@ fn my_tasks_is_the_first_sidebar_entry_and_shows_the_open_count(cx: &mut TestApp
 fn clicking_my_tasks_opens_the_page(cx: &mut TestAppContext) {
     let window = setup(cx);
     let visual = &mut VisualTestContext::from_window(window.into(), cx);
-    click(visual, "sidebar-navigation-My tasks");
+    click(visual, "sidebar-navigation-Tasks");
     window
         .read_with(visual, |shell, _| {
             assert_eq!(shell.active_app_view, Some(app_views::AppView::MyTasks));

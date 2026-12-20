@@ -458,7 +458,7 @@ max_lines = 1558
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/mod.rs"
-max_lines = 2069
+max_lines = 2059
 
 [[rules]]
 path = "crates/gespan-gpui/src/pilots/panels.rs"
@@ -590,7 +590,7 @@ max_lines = 1051
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/rail.rs"
-max_lines = 1262
+max_lines = 1032
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/session_groups.rs"
@@ -602,11 +602,11 @@ max_lines = 1677
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/sidebar_list.rs"
-max_lines = 4191
+max_lines = 3969
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/surface_tests.rs"
-max_lines = 1310
+max_lines = 1302
 
 [[rules]]
 path = "crates/gespan-gpui/src/shell/terminal_dock.rs"

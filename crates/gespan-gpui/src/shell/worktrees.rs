@@ -231,8 +231,11 @@ mod tests {
             .unwrap();
         // Worktrees are picked in the composer: the project dropdown is the
         // project picker and nothing else.
-        let project = visual.debug_bounds("sidebar-project-button").unwrap();
-        visual.simulate_click(project.center(), Default::default());
+        window
+            .update(visual, |shell, window, cx| {
+                shell.toggle_project_switcher(window, cx)
+            })
+            .unwrap();
         visual.run_until_parked();
         assert!(visual.debug_bounds("menu-action-switch-worktree").is_none());
         assert!(visual.debug_bounds("worktree-switcher").is_none());

@@ -499,7 +499,7 @@ pub(crate) fn nav_tint(label: &str) -> Option<Hsla> {
         // hue: it follows the theme's ink so it stays bright in both.
         "Home" => return Some(content(1.)),
         "New thread" => (0x3DD68C, 0x15874F),
-        "My tasks" => (0xFFB900, 0xA86B00),
+        "Tasks" => (0xFFB900, 0xA86B00),
         "Pull requests" => (0x2DD4BF, 0x0D9488),
         "Notes" => (0xFF7EA8, 0xCC2F66),
         "Search" => (0x5AA9FF, 0x1F6FD6),

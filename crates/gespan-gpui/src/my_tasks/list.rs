@@ -623,7 +623,7 @@ impl MyTasks {
                     .flex_col()
                     .gap(px(14.))
                     .child(glass::page_header(
-                        "My tasks",
+                        "Tasks",
                         "Everything your agents are waiting on you for.",
                     ))
                     .child(div().flex().child(self.tab_control(cx)))

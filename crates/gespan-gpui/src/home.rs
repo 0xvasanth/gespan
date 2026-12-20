@@ -1049,7 +1049,7 @@ impl Home {
             .flex_none()
             .child(panel_head("Waiting on you").child(Self::link(
                 "home-open-my-tasks",
-                "Open My tasks",
+                "Open Tasks",
                 Page::MyTasks,
                 cx,
             )))

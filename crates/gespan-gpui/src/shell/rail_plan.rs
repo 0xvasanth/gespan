@@ -240,30 +240,6 @@ pub(super) fn age(at: u64, now: u64) -> String {
     }
 }
 
-/// The switcher's second line: "5 worktrees · 17 sessions".
-pub(super) fn switcher_summary(folders: usize, sessions: usize, by_worktree: bool) -> String {
-    let plural =
-        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    let (one, many) = if by_worktree {
-        ("worktree", "worktrees")
-    } else {
-        ("folder", "folders")
-    };
-    format!(
-        "{} · {}",
-        plural(folders, one, many),
-        plural(sessions, "session", "sessions")
-    )
-}
-
-/// The switcher's second line: the project's folder, then its sessions.
-/// The machine is the chip beside the name.
-/// The worktree or folder count moves to the tooltip to make room.
-pub(super) fn switcher_line(place: &str, sessions: usize) -> String {
-    let noun = if sessions == 1 { "session" } else { "sessions" };
-    format!("{place} · {sessions} {noun}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,19 +461,5 @@ mod tests {
         assert_eq!(age(0, now), "");
         // A clock that ran backwards still reads as now.
         assert_eq!(age(now + 5_000, now), "now");
-    }
-
-    #[test]
-    fn the_switcher_line_puts_the_folder_before_the_sessions() {
-        assert_eq!(switcher_line("~/repo/ae", 1), "~/repo/ae · 1 session");
-        assert_eq!(switcher_line("~/farm/ae", 0), "~/farm/ae · 0 sessions");
-        assert_eq!(switcher_line("~", 12), "~ · 12 sessions");
-    }
-
-    #[test]
-    fn the_switcher_summary_names_the_grouping() {
-        assert_eq!(switcher_summary(5, 17, true), "5 worktrees · 17 sessions");
-        assert_eq!(switcher_summary(1, 1, true), "1 worktree · 1 session");
-        assert_eq!(switcher_summary(3, 0, false), "3 folders · 0 sessions");
     }
 }

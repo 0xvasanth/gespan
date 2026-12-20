@@ -76,13 +76,12 @@ fn home_is_the_first_page_icon_and_opens_the_page(cx: &mut TestAppContext) {
             .unwrap_or_else(|| panic!("{selector}"))
     };
     let home = bounds(visual, "sidebar-navigation-Home");
-    let tasks = bounds(visual, "sidebar-navigation-My tasks");
-    // In the Everywhere card, above the project card, Home leads the pages
-    // as a labelled row, under Search.
-    assert!(home.bottom() <= bounds(visual, "sidebar-project-button").top());
-    assert!(bounds(visual, "sidebar-navigation-Search").bottom() <= home.top());
+    let tasks = bounds(visual, "sidebar-navigation-Tasks");
+    // In the top zone, above the projects, Home leads the pages as a
+    // labelled row.
+    assert!(home.bottom() <= bounds(visual, "rail-section-Projects").top());
     assert_eq!(home.left(), tasks.left());
-    assert!(home.bottom() <= tasks.top(), "Home comes before My tasks");
+    assert!(home.bottom() <= tasks.top(), "Home comes before Tasks");
     click(visual, "sidebar-navigation-Home");
     assert_eq!(view(window, visual), Some(AppView::Home));
     assert!(drawn(visual, "home-greeting"));

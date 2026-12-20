@@ -1250,21 +1250,13 @@ mod real_keys {
         let visual = &mut VisualTestContext::from_window(window.into(), cx);
         visual.refresh().unwrap();
         let card = visual.debug_bounds("pilot-intro").unwrap();
-        let list = visual.debug_bounds("sidebar-sessions").unwrap();
-        let row = visual.debug_bounds("sidebar-new-thread").unwrap();
-        // Inside the project card's list, on the same edges as the rows
-        // around it.
+        let zone = visual.debug_bounds("rail-pilots-zone").unwrap();
+        let row = visual.debug_bounds("sidebar-navigation-Home").unwrap();
+        // The Pilots zone holds it, on the same edges as the rows above.
+        assert!(zone.contains(&card.center()), "{card:?} in {zone:?}");
         assert!(
-            (card.left() - list.left()).abs() < gpui::px(0.5)
-                && (list.right() - card.right()).abs() < gpui::px(0.5),
-            "{card:?} spans {list:?}"
-        );
-        assert!(
-            (card.left() - row.left()).abs() < gpui::px(0.5),
-            "{card:?} vs {row:?}"
-        );
-        assert!(
-            (card.right() - row.right()).abs() < gpui::px(0.5),
+            (card.left() - row.left()).abs() < gpui::px(0.5)
+                && (card.right() - row.right()).abs() < gpui::px(0.5),
             "{card:?} vs {row:?}"
         );
         assert!(visual.debug_bounds("new-pilot").is_none());
