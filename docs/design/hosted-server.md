@@ -99,7 +99,7 @@ that the same program as the server. They stay separate:
 
 | | `gespan-hostd` | `gespan-server` |
 | --- | --- | --- |
-| Runs | On each agent machine, beside the code | Once per team, in the team's cloud |
+| Runs | Beside the code: a person's machine, a shared box in the team's cloud, or a VM per task | Once per team, in the team's cloud |
 | Holds | Checkouts, agent sign-ins, local sessions | Tasks, history, decisions, graph |
 | Talks to | The Node host over loopback | Desktops, phones and hosts over HTTPS |
 | Trust | The machine owner's | The team's |
@@ -109,6 +109,22 @@ the program that holds code and the program that holds the shared record are
 different binaries on different machines. They share crates
 (`gespan-records`, automations once #601 phase 1 moves them into core), and a
 host registers with the server in R1 as a client like any other.
+
+### Where agent hosts run
+
+The host is the same program wherever it runs, and one team can use any mix:
+
+1. **A person's machine**, as today, on that person's agent subscriptions.
+2. **A shared host in the team's cloud**, long-running beside the server, for
+   work that continues while laptops are closed.
+3. **A VM per piece of work**, created for one task or customer issue and
+   deleted when it ends, for isolation.
+
+In every case the host is a separate machine from the server, and the server
+never runs agents or holds a checkout. R1's registration carries a placement
+(`personal`, `shared`, `per_task`) so per-task VMs, which the server would ask
+the team's cloud to create, can come after M1 without an API change. Which
+vendors allow subscriptions on shared or cloud machines is open question 5.
 
 ## Database
 
@@ -172,9 +188,9 @@ and `pgvector`. Each such query is one `match dialect` in
 - Roles per team (`TeamRole`): owner, admin, member, viewer.
 - Per chat session: exactly one admin, and members given access who can read
   and reply. The admin is one user column on the session, not a role row, so
-  "exactly one" holds by construction. A pending handoff is an
-  `Option<PendingHandoff>` on the session; the new admin accepts or declines,
-  and accepting swaps the column (T4).
+  "exactly one" holds by construction. Changing the admin is a plain admin
+  action for now; a richer handoff (T4) is left for later and not designed
+  here.
 - Each customer issue gets one dedicated chat session for that issue only
   (B1), with the same one-admin rule.
 
