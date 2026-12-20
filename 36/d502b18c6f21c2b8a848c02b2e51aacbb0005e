@@ -1,0 +1,19 @@
+crates/gespan-gpui/src/shell/surface_tests.rs
+  s_33dec2f9a6ffd1::t_cd85b3b5acc254 542-550,555,757
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36d502b18c6f21c2b8a848c02b2e51aacbb0005e",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
