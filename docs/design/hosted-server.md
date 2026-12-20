@@ -126,7 +126,23 @@ never runs agents or holds a checkout. R1's registration carries a placement
 the team's cloud to create, can come after M1 without an API change. Which
 vendors allow subscriptions on shared or cloud machines is open question 5.
 
-## Database
+## Tasks: Gespan's own board, linked trackers, run anywhere
+
+- **Own board.** A task is a card on Gespan's board. The board already lives
+  in `crates/board-store` (boards, columns, cards, comments, subtasks,
+  links), which depends only on Toasty, serde and chrono, so the server
+  serves it to the team instead of building a second task system.
+  `gespan-records` depends on `board-store`, and the timeline and chat
+  session records point at a card.
+- **Existing trackers.** A card can link to a Jira, Linear, GitHub, GitLab or
+  Azure DevOps issue through `crates/tracker-client`, and the server keeps the
+  two in sync (T7). A team can use the board alone, its tracker through
+  Gespan, or both.
+- **Run anywhere.** Starting a run picks a target: the person's own host, a
+  shared host in the cloud, or a VM for the task. The task, its chat and its
+  history stay on the server, and the work is pushed to the task's branch,
+  so the next run can go to a different host.
+
 
 A team server wants Postgres: concurrent writers, real roles, point-in-time
 backups and encryption managed by the team's cloud. One person, CI and tests
