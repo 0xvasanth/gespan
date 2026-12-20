@@ -1,0 +1,21 @@
+[package]
+name = "gespan-records"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Records the desktop and a team server both keep: task timelines and issue chat sessions, on SQLite or Postgres."
+
+[dependencies]
+# Opens these records on SQLite (the desktop) or Postgres (a team server).
+gespan-orm.workspace = true
+toasty = { workspace = true, features = ["sqlite", "postgresql", "migration"] }
+async-trait.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

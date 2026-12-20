@@ -146,6 +146,8 @@ zune-jpeg = "0.5"
 
 # The workspace's own crates.
 gespan-board-store = { path = "crates/board-store" }
+gespan-orm = { path = "crates/gespan-orm" }
+gespan-records = { path = "crates/gespan-records" }
 gespan-browser = { path = "crates/gespan-browser" }
 gespan-core = { path = "crates/gespan-core" }
 gespan-graph = { path = "crates/gespan-graph" }

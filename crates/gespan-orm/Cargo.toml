@@ -1,0 +1,17 @@
+[package]
+name = "gespan-orm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Opens Gespan's Toasty databases on SQLite or Postgres and keeps their migrations per dialect."
+
+[dependencies]
+# Same pins as gespan-core, so the workspace has one Toasty.
+toasty = { workspace = true, features = ["sqlite", "postgresql", "migration"] }
+toasty-core.workspace = true
+thiserror.workspace = true
+rand.workspace = true
+
+[lints]
+workspace = true

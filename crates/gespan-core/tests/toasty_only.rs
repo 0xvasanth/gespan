@@ -43,6 +43,8 @@ const CRATES: &[&str] = &[
     "gespan-graph",
     "gespan-gpui",
     "gespan-first-launch",
+    "gespan-orm",
+    "gespan-records",
 ];
 
 /// Each allowed file, with how many raw schema or open lines it may hold.

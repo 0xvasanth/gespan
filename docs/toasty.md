@@ -144,3 +144,21 @@ rusqlite-shaped calls.
   connection of its own.
 - Toasty brings `PartialEq` impls for tuples into scope. An
   `assert_eq!(x, [])` on a tuple vector may then need a type annotation.
+
+## Records on SQLite and Postgres (`gespan-records`)
+
+`crates/gespan-records` keeps records that the desktop and a team server
+both hold (task timelines, issue chat sessions) and runs on SQLite or
+Postgres. It does not go through `gespan_core::orm` but through
+`crates/gespan-orm`, which opens any crate's `DatabaseKind` on either
+`Dialect` and keeps migrations per dialect in `migrations/<kind>/<dialect>/`,
+both generated from the same models. Core's kinds can move onto it later (it
+will need a way to take core's own driver, not only a URL).
+
+```sh
+cargo run -p gespan-records --bin records-migrate -- <name>
+```
+
+`models_match_the_last_migration_in_every_dialect` fails when a model
+changes without migrations. The store tests run on SQLite, and on Postgres
+too when `GESPAN_TEST_PG` names a server they may create databases on.
