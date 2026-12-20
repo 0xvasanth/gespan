@@ -1,0 +1,37 @@
+crates/gespan-core/src/pilot.rs
+  s_739607b109c187::t_f4bbc350fa0a8b 209,281-298,386
+crates/gespan-gpui/src/automations.rs
+  s_33dec2f9a6ffd1::t_914c5625ff5c1c 1,44
+crates/gespan-gpui/src/automations/editor.rs
+  s_33dec2f9a6ffd1::t_51de09d6ffc361 218,222,225-229,379
+crates/gespan-gpui/src/automations/layout_tests.rs
+  s_739607b109c187::t_8518ae44b78bdb 1760
+crates/gespan-gpui/src/automations/system_settings.rs
+  s_33dec2f9a6ffd1::t_f21e016d16d73b 1-304
+loq.toml
+  s_33dec2f9a6ffd1::t_86d47411dcbc94 289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48bdb1ba9a1cc5ef12f782955455baf16d95a11f",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    },
+    "s_739607b109c187": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c41ec72a-af75-4b30-9637-21194ffe8b19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
