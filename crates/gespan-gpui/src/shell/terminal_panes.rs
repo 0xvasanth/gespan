@@ -138,13 +138,9 @@ impl Shell {
         &mut self,
         ix: usize,
         over: Option<(i64, Edge)>,
-        insert: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if over.is_none() && insert.is_none() {
-            return;
-        }
         let Some(owner) = self.terminal_owner() else {
             return;
         };
@@ -157,14 +153,14 @@ impl Shell {
         else {
             return;
         };
-        let over = over.map(|(target, edge)| (self.resolve_pilot_target(target, cx), edge));
         // Never take the shell out of the dock without somewhere to put it:
         // a terminal pane no tab holds is pruned, and its shell stops.
-        if insert.is_none()
-            && over.is_none_or(|(target, _)| self.workspace.tab_of(target).is_none())
-        {
+        let Some((target, edge)) = over
+            .map(|(target, edge)| (self.resolve_pilot_target(target, cx), edge))
+            .filter(|(target, _)| self.workspace.tab_of(*target).is_some())
+        else {
             return;
-        }
+        };
         let before = self.active_leaves();
         if let Some(live) = self.terminals.get_mut(&project) {
             live.remove(ix);
@@ -187,14 +183,8 @@ impl Shell {
             .terminal_panes
             .insert(pane, TerminalPane { owner, cwd });
         self.terminal_pane_views.insert(pane, terminal);
-        if let Some(to) = insert {
-            self.workspace.open(pane);
-            self.place_in_strip_slot(&TitleTab::Session(pane), to, cx);
-            self.pane_motion = None;
-        } else if let Some((target, edge)) = over {
-            self.workspace.place(pane, target, edge);
-            self.begin_pane_motion(before, cx);
-        }
+        self.workspace.place(pane, target, edge);
+        self.begin_pane_motion(before, cx);
         self.fit_sidebar(cx);
         self.open_terminal_pane(pane, window, cx);
     }
@@ -288,7 +278,6 @@ impl Shell {
         self.history.record(pane);
         self.review_focused = false;
         self.remember_title_tab(TitleTab::Session(tab));
-        self.reveal_active_tab(cx);
         self.focus_terminal_pane(window, cx);
         self.persist(cx);
         cx.notify();
@@ -599,36 +588,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_dock_tab_pulled_onto_the_title_strip_becomes_its_own_tab(cx: &mut TestAppContext) {
-        let (window, _, b) = window(cx);
-        let (mut visual, project, shell_id) = dock_with_one_terminal(window, b, cx);
-        let strip = window
-            .update(&mut visual, |shell, _, _| shell.tab_scroll.bounds())
-            .unwrap();
-        pull_dock_tab(&mut visual, point(strip.right() - px(4.), strip.center().y));
-        window
-            .update(&mut visual, |shell, _, cx| {
-                let (&pane, _) = shell.workspace.terminal_panes.iter().next().unwrap();
-                assert_eq!(shell.terminal_pane_views[&pane].entity_id(), shell_id);
-                assert!(shell.terminals[&project].is_empty());
-                assert_eq!(shell.workspace.tab_of(pane), Some(pane));
-                assert!(!shell.workspace.layout(pane).is_split());
-                let visible = shell.visible_tabs(cx);
-                assert_eq!(visible.last(), Some(&TitleTab::Session(pane)));
-                assert_eq!(shell.active_title_tab(cx), Some(TitleTab::Session(pane)));
-                assert_eq!(
-                    shell.tab_copy(pane, cx).headline,
-                    shell.terminal_pane_title(pane, cx).unwrap()
-                );
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
     fn pulling_the_panels_last_terminal_out_leaves_a_fresh_one_behind(cx: &mut TestAppContext) {
         use crate::right_panel::RightTab;
         let (window, _, b) = window(cx);
-        for edge in [None, Some(Edge::Right)] {
+        for edge in [Edge::Right, Edge::Bottom] {
             window
                 .update(cx, |shell, w, cx| {
                     cx.set_reduce_motion(true);
@@ -640,12 +603,8 @@ mod tests {
                     let project = shell.workspace.project.clone();
                     assert_eq!(shell.terminals[&project].len(), 1);
                     let pulled = shell.terminals[&project][0].clone();
-                    // Onto the title strip, then onto the chat's right edge.
-                    let (over, insert) = match edge {
-                        None => (None, Some(shell.visible_tabs(cx).len())),
-                        Some(edge) => (Some((b, edge)), None),
-                    };
-                    shell.drop_dock_terminal(0, over, insert, w, cx);
+                    // Onto the chat's right edge, then its bottom.
+                    shell.drop_dock_terminal(0, Some((b, edge)), w, cx);
                     assert!(shell.terminal_pane_views.values().any(|t| *t == pulled));
                     // The panel stays open on a new shell.
                     assert!(shell.workspace.right_panel_open);
@@ -847,15 +806,11 @@ mod tests {
         assert!(visual.debug_bounds("terminal-dock").is_none());
         // The tabs replace the footer's terminal button.
         assert!(visual.debug_bounds("footer-terminal").is_none());
-        // The plus button asks for a session or a terminal.
-        let plus = visual.debug_bounds("new-tab").unwrap().center();
-        visual.simulate_click(plus, Modifiers::default());
+        // A third cmd-j opens a third tab and leaves the first two open.
+        visual.simulate_keystrokes("secondary-j");
         visual.run_until_parked();
         window
-            .update(&mut visual, |shell, window, cx| {
-                assert!(shell.menu_open(&MenuTarget::NewTab));
-                shell.close_menu(cx);
-                shell.run_menu(MenuTarget::NewTab, "terminal", None, window, cx);
+            .update(&mut visual, |shell, _, _| {
                 assert_eq!(shell.workspace.terminal_panes.len(), 3);
                 assert!(
                     first

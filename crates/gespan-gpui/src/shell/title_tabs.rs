@@ -13,37 +13,15 @@ pub(super) fn unix_now() -> i64 {
 
 impl Shell {
     /// The workspace keys a tab by one of its sessions. Replacing that session
-    /// changes the key, but the same slot and selected width stay on screen.
+    /// changes the key; the tab keeps its idle clock.
     pub(super) fn replace_title_tab_key(&mut self, from: i64, to: i64) {
         if from == to {
             return;
         }
         let previous = TitleTab::Session(from);
         let next = TitleTab::Session(to);
-        self.title_tab_motion.replace_key(&previous, next.clone());
-        for selected in [
-            &mut self.title_tab_selection.0,
-            &mut self.title_tab_selection.1,
-        ] {
-            if selected.as_ref() == Some(&previous) {
-                *selected = Some(next.clone());
-            }
-        }
         if let Some(at) = self.workspace.tab_focused_at.remove(&previous) {
             self.workspace.tab_focused_at.insert(next.clone(), at);
-        }
-        let shift = self.tab_shifts.remove(&previous);
-        self.tab_shifts.remove(&next);
-        if let Some(shift) = shift {
-            self.tab_shifts.insert(next, shift);
-        }
-        self.pane_ticks.remove(&from);
-        self.pane_ticks.remove(&to);
-        if self.tab_hover == Some(from) {
-            self.tab_hover = Some(to);
-        }
-        if self.pin_card_hover.as_ref() == Some(&previous) {
-            self.pin_card_hover = Some(TitleTab::Session(to));
         }
     }
 
@@ -163,46 +141,6 @@ impl Shell {
             .collect()
     }
 
-    /// [`Self::global_strip_tabs`], with each tab's project worked out once
-    /// so a frame can look it up again.
-    pub(super) fn strip_frame(&self, cx: &App) -> (Vec<TitleTab>, HashMap<TitleTab, String>) {
-        let tabs = self.global_strip_tabs(cx);
-        let projects: HashMap<TitleTab, String> = tabs
-            .iter()
-            .filter_map(|tab| Some((tab.clone(), self.tab_project(tab, cx)?)))
-            .collect();
-        (tabs, projects)
-    }
-
-    /// A strip child's bounds as drawn, after the strip's scroll.
-    fn drawn_bounds(&self, ix: usize) -> Option<Bounds<Pixels>> {
-        let offset = self.tab_scroll.offset();
-        self.tab_scroll.bounds_for_item(ix).map(|b| Bounds {
-            origin: gpui::point(b.origin.x + offset.x, b.origin.y),
-            size: b.size,
-        })
-    }
-
-    /// Where `tab` was last drawn in the strip.
-    pub(super) fn strip_tab_bounds(&self, tab: &TitleTab) -> Option<Bounds<Pixels>> {
-        let ix = self.strip_children.iter().position(|child| child == tab)?;
-        self.drawn_bounds(ix)
-    }
-
-    /// `tab`'s project from a frame's `projects`, else worked out, as for a
-    /// tab easing off the strip.
-    pub(super) fn frame_project(
-        &self,
-        projects: &HashMap<TitleTab, String>,
-        tab: &TitleTab,
-        cx: &App,
-    ) -> Option<String> {
-        projects
-            .get(tab)
-            .cloned()
-            .or_else(|| self.tab_project(tab, cx))
-    }
-
     /// Keeps each project's tabs side by side in `title_order`, so a tab
     /// opened for a project joins its group; the session list follows.
     pub(super) fn group_title_order(&mut self, cx: &App) {
@@ -234,16 +172,10 @@ impl Shell {
             .or_else(|| self.workspace.active_tab().map(TitleTab::Session))
     }
 
-    /// The active tab follows live focus; other tabs keep their last displayed
-    /// pane instead of borrowing the currently selected tab's preview focus.
+    /// Whether tab `tab`'s file pane has focus: only the active tab follows
+    /// live focus, so another tab heads with its chat.
     pub(super) fn tab_review_focused(&self, tab: i64, cx: &App) -> bool {
-        if self.active_title_tab(cx) == Some(TitleTab::Session(tab)) {
-            self.review_focused
-        } else {
-            self.pane_ticks
-                .get(&tab)
-                .is_some_and(|tick| tick.shown == (self.workspace.tab_focus(tab), true))
-        }
+        self.review_focused && self.active_title_tab(cx) == Some(TitleTab::Session(tab))
     }
 
     pub(super) fn remember_title_tab(&mut self, tab: TitleTab) {
@@ -272,7 +204,6 @@ impl Shell {
         self.close_preview(cx);
         self.review_focused = false;
         self.remember_title_tab(self.pilot_tab(id));
-        self.reveal_active_tab(cx);
         self.persist(cx);
         cx.notify();
     }
@@ -452,20 +383,8 @@ impl Shell {
                 })
         };
         self.navigation_revision += 1;
-        if sweep {
-            self.tab_shifts.retain(|tab, _| !closing.contains(tab));
-            if self
-                .tab_hover
-                .is_some_and(|id| closing.contains(&TitleTab::Session(id)))
-            {
-                self.tab_hover = None;
-            }
-        } else {
+        if !sweep {
             self.close_menu(cx);
-            self.tab_drag = None;
-            self.tab_shifts.clear();
-            self.tab_hover = None;
-            self.tab_scroll_task = None;
             self.cancel_pane_drag(cx);
         }
         let session_active = self.workspace.active;
@@ -597,7 +516,7 @@ impl Shell {
 
     /// Closes tabs unfocused for `IDLE_AFTER_SECS` from the strip, without
     /// asking: their chats stay in the sidebar, nothing is archived. Returns
-    /// the closed tabs. While a tab or pane drag or a menu is open it closes
+    /// the closed tabs. While a pane drag or a menu is open it closes
     /// nothing; the next tick tries again.
     pub(super) fn close_idle_tabs(
         &mut self,
@@ -605,7 +524,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<TitleTab> {
-        if self.tab_drag.is_some() || self.pane_drag.is_some() || self.menu.is_some() {
+        if self.pane_drag.is_some() || self.menu.is_some() {
             return Vec::new();
         }
         let active = self.active_title_tab(cx);
@@ -682,18 +601,6 @@ impl Shell {
         let moved = tabs.remove(from);
         tabs.insert(to.min(tabs.len()), moved);
         self.write_strip_order(tabs);
-    }
-
-    /// Moves `tab` to slot `to` of the current scope's strip tabs, the
-    /// slots a pane dropped on the strip counts; pinned tabs keep their places.
-    pub(super) fn place_in_strip_slot(&mut self, tab: &TitleTab, to: usize, cx: &App) {
-        let mut visible = self.strip_tabs(cx);
-        let Some(from) = visible.iter().position(|entry| entry == tab) else {
-            return;
-        };
-        let entry = visible.remove(from);
-        visible.insert(to.min(visible.len()), entry);
-        self.write_strip_order(visible);
     }
 
     /// Writes `tabs` back over their own places in `title_order`, in the
@@ -796,7 +703,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn pilot_close_button_and_cmd_w_share_selection_and_focus(cx: &mut TestAppContext) {
+    fn closing_a_pilot_from_its_menu_and_cmd_w_share_selection_and_focus(cx: &mut TestAppContext) {
         let (window, _, first) = window(cx);
         cx.update(|cx| {
             bind_keys(cx);
@@ -810,8 +717,12 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        let close = visual.debug_bounds("close-pilot-tab-button").unwrap();
-        visual.simulate_click(close.center(), Default::default());
+        // Close Tab from the page head's more menu.
+        window
+            .update(visual, |shell, w, cx| {
+                shell.run_menu(MenuTarget::PilotTab(pilot.clone()), "close", None, w, cx)
+            })
+            .unwrap();
         visual.run_until_parked();
         window
             .update(visual, |shell, w, cx| {
@@ -1142,7 +1053,7 @@ mod interaction_tests {
     }
 
     #[gpui::test]
-    fn closing_a_session_button_selects_the_adjacent_pilot_and_restores_its_composer(
+    fn closing_a_session_selects_the_adjacent_pilot_and_restores_its_composer(
         cx: &mut TestAppContext,
     ) {
         let (window, _, first) = window(cx);
@@ -1163,12 +1074,11 @@ mod interaction_tests {
             .unwrap();
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
-        let close = visual
-            .debug_bounds(Box::leak(
-                format!("close-title-tab-{first}").into_boxed_str(),
-            ))
+        window
+            .update(visual, |shell, w, cx| {
+                shell.run_menu(MenuTarget::Tab(first), "close", None, w, cx)
+            })
             .unwrap();
-        visual.simulate_click(close.center(), Default::default());
         visual.run_until_parked();
         window
             .update(visual, |shell, w, cx| {
@@ -1176,63 +1086,6 @@ mod interaction_tests {
                 let chat = shell.pilot_manager().read(cx).chat().unwrap();
                 assert!(chat.read(cx).input.focus_handle(cx).is_focused(w));
                 assert_eq!(shell.workspace.project, "/work/gespan");
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
-    fn dragging_a_pilot_uses_the_mixed_strip_slots_and_keeps_the_active_session(
-        cx: &mut TestAppContext,
-    ) {
-        let (window, _, first) = window(cx);
-        window
-            .update(cx, |shell, w, cx| {
-                shell
-                    .pilot_manager()
-                    .update(cx, |m, cx| m.create(Vec::new(), w, cx));
-            })
-            .unwrap();
-        cx.run_until_parked();
-        let pilot = window
-            .update(cx, |shell, w, cx| {
-                let pilot = shell.active_title_tab(cx).unwrap();
-                shell.open(first, w, cx);
-                pilot
-            })
-            .unwrap();
-        let TitleTab::Pilot { id, .. } = &pilot else {
-            panic!("expected a Pilot");
-        };
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let session_bounds = visual
-            .debug_bounds(Box::leak(format!("title-tab-{first}").into_boxed_str()))
-            .unwrap();
-        let pilot_bounds = visual
-            .debug_bounds(Box::leak(format!("pilot-title-tab-{id}").into_boxed_str()))
-            .unwrap();
-        visual.simulate_mouse_down(
-            pilot_bounds.center(),
-            MouseButton::Left,
-            Modifiers::default(),
-        );
-        visual.simulate_mouse_move(
-            point(session_bounds.center().x, pilot_bounds.center().y),
-            MouseButton::Left,
-            Modifiers::default(),
-        );
-        visual.run_until_parked();
-        visual.simulate_mouse_up(
-            point(session_bounds.center().x, pilot_bounds.center().y),
-            MouseButton::Left,
-            Modifiers::default(),
-        );
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, cx| {
-                assert_eq!(shell.visible_tabs(cx), [pilot, TitleTab::Session(first)]);
-                assert_eq!(shell.workspace.active, Some(first));
-                assert!(!shell.pilot_active(cx));
             })
             .unwrap();
     }

@@ -1,7 +1,7 @@
-//! Pilots share the session pane tree: a Pilot tab pulled onto a pane joins
-//! its split, and a tab dropped on the visible Pilot splits beside it. A Pilot
-//! pane renders the same chat as its tab, and becomes that tab again once it
-//! stands alone.
+//! Pilots share the session pane tree: a chat or terminal dropped on the
+//! visible Pilot splits beside it, and saved layouts bring such splits back.
+//! A Pilot pane renders the same chat as its tab, and becomes that tab again
+//! once it stands alone.
 use super::*;
 
 /// The drop target standing for the visible Pilot, before it becomes a pane.
@@ -53,27 +53,6 @@ impl Shell {
         self.workspace.pilot_tab_pane(pilot)
     }
 
-    /// A Pilot tab released over a pane, or over another visible Pilot.
-    pub(super) fn drop_pilot_tab(
-        &mut self,
-        pilot: TitleTab,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((target, edge)) = self.pane_drag.take().and_then(|d| d.over) else {
-            return;
-        };
-        self.tabs_frame.update(cx, |_, cx| cx.notify());
-        let target = self.resolve_pilot_target(target, cx);
-        let before = self.active_leaves();
-        let Some(pane) = self.workspace.place_pilot(pilot, target, edge) else {
-            return;
-        };
-        self.begin_pane_motion(before, cx);
-        self.fit_sidebar(cx);
-        self.open_pilot_pane(pane, window, cx);
-    }
-
     /// Focus a Pilot's pane, showing the tab that holds it.
     pub(super) fn open_pilot_pane(
         &mut self,
@@ -101,7 +80,6 @@ impl Shell {
         self.workspace.open(pane);
         self.review_focused = false;
         self.remember_title_tab(TitleTab::Session(tab));
-        self.reveal_active_tab(cx);
         self.focus_active(window, cx);
         self.persist(cx);
         cx.notify();
@@ -213,12 +191,6 @@ impl Shell {
         let id = self.pilot_pane_id(pane)?;
         Some(self.pilots.as_ref()?.read(cx).roster.get(id)?.label())
     }
-
-    pub(super) fn pilot_pane_mark(&self, pane: i64, cx: &App) -> Option<PaneMark> {
-        let id = self.pilot_pane_id(pane)?;
-        let pilot = self.pilots.as_ref()?.read(cx).roster.get(id)?.clone();
-        Some(PaneMark::Pilot(pilot.mascot, pilot.color))
-    }
 }
 
 #[cfg(test)]
@@ -227,191 +199,87 @@ mod tests {
     use crate::shell::tests::window;
     use gpui::{Modifiers, TestAppContext, VisualTestContext, point};
 
-    fn pull(visual: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
-        visual.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
-        visual.simulate_mouse_move(
-            point(from.x, px(TITLE_BAR_HEIGHT + PANE_DROP_PULL + 10.)),
-            MouseButton::Left,
-            Modifiers::default(),
-        );
-        visual.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
-        visual.run_until_parked();
-        visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
-        visual.run_until_parked();
-        visual.refresh().unwrap();
-        visual.run_until_parked();
-    }
-
+    /// A sidebar chat dropped on the visible Pilot's right edge splits beside
+    /// it; closing that chat leaves the Pilot alone, and it becomes its Pilot
+    /// tab again with its composer focused.
     #[gpui::test]
-    fn a_pilot_tab_pulled_onto_a_pane_splits_and_returns_to_its_tab(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_reduce_motion(true));
-        let (window, _, first) = window(cx);
+    fn a_chat_dropped_on_the_pilot_splits_beside_it_until_it_closes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            bind_keys(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (window, chat, _) = window(cx);
         window
             .update(cx, |shell, w, cx| {
-                shell
-                    .pilot_manager()
-                    .update(cx, |m, cx| m.create(Vec::new(), w, cx));
+                shell.sessions[&chat].update(cx, |s, _| {
+                    s.summary.cwd = "/work/gespan".into();
+                    s.summary.has_messages = true;
+                });
+                shell.pilot_manager().update(cx, |m, cx| {
+                    m.create(Vec::new(), w, cx);
+                    m.close_setup(cx);
+                });
+                shell.invalidate_chrome(cx);
             })
             .unwrap();
-        cx.run_until_parked();
-        let pilot = window
-            .update(cx, |shell, w, cx| {
-                let pilot = shell.active_title_tab(cx).unwrap();
-                shell
-                    .pilot_manager()
-                    .update(cx, |m, cx| m.dismiss_settings(w, cx));
-                shell.open(first, w, cx);
-                pilot
-            })
-            .unwrap();
-        let TitleTab::Pilot { id, .. } = pilot.clone() else {
-            panic!("expected a Pilot");
-        };
         let visual = &mut VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
-        let tab = visual
-            .debug_bounds(Box::leak(format!("pilot-title-tab-{id}").into_boxed_str()))
-            .unwrap()
-            .center();
-        let pane = window
-            .update(visual, |shell, _, _| shell.pane_bounds.get().unwrap())
-            .unwrap();
-        pull(visual, tab, point(pane.right() - px(20.), pane.center().y));
-        let pilot_pane = window
-            .update(visual, |shell, w, cx| {
-                let pane = shell
-                    .workspace
-                    .pilot_pane(&id)
-                    .expect("the Pilot joined the split");
-                assert_eq!(shell.workspace.layout(first).leaf_ids(), [first, pane]);
-                assert_eq!(shell.workspace.active, Some(pane));
-                assert!(!shell.pilot_active(cx));
-                assert_eq!(shell.visible_tabs(cx), [TitleTab::Session(first)]);
-                assert_eq!(shell.tab_copy(first, cx).panes.len(), 2);
-                let chat = shell.pilot_manager().read(cx).open_chat(&id).unwrap();
-                assert!(chat.read(cx).input.focus_handle(cx).is_focused(w));
-                pane
-            })
-            .unwrap();
-        assert!(
-            visual
-                .debug_bounds(Box::leak(
-                    format!("split-header-{pilot_pane}").into_boxed_str()
-                ))
-                .is_some()
-        );
-        // Opening the Pilot from elsewhere focuses its pane instead.
-        window
-            .update(visual, |shell, w, cx| {
-                shell.open(first, w, cx);
-                shell.pilot_manager().update(cx, |m, cx| m.open(&id, w, cx));
-            })
-            .unwrap();
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, cx| {
-                assert!(!shell.pilot_active(cx));
-                assert_eq!(shell.workspace.active, Some(pilot_pane));
-            })
-            .unwrap();
-        // Closing the conversation's pane leaves the Pilot as its own tab.
-        window
-            .update(visual, |shell, w, cx| shell.close_pane(first, w, cx))
-            .unwrap();
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, cx| {
-                assert!(shell.workspace.pilot_panes.is_empty());
-                assert_eq!(shell.active_title_tab(cx), Some(pilot.clone()));
-                assert!(shell.visible_tabs(cx).contains(&pilot));
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
-    fn a_tab_pulled_onto_the_visible_pilot_splits_beside_it(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_reduce_motion(true));
-        let (window, _, first) = window(cx);
-        window
-            .update(cx, |shell, w, cx| {
-                shell
-                    .pilot_manager()
-                    .update(cx, |m, cx| m.create(Vec::new(), w, cx));
-            })
-            .unwrap();
-        cx.run_until_parked();
         let pilot = window
-            .update(cx, |shell, w, cx| {
-                shell
-                    .pilot_manager()
-                    .update(cx, |m, cx| m.dismiss_settings(w, cx));
+            .update(visual, |shell, _, cx| {
+                assert!(shell.pilot_active(cx));
                 shell.active_title_tab(cx).unwrap()
             })
             .unwrap();
         let TitleTab::Pilot { id, .. } = pilot.clone() else {
             panic!("expected a Pilot");
         };
-        let visual = &mut VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let tab = visual
-            .debug_bounds(Box::leak(format!("title-tab-{first}").into_boxed_str()))
-            .unwrap()
-            .center();
         let view = window
             .update(visual, |shell, _, _| shell.pilot_bounds.get().unwrap())
             .unwrap();
-        pull(visual, tab, point(view.left() + px(20.), view.center().y));
-        window
+        let row = visual
+            .debug_bounds(Box::leak(
+                format!("sidebar-session-{chat}").into_boxed_str(),
+            ))
+            .unwrap()
+            .center();
+        let right = point(view.right() - px(20.), view.center().y);
+        visual.simulate_mouse_down(row, MouseButton::Left, Modifiers::default());
+        visual.simulate_mouse_move(
+            row + point(px(20.), px(0.)),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        visual.simulate_mouse_move(right, MouseButton::Left, Modifiers::default());
+        visual.simulate_mouse_up(right, MouseButton::Left, Modifiers::default());
+        visual.run_until_parked();
+        let pane = window
             .update(visual, |shell, _, cx| {
                 let pane = shell
                     .workspace
                     .pilot_pane(&id)
-                    .expect("the Pilot became a pane");
-                let key = shell.workspace.tab_of(first).unwrap();
-                assert_eq!(shell.workspace.layout(key).leaf_ids(), [first, pane]);
-                assert_eq!(shell.workspace.active, Some(first));
-                assert!(!shell.pilot_active(cx));
-                assert_eq!(shell.visible_tabs(cx), [TitleTab::Session(key)]);
+                    .expect("the Pilot is a pane");
+                let tab = shell.workspace.tab_of(pane).unwrap();
+                assert_eq!(shell.workspace.layout(tab).leaf_ids(), [pane, chat]);
+                assert_eq!(shell.workspace.active, Some(chat));
+                assert!(!shell.pilot_active(cx), "the Pilot shows in its pane only");
+                pane
             })
             .unwrap();
-        // Its header pulls it back onto the strip as the Pilot tab.
-        let pane = window
-            .update(visual, |shell, _, _| {
-                shell.workspace.pilot_pane(&id).unwrap()
-            })
-            .unwrap();
-        let grip = visual
-            .debug_bounds(Box::leak(
-                format!("drag-session-pane-{pane}").into_boxed_str(),
-            ))
-            .unwrap()
-            .center();
-        let key = window
-            .update(visual, |shell, _, _| shell.workspace.tab_of(first).unwrap())
-            .unwrap();
-        let strip = visual
-            .debug_bounds(Box::leak(format!("title-tab-{key}").into_boxed_str()))
-            .unwrap();
-        let after = point(strip.right() - px(4.), strip.center().y);
-        visual.simulate_mouse_down(grip, MouseButton::Left, Modifiers::default());
-        visual.simulate_mouse_move(
-            grip + point(px(0.), px(-20.)),
-            MouseButton::Left,
-            Modifiers::default(),
+        visual.refresh().unwrap();
+        assert!(
+            visual
+                .debug_bounds(Box::leak(format!("split-header-{pane}").into_boxed_str()))
+                .is_some()
         );
-        visual.simulate_mouse_move(after, MouseButton::Left, Modifiers::default());
-        visual.simulate_mouse_up(after, MouseButton::Left, Modifiers::default());
+        visual.simulate_keystrokes("secondary-w");
         visual.run_until_parked();
         window
-            .update(visual, |shell, _, cx| {
-                assert!(shell.workspace.pilot_panes.is_empty());
-                let key = shell.workspace.tab_of(first).unwrap();
-                assert!(!shell.workspace.layout(key).is_split());
-                assert_eq!(
-                    shell.visible_tabs(cx),
-                    [TitleTab::Session(key), pilot.clone()]
-                );
+            .update(visual, |shell, w, cx| {
+                assert!(shell.workspace.pilot_pane(&id).is_none());
+                assert!(shell.workspace.tab_of(pane).is_none());
                 assert_eq!(shell.active_title_tab(cx), Some(pilot.clone()));
+                let composer = shell.pilot_manager().read(cx).chat().unwrap();
+                assert!(composer.read(cx).input.focus_handle(cx).is_focused(w));
             })
             .unwrap();
     }

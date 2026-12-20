@@ -452,11 +452,10 @@ mod tests {
                 visual.debug_bounds("titlebar-file-search").is_none(),
                 "{name}"
             );
-            let viewport = window
-                .update(visual, |_, w, _| w.viewport_size().width)
-                .unwrap();
+            // It ends the page head, 12px in.
+            let head = visual.debug_bounds("page-head").unwrap();
             let toggle = visual.debug_bounds("toggle-right-panel").unwrap();
-            assert_eq!(toggle.right(), viewport - px(12.), "{name}");
+            assert_eq!(toggle.right(), head.right() - px(12.), "{name}");
         }
     }
 

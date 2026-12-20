@@ -502,14 +502,12 @@ impl Shell {
             let (source, start) = (DragSource::DockTerminal(drag.from), drag.start);
             self.dock_drag = None;
             self.dock_skip_click = true;
-            self.tab_drag = None;
             self.pane_drag = Some(PaneDrag {
                 source,
                 start,
                 position: event.position,
                 active: false,
                 over: None,
-                insert: None,
             });
             cx.notify();
             return;

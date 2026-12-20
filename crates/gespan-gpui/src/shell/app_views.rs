@@ -11,119 +11,6 @@ impl Shell {
         self.active_app_view.is_some()
     }
 
-    pub(super) fn app_title_tab(
-        &self,
-        view: AppView,
-        width: f32,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        let active = self.active_app_view == Some(view);
-        let close = width >= TAB_CLOSE_MIN_WIDTH;
-        div()
-            .id(SharedString::from(format!(
-                "app-title-tab-{}",
-                view.label()
-            )))
-            .debug_selector(move || format!("app-title-tab-{}", view.label()))
-            .group("app-title-tab")
-            .role(Role::Tab)
-            .aria_label(view.label())
-            .aria_selected(active)
-            .cursor_pointer()
-            .w(px(width))
-            .h(px(TITLE_BAR_HEIGHT))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .relative()
-            .child(
-                title_tab_plate(active, false)
-                    .text_color(content(if active { 1. } else { 0.5 }))
-                    .w_full()
-                    .min_w_0()
-                    .when(close && width >= TAB_CLOSE_MIN_WIDTH, |d| d.pr_7())
-                    .when(width < NARROW_TAB, |d| {
-                        d.px(px(((width - TAB_TILE.w) / 2.).max(0.)))
-                    })
-                    .gap(px(TAB_TILE_GAP))
-                    .group_hover("app-title-tab", |s| {
-                        s.text_color(content(1.)).bg(title_tab_fill(active, true))
-                    })
-                    .child(mark_tile(
-                        &TAB_TILE,
-                        Face::Neutral,
-                        icon(view.icon(), 14.).text_color(crate::theme::nav_tile_ink(view.label())),
-                    ))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .truncate()
-                            .text_size(px(TITLE_TAB_TEXT_SIZE))
-                            .child(view.label()),
-                    ),
-            )
-            .when(close, |d| {
-                d.child(
-                    div()
-                        .id(SharedString::from(format!(
-                            "close-app-tab-{}",
-                            view.label()
-                        )))
-                        .debug_selector(move || format!("close-app-tab-{}", view.label()))
-                        .role(Role::Button)
-                        .aria_label(format!("Close {}", view.label()))
-                        .absolute()
-                        .right_1()
-                        .top(px(10.))
-                        .size(px(20.))
-                        .rounded_sm()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .opacity(0.)
-                        .group_hover("app-title-tab", |s| s.opacity(1.))
-                        .hover(|s| s.bg(content(0.1)))
-                        .child(icon("close", 12.))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.close_title_tabs(&[TitleTab::App(view)], None, window, cx);
-                        })),
-                )
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event, _, cx| {
-                    this.start_tab_drag(TitleTab::App(view), event, cx)
-                }),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.open_menu(
-                        MenuTarget::AppTab(view),
-                        Anchor::Point(event.position),
-                        window,
-                        cx,
-                    )
-                }),
-            )
-            .on_mouse_up(
-                MouseButton::Middle,
-                cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.close_title_tabs(&[TitleTab::App(view)], None, window, cx);
-                }),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if std::mem::take(&mut this.skip_tab_click) {
-                    return;
-                }
-                this.open_title_tab(&TitleTab::App(view), window, cx);
-            }))
-    }
-
     pub(super) fn leave_app_views(&mut self, cx: &mut Context<Self>) {
         if let Some(page) = self.active_page() {
             page.hidden(cx);
@@ -189,7 +76,6 @@ impl Shell {
         }
         self.active_app_view = Some(view);
         self.remember_title_tab(TitleTab::App(view));
-        self.reveal_active_tab(cx);
         self.update_chat_visibility(cx);
         self.sync_right_panel(cx);
         self.invalidate_chrome(cx);

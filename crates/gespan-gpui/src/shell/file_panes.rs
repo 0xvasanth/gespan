@@ -99,7 +99,6 @@ impl Shell {
             review.update(cx, |r, cx| r.focus_active(window, cx));
         }
         self.remember_title_tab(TitleTab::Session(self.workspace.tab_of(id).unwrap()));
-        self.reveal_active_tab(cx);
         self.persist(cx);
         cx.notify();
     }
@@ -434,9 +433,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn session_pane_grip_detaches_and_redocks_preserving_chat_and_dirty_files(
-        cx: &mut TestAppContext,
-    ) {
+    fn session_pane_grip_keeps_its_file_through_clicks_and_stray_drops(cx: &mut TestAppContext) {
         cx.update(|cx| {
             bind_keys(cx);
             cx.set_reduce_motion(true);
@@ -477,8 +474,8 @@ mod tests {
         let grip_selector = Box::leak(format!("drag-session-pane-{session}").into_boxed_str());
         let grip = visual.debug_bounds(grip_selector).unwrap().center();
 
-        // Clicks, tiny moves, self drops, outside drops and Escape do not
-        // split the attached file from its session.
+        // Clicks, tiny moves, self drops and outside drops do not split the
+        // attached file from its session, and leave its draft and edits.
         for end in [
             grip,
             grip + point(px(2.), px(0.)),
@@ -489,90 +486,14 @@ mod tests {
             visual.simulate_mouse_move(end, MouseButton::Left, Default::default());
             visual.simulate_mouse_up(end, MouseButton::Left, Default::default());
         }
-        let strip = visual
-            .debug_bounds(Box::leak(format!("title-tab-{session}").into_boxed_str()))
-            .unwrap();
-        let before = point(strip.left() + px(8.), strip.center().y);
-        visual.simulate_mouse_down(grip, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(before, MouseButton::Left, Default::default());
-        visual.simulate_keystrokes("escape");
-        visual.simulate_mouse_up(before, MouseButton::Left, Default::default());
         window
-            .update(visual, |shell, _, _| {
+            .update(visual, |shell, _, cx| {
                 assert!(shell.workspace.review_owners.is_empty());
                 assert_eq!(shell.reviews[&session], review);
                 assert!(shell.pane_drag.is_none());
-            })
-            .unwrap();
-
-        // Pulling the chat onto the title strip leaves the file in its tab.
-        visual.simulate_mouse_down(grip, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(before, MouseButton::Left, Default::default());
-        visual.simulate_mouse_up(before, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        let file = window
-            .update(visual, |shell, w, cx| {
-                let file = *shell.workspace.review_owners.keys().next().unwrap();
-                assert_eq!(
-                    shell.visible_tabs(cx),
-                    [TitleTab::Session(session), TitleTab::Session(file)]
-                );
-                assert_eq!(shell.workspace.active, Some(session));
-                assert!(!shell.reviews.contains_key(&session));
-                assert_eq!(shell.reviews[&file], review);
-                shell.open(file, w, cx);
-                file
-            })
-            .unwrap();
-        visual.run_until_parked();
-
-        // Redock the session next to the file, then reorder it with its grip.
-        let tab = visual
-            .debug_bounds(Box::leak(format!("title-tab-{session}").into_boxed_str()))
-            .unwrap()
-            .center();
-        let bounds = window
-            .update(visual, |shell, _, _| shell.pane_bounds.get().unwrap())
-            .unwrap();
-        let right = point(bounds.right() - px(12.), bounds.center().y);
-        visual.simulate_mouse_down(tab, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(right, MouseButton::Left, Default::default());
-        visual.simulate_mouse_up(right, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, _| {
-                assert_eq!(shell.workspace.layout(file).leaf_ids(), [file, session]);
-            })
-            .unwrap();
-        let grip = visual.debug_bounds(grip_selector).unwrap().center();
-        let left = point(bounds.left() + px(12.), bounds.center().y);
-        visual.simulate_mouse_down(grip, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(left, MouseButton::Left, Default::default());
-        visual.simulate_mouse_up(left, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, cx| {
-                assert_eq!(shell.workspace.layout(file).leaf_ids(), [session, file]);
-                assert_eq!(shell.workspace.active, Some(session));
                 assert_eq!(shell.sessions[&session], chat);
-                assert_eq!(
-                    chat.read(cx).input.read(cx).content.as_ref(),
-                    "Keep this draft"
-                );
-                assert_eq!(shell.reviews[&file], review);
                 assert_eq!(review.read(cx).active_editor().unwrap(), editor);
                 assert!(editor.read(cx).dirty);
-                let saved = serde_json::to_string(&shell.workspace).unwrap();
-                let sessions: Vec<_> = shell
-                    .sessions
-                    .iter()
-                    .map(|(id, s)| (*id, s.read(cx).summary.cwd.clone()))
-                    .collect();
-                let restored =
-                    Workspace::restore(Some(&saved), &sessions, &shell.workspace.project);
-                assert_eq!(restored.layout(file), shell.workspace.layout(file));
-                assert_eq!(restored.active, Some(session));
-                assert_eq!(restored.review_owners, shell.workspace.review_owners);
             })
             .unwrap();
         std::fs::remove_file(path).unwrap();
@@ -641,77 +562,60 @@ mod tests {
         }
     }
 
-    /// Closing the last file in a file pane that has a tab of its own drops
-    /// the pane's files a frame before its tab closes. The strip draws that
-    /// frame with a tab that has no panes left, and must not crash on it.
+    /// A file link from a Pilot gives the file a pane and a tab of its own.
+    /// Closing its last file closes that tab too, a frame after the pane's
+    /// files go; the page head draws that frame and never leaves an empty
+    /// tab selected.
     #[gpui::test]
-    fn closing_the_last_file_of_a_file_pane_tab_closes_the_tab(cx: &mut TestAppContext) {
+    fn closing_the_last_file_of_a_pilot_opened_file_tab_closes_the_tab(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_reduce_motion(true));
         let (window, _, session) = window(cx);
         let path =
             std::env::temp_dir().join(format!("gespan-pane-last-file-{}.txt", std::process::id()));
         std::fs::write(&path, "text\n").unwrap();
-        let review = window
+        window
             .update(cx, |shell, w, cx| {
-                shell.open_review(
-                    ReviewTab::File {
-                        cwd: shell.workspace.project.clone(),
-                        path: path.to_string_lossy().into_owned(),
-                    },
-                    w,
-                    cx,
-                );
-                shell.reviews[&session].clone()
+                shell.pilot_manager().update(cx, |m, cx| {
+                    m.create(Vec::new(), w, cx);
+                    m.close_setup(cx);
+                });
             })
+            .unwrap();
+        cx.run_until_parked();
+        let open = crate::file_editor::OpenPath(path.to_string_lossy().into_owned());
+        window
+            .update(cx, |_, w, cx| w.dispatch_action(Box::new(open), cx))
             .unwrap();
         let visual = &mut VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
-        // Drag the file pane onto the strip: it becomes a tab of its own.
-        let grip = visual.debug_bounds("drag-file-pane").unwrap().center();
-        let tab = visual
-            .debug_bounds(Box::leak(format!("title-tab-{session}").into_boxed_str()))
-            .unwrap();
-        let drop = point(tab.left() + px(8.), tab.center().y);
-        visual.simulate_mouse_down(grip, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(drop, MouseButton::Left, Default::default());
-        visual.simulate_mouse_up(drop, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        let pane = window
+        let (pane, review) = window
             .update(visual, |shell, _, cx| {
                 let pane = shell.workspace.active.unwrap();
-                assert!(pane < 0);
-                assert_eq!(
-                    shell.visible_tabs(cx),
-                    [TitleTab::Session(pane), TitleTab::Session(session)]
-                );
-                pane
+                assert_ne!(pane, session, "the file has its own tab");
+                assert!(shell.visible_tabs(cx).contains(&TitleTab::Session(pane)));
+                (pane, shell.active_review(cx).unwrap())
             })
             .unwrap();
-
         window
             .update(visual, |_, _, cx| {
                 review.update(cx, |r, cx| r.close_tab(0, cx))
             })
             .unwrap();
         visual.run_until_parked();
-
         window
             .update(visual, |shell, _, cx| {
                 assert!(shell.workspace.tab_of(pane).is_none());
-                assert_eq!(shell.visible_tabs(cx), [TitleTab::Session(session)]);
+                assert!(!shell.visible_tabs(cx).contains(&TitleTab::Session(pane)));
+                assert_ne!(shell.active_title_tab(cx), Some(TitleTab::Session(pane)));
+                assert_ne!(shell.workspace.active, Some(pane));
             })
             .unwrap();
-        assert!(
-            visual
-                .debug_bounds(Box::leak(format!("title-tab-{pane}").into_boxed_str()))
-                .is_none()
-        );
-        std::fs::remove_file(&path).ok();
+        assert!(visual.debug_bounds("page-head").is_some());
+        std::fs::remove_file(path).unwrap();
     }
 
     #[gpui::test]
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
-    fn file_pane_grip_detaches_and_redocks_without_recreating_dirty_editors(
+    fn file_pane_grip_keeps_its_dirty_editor_through_a_click_and_a_stray_drop(
         cx: &mut TestAppContext,
     ) {
         cx.update(|cx| cx.set_reduce_motion(true));
@@ -754,140 +658,11 @@ mod tests {
         visual.simulate_mouse_up(outside, MouseButton::Left, Default::default());
         visual.run_until_parked();
         window
-            .update(visual, |shell, _, _| {
+            .update(visual, |shell, _, cx| {
                 assert!(shell.workspace.review_owners.is_empty());
                 assert_eq!(shell.reviews[&session], review);
-            })
-            .unwrap();
-        let tab = visual
-            .debug_bounds(Box::leak(format!("title-tab-{session}").into_boxed_str()))
-            .unwrap();
-        let drop = point(tab.left() + px(8.), tab.center().y);
-        visual.simulate_mouse_down(grip, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(drop, MouseButton::Left, Default::default());
-        window
-            .update(visual, |shell, _, _| {
-                assert_eq!(shell.pane_drag.as_ref().unwrap().insert, Some(0));
-            })
-            .unwrap();
-        visual.simulate_mouse_up(drop, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        let pane = window
-            .update(visual, |shell, _, cx| {
-                let pane = shell.workspace.active.unwrap();
-                assert!(pane < 0);
-                assert_eq!(shell.workspace.session_for_pane(pane), session);
-                assert!(!shell.reviews.contains_key(&session));
-                assert_eq!(shell.reviews[&pane], review);
                 assert_eq!(review.read(cx).active_editor().unwrap(), editor);
                 assert!(editor.read(cx).dirty);
-                assert_eq!(
-                    shell.visible_tabs(cx),
-                    [TitleTab::Session(pane), TitleTab::Session(session)]
-                );
-                assert_eq!(
-                    shell.tab_copy(pane, cx).headline,
-                    path.file_name().unwrap().to_string_lossy()
-                );
-                let saved = serde_json::to_string(&shell.workspace).unwrap();
-                let sessions: Vec<_> = shell
-                    .sessions
-                    .iter()
-                    .map(|(id, s)| (*id, s.read(cx).summary.cwd.clone()))
-                    .collect();
-                let restored =
-                    Workspace::restore(Some(&saved), &sessions, &shell.workspace.project);
-                assert_eq!(restored.active, Some(pane));
-                assert_eq!(restored.tabs, shell.workspace.tabs);
-                assert_eq!(restored.review_owners, shell.workspace.review_owners);
-                pane
-            })
-            .unwrap();
-        assert!(
-            visual
-                .debug_bounds(Box::leak(format!("title-tab-{pane}").into_boxed_str()))
-                .is_some()
-        );
-
-        // A closed title tab retains its dirty documents for reopening.
-        window
-            .update(visual, |shell, w, cx| shell.close(pane, w, cx))
-            .unwrap();
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, w, cx| {
-                assert!(shell.workspace.tab_of(pane).is_none());
-                shell.open_review(
-                    ReviewTab::File {
-                        cwd: shell.workspace.project.clone(),
-                        path: file.clone(),
-                    },
-                    w,
-                    cx,
-                );
-                assert_eq!(shell.workspace.active, Some(pane));
-                assert_eq!(shell.reviews[&pane], review);
-                assert_eq!(review.read(cx).active_editor().unwrap(), editor);
-                assert!(editor.read(cx).dirty);
-            })
-            .unwrap();
-        visual.run_until_parked();
-
-        // The independent file tab can be pulled back into a split.
-        window
-            .update(visual, |shell, w, cx| shell.open(session, w, cx))
-            .unwrap();
-        visual.run_until_parked();
-        let tab = visual
-            .debug_bounds(Box::leak(format!("title-tab-{pane}").into_boxed_str()))
-            .unwrap()
-            .center();
-        let bounds = window
-            .update(visual, |shell, _, _| shell.pane_bounds.get().unwrap())
-            .unwrap();
-        let left = point(bounds.left() + px(12.), bounds.center().y);
-        visual.simulate_mouse_down(tab, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(left, MouseButton::Left, Default::default());
-        visual.simulate_mouse_up(left, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, cx| {
-                assert_eq!(shell.workspace.layout(session).leaf_ids(), [pane, session]);
-                assert_eq!(shell.reviews[&pane], review);
-                assert!(editor.read(cx).dirty);
-            })
-            .unwrap();
-
-        // Its grip also reorders panes within the split.
-        let grip = visual.debug_bounds("drag-file-pane").unwrap().center();
-        let right = point(bounds.right() - px(12.), bounds.center().y);
-        visual.simulate_mouse_down(grip, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(right, MouseButton::Left, Default::default());
-        visual.simulate_mouse_up(right, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, cx| {
-                assert_eq!(shell.workspace.layout(session).leaf_ids(), [session, pane]);
-                assert_eq!(review.read(cx).active_editor().unwrap(), editor);
-                assert!(editor.read(cx).dirty);
-                let saved = serde_json::to_string(&shell.workspace).unwrap();
-                let sessions: Vec<_> = shell
-                    .sessions
-                    .iter()
-                    .map(|(id, s)| (*id, s.read(cx).summary.cwd.clone()))
-                    .collect();
-                let restored =
-                    Workspace::restore(Some(&saved), &sessions, &shell.workspace.project);
-                assert_eq!(restored.layout(session).leaf_ids(), [session, pane]);
-                assert_eq!(restored.active, Some(pane));
-                let remaining: Vec<_> = sessions
-                    .into_iter()
-                    .filter(|(id, _)| *id != session)
-                    .collect();
-                let pruned = Workspace::restore(Some(&saved), &remaining, &shell.workspace.project);
-                assert!(!pruned.review_owners.contains_key(&pane));
-                assert!(!pruned.reviews.contains_key(&pane));
-                assert!(pruned.tab_of(pane).is_none());
             })
             .unwrap();
         std::fs::remove_file(path).unwrap();
