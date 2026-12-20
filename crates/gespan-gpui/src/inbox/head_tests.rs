@@ -1,7 +1,7 @@
 //! The selected pull request's head (V3) and the list's own card: where its
 //! review stands and why it waits on you, the host's page, what each tab
 //! offers next, and a list drawn outside the page that still drives it.
-use super::detail_head::review_pill;
+use super::detail_head::{TabAction, review_pill};
 use super::git_tests::{asked, click, open, pr, shown, store, visual};
 use super::*;
 use crate::ui::side_card::SideCard;
@@ -27,6 +27,16 @@ fn each_review_state_has_its_own_words() {
         labels,
         ["Draft", "Changes requested", "Approved", "Review requested"]
     );
+}
+
+#[test]
+fn each_tab_says_what_it_offers() {
+    assert_eq!(
+        TabAction::of(Tab::Summary),
+        [TabAction::ReviewWithAgent, TabAction::StartReview]
+    );
+    assert_eq!(TabAction::of(Tab::Code), TabAction::of(Tab::Summary));
+    assert!(TabAction::of(Tab::Checks).is_empty());
 }
 
 fn selected(item: Item, cx: &mut TestAppContext) -> (WindowHandle<Inbox>, VisualTestContext) {

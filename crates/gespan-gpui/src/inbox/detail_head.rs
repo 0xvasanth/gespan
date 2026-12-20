@@ -440,17 +440,53 @@ impl Inbox {
             .children(actions)
     }
 
-    /// What the tab lets you do next, at the end of the tab row. Overview
-    /// and Files: review with an agent, or start your own in Files. Checks
-    /// keeps its re-run and fix in its own toolbar.
+    /// What the tab lets you do next, at the end of the tab row, from
+    /// `TabAction::FOR`; each action says when it applies.
     fn tab_actions(&self, item: &Item, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        if self.tab == Tab::Checks {
-            return Vec::new();
+        TabAction::of(self.tab)
+            .iter()
+            .filter(|action| self.offers(**action, item))
+            .map(|action| action.button(item, cx))
+            .collect()
+    }
+    fn offers(&self, action: TabAction, item: &Item) -> bool {
+        match action {
+            TabAction::ReviewWithAgent => features(&item.provider).agent_reviews,
+            // Not while the review it would start is already open in Files.
+            TabAction::StartReview => {
+                self.review_open() && !(self.tab == Tab::Code && self.review.composing)
+            }
         }
-        let mut actions = Vec::new();
-        if features(&item.provider).agent_reviews {
-            let reviewed = item.clone();
-            actions.push(
+    }
+
+    /// "Start review": the diff, where line comments are drafted, with the
+    /// review's summary and verdict open under it.
+    pub(super) fn start_review(&mut self, cx: &mut Context<Self>) {
+        self.set_tab(Tab::Code, cx);
+        self.open_submit(cx);
+    }
+}
+
+/// An action at the end of the pull request's tab row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TabAction {
+    ReviewWithAgent,
+    StartReview,
+}
+
+impl TabAction {
+    /// What each tab offers, in the row's order. Checks keeps its re-run and
+    /// fix in its own toolbar.
+    pub(super) fn of(tab: Tab) -> &'static [TabAction] {
+        match tab {
+            Tab::Summary | Tab::Code => &[Self::ReviewWithAgent, Self::StartReview],
+            Tab::Checks => &[],
+        }
+    }
+    fn button(self, item: &Item, cx: &mut Context<Inbox>) -> AnyElement {
+        match self {
+            Self::ReviewWithAgent => {
+                let reviewed = item.clone();
                 glass::button("inbox-review", "Review with an agent", glass::Button::Glass)
                     .debug_selector(|| "inbox-review".into())
                     .h(px(30.))
@@ -460,26 +496,16 @@ impl Inbox {
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(Event::ReviewWithAgent(Box::new(reviewed.clone())))
                     }))
-                    .into_any_element(),
-            );
-        }
-        if self.review_open() && !(self.tab == Tab::Code && self.review.composing) {
-            actions.push(
+                    .into_any_element()
+            }
+            Self::StartReview => {
                 glass::button("inbox-start-review", "Start review", glass::Button::Primary)
                     .debug_selector(|| "inbox-start-review".into())
                     .h(px(30.))
                     .role(Role::Button)
                     .on_click(cx.listener(|this, _, _, cx| this.start_review(cx)))
-                    .into_any_element(),
-            );
+                    .into_any_element()
+            }
         }
-        actions
-    }
-
-    /// "Start review": the diff, where line comments are drafted, with the
-    /// review's summary and verdict open under it.
-    pub(super) fn start_review(&mut self, cx: &mut Context<Self>) {
-        self.set_tab(Tab::Code, cx);
-        self.open_submit(cx);
     }
 }
