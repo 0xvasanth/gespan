@@ -1,5 +1,5 @@
 //! Only construct and lay out sidebar cards near the viewport.
-use super::rail::{RAIL_PAD, Trailing, section, section_more};
+use super::rail::{RAIL_PAD, Trailing};
 use super::rail_plan::{self, Live};
 use super::*;
 use crate::machines::sidebar as machine_rows;
@@ -10,17 +10,20 @@ use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
-    /// The Pilots section, drawn by the Pilots view.
-    Pilots,
-    /// "Now": the live sessions follow.
-    NowHeading,
-    /// A live session in Now, with its age.
+    /// "Projects", with the session filter and Add project.
+    ProjectsHeading,
+    /// A project's row; `open` while its chats are listed under it.
+    Project {
+        path: String,
+        open: bool,
+    },
+    /// "Show N more" past the first few projects.
+    MoreProjects(usize),
+    /// A live session of the open project, with its age.
     Now {
         id: i64,
         live: Live,
     },
-    /// "Sessions", then the user's folders and the flat list.
-    SessionsHeading,
     /// One of the user's own folders, when Settings groups by folders.
     Folder(rail_plan::Folder),
     /// An idle session under an open user folder.
@@ -47,6 +50,27 @@ enum Row {
     },
 }
 
+impl Row {
+    /// Whether the row is one of the open project's own, drawn under its
+    /// hairline.
+    fn in_open_project(&self) -> bool {
+        match self {
+            Row::ProjectsHeading
+            | Row::Project { .. }
+            | Row::MoreProjects(_)
+            | Row::Machine(_)
+            | Row::MachineAgent { .. } => false,
+            Row::Now { .. }
+            | Row::Folder(_)
+            | Row::FolderSession(_)
+            | Row::Session(_)
+            | Row::Child { .. }
+            | Row::More { .. }
+            | Row::Empty => true,
+        }
+    }
+}
+
 pub(super) struct SidebarList {
     pub(super) state: ListState,
     rows: Vec<Row>,
@@ -61,8 +85,12 @@ pub(super) struct SidebarList {
     /// Lists whose "N more" was clicked, as `project\0key`, until the app
     /// quits.
     pub(super) expanded: HashSet<String>,
-    /// The switcher's counts: folders, then sessions.
-    pub(super) summary: (usize, usize),
+    /// Each project's live counts and age, for its closed row.
+    pub(super) projects: HashMap<String, crate::pickers::ProjectInfo>,
+    /// Projects whose list the user closed, until the app quits.
+    pub(super) closed: HashSet<String>,
+    /// Whether "Show N more" under the projects was clicked.
+    pub(super) all_projects: bool,
     /// The live sessions the rows were built for; a change rebuilds them.
     live: Vec<(i64, Live)>,
     /// Whether Now's "N more" holds only running sessions.
@@ -94,7 +122,9 @@ impl SidebarList {
             visible_anchors: RefCell::new(Vec::new()),
             visible_rows: RefCell::new(Vec::new()),
             expanded: HashSet::new(),
-            summary: (0, 0),
+            projects: HashMap::new(),
+            closed: HashSet::new(),
+            all_projects: false,
             live: Vec::new(),
             now_more_running: false,
         }
@@ -128,6 +158,18 @@ impl SidebarList {
             .filter_map(|row| match row {
                 Row::Now { id, .. } => Some((*id, true)),
                 Row::Session(id) => Some((*id, false)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The projects whose chats are listed under their row.
+    #[cfg(test)]
+    pub(super) fn open_projects(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Project { path, open: true } => Some(path.clone()),
                 _ => None,
             })
             .collect()
@@ -169,10 +211,6 @@ impl SidebarList {
             );
         }
         self.rows = rows;
-        // The Pilots section changes height on its own.
-        if let Some(ix) = self.rows.iter().position(|row| *row == Row::Pilots) {
-            self.state.remeasure_items(ix..ix + 1);
-        }
     }
 }
 
@@ -402,39 +440,21 @@ impl Shell {
             },
             &self.expanded_here(),
         );
-        let worktrees: HashSet<String> = if self.workspace.preferences.groups_by_worktree() {
-            updated
-                .keys()
-                .map(|id| gespan_core::files::path_key(self.session_working_copy(*id, cx)))
-                .collect()
-        } else {
-            plan.folders.iter().map(|f| f.key.clone()).collect()
-        };
-        self.sidebar_list.summary = (worktrees.len(), plan.total + nested.len());
+        self.sidebar_list.projects = self.switcher_data(cx).info;
         self.sidebar_list.now_more_running = plan.now_more_running;
-        let mut body = Vec::new();
-        if !plan.now.is_empty() {
-            body.push(Row::NowHeading);
-            body.extend(plan.now.iter().map(|(id, live)| Row::Now {
+        let mut body: Vec<Row> = plan
+            .now
+            .iter()
+            .map(|(id, live)| Row::Now {
                 id: *id,
                 live: *live,
-            }));
-            if plan.now_more > 0 {
-                body.push(Row::More {
-                    key: rail_plan::NOW_KEY.into(),
-                    more: plan.now_more,
-                });
-            }
-        }
-        // A session filter that hides everything keeps its button, on the
-        // Sessions heading, reachable.
-        let session_filtered = self
-            .workspace
-            .session_filters
-            .active(self.workspace.preferences.show_archived);
-        let idle = !plan.folders.is_empty() || !plan.sessions.is_empty();
-        if idle || session_filtered {
-            body.push(Row::SessionsHeading);
+            })
+            .collect();
+        if plan.now_more > 0 {
+            body.push(Row::More {
+                key: rail_plan::NOW_KEY.into(),
+                more: plan.now_more,
+            });
         }
         for folder in plan.folders {
             let (shown, more, key) = (folder.shown.clone(), folder.more, folder.key.clone());
@@ -451,10 +471,27 @@ impl Shell {
                 more: plan.more,
             });
         }
-        let mut rows = vec![Row::Pilots];
-        rows.extend(nest_children(body, &self.session_tree, &nested));
+        let mut body = nest_children(body, &self.session_tree, &nested);
         if plan.total == 0 {
-            rows.push(Row::Empty);
+            body.push(Row::Empty);
+        }
+        let open = self.workspace.project.clone();
+        let listed = !self.sidebar_list.closed.contains(&open);
+        let (projects, more) = super::rail::projects::shown(
+            &self.workspace.projects,
+            &open,
+            self.sidebar_list.all_projects,
+        );
+        let mut rows = vec![Row::ProjectsHeading];
+        for path in projects {
+            let here = path == open && listed;
+            rows.push(Row::Project { path, open: here });
+            if here {
+                rows.append(&mut body);
+            }
+        }
+        if more > 0 {
+            rows.push(Row::MoreProjects(more));
         }
         let mut machines = Vec::new();
         if push_machine_rows(&mut machines, cx) {
@@ -479,23 +516,6 @@ impl Shell {
         self.sidebar_list
             .expanded
             .insert(format!("{}\0{key}", self.workspace.project));
-    }
-
-    /// The Pilots that launched sessions in this project, so a Pilot that
-    /// does not list the project still shows in its card.
-    pub(super) fn pilots_with_sessions(&self, cx: &App) -> HashSet<String> {
-        self.pilots
-            .as_ref()
-            .map(|pilots| {
-                pilots
-                    .read(cx)
-                    .pilot_folders(&self.workspace.project)
-                    .into_iter()
-                    .filter(|(_, _, sessions)| !sessions.is_empty())
-                    .map(|(id, ..)| id)
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 
     fn sync_sidebar_list_visibility(&mut self) {
@@ -538,47 +558,14 @@ impl Shell {
             return div().into_any();
         };
         self.sidebar_list.visible_rows.borrow_mut().push(ix);
+        let nested = row.in_open_project();
         let content = match row {
-            Row::NowHeading => section("Now").into_any(),
+            Row::ProjectsHeading => self.rail_projects_heading(cx),
+            Row::Project { path, open } => self.rail_project_row(&path, open, cx),
+            Row::MoreProjects(more) => self.rail_more_projects_row(more, cx),
             Row::Now { id, live } => {
                 self.rail_session_row(id, Some(live), Trailing::Age, super::rail::ROW_INSET, cx)
             }
-            Row::SessionsHeading => section("Sessions")
-                .child(div().flex_1())
-                .child(
-                    // Filters stay one click away without taking room on
-                    // the board's line: shown while one is on, or on hover.
-                    // A slot the line's height, so the 24px button never
-                    // makes the heading taller.
-                    div()
-                        .flex_shrink_0()
-                        .w(px(16.))
-                        .h(px(13.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .when(
-                            !self
-                                .workspace
-                                .session_filters
-                                .active(self.workspace.preferences.show_archived)
-                                && !self.menu_open(&MenuTarget::SessionFilter),
-                            |d| d.invisible().group_hover("rail-sessions", |s| s.visible()),
-                        )
-                        .child(self.sidebar_filter_button(cx)),
-                )
-                .child(
-                    section_more("All →")
-                        .id("rail-all-sessions")
-                        .debug_selector(|| "rail-all-sessions".into())
-                        .role(Role::Button)
-                        .aria_label("Search all sessions")
-                        .cursor_pointer()
-                        .hover(|s| s.text_color(content(1.)))
-                        .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx))),
-                )
-                .group("rail-sessions")
-                .into_any(),
             Row::Session(id) => {
                 self.rail_session_row(id, None, Trailing::Branch, super::rail::ROW_INSET, cx)
             }
@@ -603,25 +590,6 @@ impl Shell {
                     _ => (super::rail::KID_INDENT, format!("{more} more")),
                 };
                 self.rail_more_row(&key, label, indent, cx)
-            }
-            Row::Pilots => {
-                // When each session last changed, for an idle Pilot's age:
-                // the section cannot read the Shell while it draws.
-                let updated: HashMap<i64, u64> = self
-                    .session_summaries
-                    .iter()
-                    .map(|(id, s)| (*id, s.updated_at))
-                    .collect();
-                let also = self.pilots_with_sessions(cx);
-                return self
-                    .pilots
-                    .clone()
-                    .map(|pilots| {
-                        pilots.update(cx, |pilots, cx| {
-                            pilots.rail(Some(self.workspace.project.clone()), &updated, &also, cx)
-                        })
-                    })
-                    .unwrap_or_else(|| div().into_any());
             }
             Row::Machine(id) => {
                 let Some(view) = crate::machines::get(cx).and_then(|machines| {
@@ -676,9 +644,13 @@ impl Shell {
                 )
                 .into_any(),
         };
-        // The nav's 10px side padding, and its 1px gap between rows.
-        // The project card pads its rows; the rail's 1px gap between them.
-        div().pb_px().child(content).into_any()
+        // The open project's chats sit under its hairline; every row keeps
+        // the rail's 1px gap.
+        if nested {
+            super::rail::projects::nested(content)
+        } else {
+            div().pb_px().child(content).into_any()
+        }
     }
 }
 
@@ -964,23 +936,8 @@ impl Shell {
             )
             .into_any()
     }
-    /// New thread in this project, ⌘T. Lit while the open session is blank.
-    pub(super) fn sidebar_new_thread(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        const LABEL: &str = "New thread";
-        let selected = self.active_session_is_blank(cx);
-        self.rail_action_row(
-            "sidebar-new-thread",
-            LABEL,
-            "pencil-edit-02",
-            super::rail::rail_tint(LABEL).unwrap_or_else(|| content(1.)),
-            format!("{MOD}T"),
-            selected,
-        )
-        .on_click(cx.listener(|this, _, _, cx| this.new_chat(cx)))
-        .into_any()
-    }
     /// The workspace shows an open session that has no messages yet.
-    fn active_session_is_blank(&self, cx: &App) -> bool {
+    pub(super) fn active_session_is_blank(&self, cx: &App) -> bool {
         !self.app_view_open()
             && self.app_search.is_none()
             && !self.pilot_active(cx)
@@ -1231,13 +1188,12 @@ mod tests {
     use super::super::*;
     use gpui::TestAppContext;
 
-    /// The Everywhere card's rows that are showing, top to bottom: Search,
-    /// then the pages.
+    /// The top zone's rows that are showing, top to bottom.
     fn page_order(visual: &mut gpui::VisualTestContext) -> Vec<&'static str> {
         let mut found: Vec<_> = [
             "Search",
             "Home",
-            "My tasks",
+            "Tasks",
             "Pull requests",
             "Runs",
             "Automations",
@@ -1254,7 +1210,7 @@ mod tests {
         .collect();
         found.sort_by(|a, b| a.0.top().partial_cmp(&b.0.top()).unwrap());
         // One column: the pages share the card's row edges.
-        let pages: Vec<_> = found.iter().filter(|(_, l)| *l != "Search").collect();
+        let pages: Vec<_> = found.iter().collect();
         if let Some((first, _)) = pages.first() {
             assert!(
                 pages
@@ -1267,7 +1223,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn everywhere_lists_search_then_labelled_pages_in_the_boards_order(cx: &mut TestAppContext) {
+    fn the_top_zone_lists_the_pages_in_the_boards_order(cx: &mut TestAppContext) {
         let (window, _, _) = super::super::tests::window(cx);
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         window
@@ -1284,20 +1240,18 @@ mod tests {
             .update(visual, |_, _, cx| crate::flows::visible(cx))
             .unwrap();
         // Runs is a pane of Automations, and the Inbox is now Pull requests.
-        let mut expected = vec!["Search", "Home", "My tasks", "Pull requests", "Automations"];
+        // No Search row: ⌘K still finds it.
+        let mut expected = vec!["Home", "Tasks", "Pull requests", "Automations"];
         if flows {
             expected.push("Flows");
         }
         assert_eq!(page_order(visual), expected);
-        // `.rl-row`s, 28px, inside the Everywhere card; Search a 30px field.
+        // `.rl-row`s, 28px, inside the top zone, which has no label.
         let card = visual.debug_bounds("rail-everywhere").unwrap();
         let home = visual.debug_bounds("sidebar-navigation-Home").unwrap();
-        let search = visual.debug_bounds("sidebar-navigation-Search").unwrap();
         assert_eq!(home.size.height, px(28.));
-        assert_eq!(search.size.height, px(30.));
-        assert!(card.contains(&home.center()) && card.contains(&search.center()));
-        let label = visual.debug_bounds("rail-zone-Everywhere").unwrap();
-        assert!(label.bottom() <= search.top());
+        assert!(card.contains(&home.center()));
+        assert!(visual.debug_bounds("rail-zone-Everywhere").is_none());
         // No "All projects" list, and no icon row, is left.
         assert!(visual.debug_bounds("sidebar-all-projects").is_none());
         assert!(visual.debug_bounds("sidebar-pages").is_none());
@@ -1310,7 +1264,7 @@ mod tests {
         visual.run_until_parked();
         let order = page_order(visual);
         // Board and Notes follow the board's pages, Notes last.
-        assert_eq!(order.first(), Some(&"Search"));
+        assert_eq!(order.first(), Some(&"Home"));
         assert_eq!(order.last(), Some(&"Notes"));
         let board = order.iter().position(|l| *l == "Board").unwrap();
         assert!(order[board + 1] == "Notes");
@@ -1335,151 +1289,22 @@ mod tests {
     }
 
     #[gpui::test]
-    fn my_tasks_wears_its_count_at_the_rows_end(cx: &mut TestAppContext) {
+    fn tasks_wears_its_count_at_the_rows_end(cx: &mut TestAppContext) {
         let (window, _, _) = super::super::tests::window(cx);
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
         let waiting = window
             .update(visual, |shell, _, cx| shell.my_task_count(cx))
             .unwrap();
-        let badge = visual.debug_bounds("sidebar-navigation-count-My tasks");
+        let badge = visual.debug_bounds("sidebar-navigation-count-Tasks");
         assert_eq!(badge.is_some(), waiting > 0);
         if let Some(badge) = badge {
-            let row = visual.debug_bounds("sidebar-navigation-My tasks").unwrap();
+            let row = visual.debug_bounds("sidebar-navigation-Tasks").unwrap();
             // At the row's right end, 10px in, inside it.
             assert!(row.contains(&badge.center()));
             assert_eq!(row.right() - badge.right(), px(10.));
             assert_eq!(badge.size.height, px(16.));
         }
-    }
-
-    #[gpui::test]
-    fn new_thread_sits_below_the_switcher_with_the_search_fields_spacing(cx: &mut TestAppContext) {
-        let (window, _, _) = super::super::tests::window(cx);
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let switcher = visual.debug_bounds("sidebar-project-button").unwrap();
-        let more = visual.debug_bounds("sidebar-project-actions").unwrap();
-        let new = visual.debug_bounds("sidebar-new-thread").unwrap();
-        let search = visual.debug_bounds("sidebar-navigation-Search").unwrap();
-        let home = visual.debug_bounds("sidebar-navigation-Home").unwrap();
-        // No overlap: New thread starts 5px under the switcher (4px of air
-        // plus the rows' 1px gap), the same step as Search to Home.
-        assert_eq!(new.top() - switcher.bottom(), px(5.));
-        assert_eq!(new.top() - switcher.bottom(), home.top() - search.bottom());
-        assert_eq!((switcher.size.height, new.size.height), (px(44.), px(28.)));
-        assert!(more.bottom() <= switcher.bottom(), "\"…\" stays inside");
-    }
-
-    #[gpui::test]
-    fn the_project_card_leads_with_the_switcher_then_new_thread(cx: &mut TestAppContext) {
-        let (window, _, _) = super::super::tests::window(cx);
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let card = visual.debug_bounds("rail-project-card").unwrap();
-        let switcher = visual.debug_bounds("sidebar-project-button").unwrap();
-        let home = visual.debug_bounds("sidebar-navigation-Home").unwrap();
-        let new = visual.debug_bounds("sidebar-new-thread").unwrap();
-        // The board: the switcher heads the project card, on its row edges
-        // (1px edge, 4px padding), 44px tall, under the Everywhere pages.
-        assert_eq!(switcher.top() - card.top(), px(5.));
-        assert_eq!(switcher.left() - card.left(), px(5.));
-        assert_eq!(card.right() - switcher.right(), px(5.));
-        assert_eq!(switcher.size.height, px(44.));
-        assert!(home.bottom() <= switcher.top());
-        assert!(switcher.bottom() <= new.top());
-        // New thread is a 28px `.rl-row` the switcher's width.
-        assert_eq!(new.size.height, px(28.));
-        assert_eq!(
-            (new.left(), new.right()),
-            (switcher.left(), switcher.right())
-        );
-        // No gear or divider beside the switcher any more.
-        assert!(visual.debug_bounds("sidebar-project-settings").is_none());
-        assert!(visual.debug_bounds("sidebar-project-divider").is_none());
-        let summary = visual.debug_bounds("sidebar-project-summary").unwrap();
-        let name = visual.debug_bounds("sidebar-project-name").unwrap();
-        assert!(name.bottom() <= summary.top());
-        // The ⌘O hint gave its place to "…"; the shortcut is in the tooltip.
-        assert!(visual.debug_bounds("sidebar-project-shortcut").is_none());
-        let more = visual.debug_bounds("sidebar-project-actions").unwrap();
-        assert_eq!(more.size, gpui::size(px(28.), px(28.)));
-        assert_eq!(
-            switcher.right() - more.right(),
-            px(11.),
-            "10px padding, 1px edge"
-        );
-        assert_eq!(
-            more.top() - switcher.top(),
-            switcher.bottom() - more.bottom()
-        );
-        assert!(
-            summary.right() <= more.left(),
-            "the name truncates before \"…\""
-        );
-    }
-
-    /// The switcher's machine chip beside the name: "This Mac" for a project
-    /// here, "Other machine" for one on a connected machine, so two projects
-    /// with one name differ. The switcher keeps its two lines.
-    #[gpui::test]
-    fn the_switcher_names_the_machine_beside_the_project(cx: &mut TestAppContext) {
-        let (window, _, _) = super::super::tests::window(cx);
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let place = |visual: &mut gpui::VisualTestContext| {
-            window
-                .update(visual, |shell, _, _| {
-                    let (_, sessions) = shell.sidebar_list.summary;
-                    let place = crate::pickers::project_place(&shell.workspace.project);
-                    let line = rail_plan::switcher_line(&place.path, sessions);
-                    (place, line)
-                })
-                .unwrap()
-        };
-        let check = |visual: &mut gpui::VisualTestContext| {
-            let switcher = visual.debug_bounds("sidebar-project-button").unwrap();
-            let name = visual.debug_bounds("sidebar-project-name").unwrap();
-            let chip = visual
-                .debug_bounds("sidebar-project-machine")
-                .expect("the machine chip");
-            let summary = visual.debug_bounds("sidebar-project-summary").unwrap();
-            let more = visual.debug_bounds("sidebar-project-actions").unwrap();
-            assert_eq!(switcher.size.height, px(44.), "still two lines");
-            assert_eq!(chip.size.height, px(18.));
-            assert_eq!(chip.left() - name.right(), px(6.), "beside the name");
-            assert!(chip.right() <= more.left(), "clear of \"…\"");
-            assert!(chip.bottom() <= summary.top(), "on the name's line");
-            assert_eq!(chip.center().y, name.center().y, "centred on the name");
-            chip.size.width
-        };
-
-        let (here, line) = place(visual);
-        assert!(!here.other_machine);
-        assert_eq!(here.machine, crate::pickers::THIS_MACHINE);
-        assert!(line.starts_with(&here.path), "{line}");
-        assert!(
-            !line.contains(crate::pickers::THIS_MACHINE),
-            "the chip says it"
-        );
-        let this_mac = check(visual);
-
-        let remote = gespan_core::remote::remote_path("box", "/home/dev/gespan");
-        window
-            .update(visual, |shell, _, cx| {
-                shell.workspace.projects.push(remote.clone());
-                shell.workspace.project = remote.clone();
-                shell.invalidate_chrome(cx);
-                cx.notify();
-            })
-            .unwrap();
-        visual.refresh().unwrap();
-        visual.run_until_parked();
-        let (there, line) = place(visual);
-        assert!(there.other_machine);
-        assert!(line.starts_with("~/gespan · "), "{line}");
-        let other = check(visual);
-        assert!(other > this_mac, "\"Other machine\" is the longer chip");
     }
 
     /// The picker's rows carry the same chip, with the folder on a second
@@ -1496,7 +1321,7 @@ mod tests {
             })
             .unwrap();
         visual.run_until_parked();
-        click(visual, "sidebar-project-button");
+        toggle_picker(window, visual);
         let bounds = |visual: &mut gpui::VisualTestContext, what: &str, ix: usize| {
             visual.debug_bounds(Box::leak(
                 format!("project-picker-{what}-{ix}").into_boxed_str(),
@@ -1534,13 +1359,13 @@ mod tests {
         let (window, _, _) = super::super::tests::window(cx);
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
-        click(visual, "sidebar-project-button");
+        toggle_picker(window, visual);
         assert!(
             visual.debug_bounds("project-filters").is_none(),
             "every project is here: nothing to filter"
         );
         // Close, add a project on a connected machine, open again.
-        click(visual, "sidebar-project-button");
+        toggle_picker(window, visual);
         let remote = gespan_core::remote::remote_path("box", "/home/dev/gespan");
         window
             .update(visual, |shell, _, cx| {
@@ -1550,7 +1375,7 @@ mod tests {
             .unwrap();
         visual.run_until_parked();
         if visual.debug_bounds("project-picker").is_none() {
-            click(visual, "sidebar-project-button");
+            toggle_picker(window, visual);
         }
         let rows = |visual: &mut gpui::VisualTestContext| {
             visual.refresh().unwrap();
@@ -1593,6 +1418,17 @@ mod tests {
         assert_eq!(rows(visual), 3);
     }
 
+    /// ⌘O: the project picker, from the open project's row.
+    fn toggle_picker(window: gpui::WindowHandle<Shell>, visual: &mut gpui::VisualTestContext) {
+        window
+            .update(visual, |shell, window, cx| {
+                shell.toggle_project_switcher(window, cx)
+            })
+            .unwrap();
+        visual.run_until_parked();
+        visual.refresh().unwrap();
+    }
+
     fn click(visual: &mut gpui::VisualTestContext, selector: &'static str) {
         visual.refresh().unwrap();
         let bounds = visual
@@ -1613,21 +1449,45 @@ mod tests {
             .unwrap()
     }
 
+    /// The open project's row, by the selector its label gives it.
+    fn open_project_row(
+        window: gpui::WindowHandle<Shell>,
+        visual: &mut gpui::VisualTestContext,
+    ) -> &'static str {
+        let label = window
+            .update(visual, |shell, _, _| {
+                shell.project_label(&shell.workspace.project)
+            })
+            .unwrap();
+        Box::leak(format!("rail-project-{label}").into_boxed_str())
+    }
+
+    fn right_click(visual: &mut gpui::VisualTestContext, selector: &'static str) {
+        visual.refresh().unwrap();
+        let bounds = visual.debug_bounds(selector).unwrap();
+        visual.simulate_event(gpui::MouseDownEvent {
+            position: bounds.center(),
+            button: gpui::MouseButton::Right,
+            modifiers: Default::default(),
+            click_count: 1,
+            first_mouse: false,
+        });
+        visual.run_until_parked();
+    }
+
     #[gpui::test]
-    fn the_switchers_more_button_opens_and_closes_the_project_menu(cx: &mut TestAppContext) {
+    fn right_clicking_a_project_row_opens_its_menu(cx: &mut TestAppContext) {
         let (window, _, _) = super::super::tests::window(cx);
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
         let project = window
             .update(visual, |shell, _, _| shell.workspace.project.clone())
             .unwrap();
-        click(visual, "sidebar-project-actions");
+        let row = open_project_row(window, visual);
+        right_click(visual, row);
         assert!(
-            open_target(window, visual)
-                == Some(MenuTarget::Project {
-                    path: project.clone()
-                }),
-            "\"…\" opens this project's menu, not the picker"
+            open_target(window, visual) == Some(MenuTarget::Project { path: project }),
+            "the row opens its project's menu, not the picker"
         );
         let items = window
             .update(visual, |shell, _, cx| {
@@ -1636,60 +1496,17 @@ mod tests {
             .unwrap();
         for item in [
             "Theme colors",
-            "Reveal in Finder",
+            super::REVEAL_LABEL,
             "Import sessions…",
             "Archive",
             "Delete",
         ] {
-            let item = if item == "Reveal in Finder" {
-                super::REVEAL_LABEL
-            } else {
-                item
-            };
             assert!(items.iter().any(|i| i == item), "{item} in {items:?}");
         }
-        // It drops from the button, not from where the pointer was.
-        let more = visual.debug_bounds("sidebar-project-actions").unwrap();
-        let card = window
-            .update(visual, |shell, _, cx| {
-                shell
-                    .menu
-                    .as_ref()
-                    .unwrap()
-                    .menu
-                    .read(cx)
-                    .surface_region()
-                    .get()
-                    .unwrap()
-            })
-            .unwrap();
-        assert!(card.top() >= more.top(), "{card:?} {more:?}");
-        click(visual, "sidebar-project-actions");
-        assert!(
-            open_target(window, visual).is_none(),
-            "a second click closes it"
-        );
     }
 
     #[gpui::test]
-    fn the_switcher_still_opens_the_picker_and_more_swaps_to_the_menu(cx: &mut TestAppContext) {
-        let (window, _, _) = super::super::tests::window(cx);
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        click(visual, "sidebar-project-name");
-        assert!(open_target(window, visual) == Some(MenuTarget::Header));
-        click(visual, "sidebar-project-actions");
-        assert!(
-            matches!(
-                open_target(window, visual),
-                Some(MenuTarget::Project { .. })
-            ),
-            "\"…\" never toggles the picker it sits on"
-        );
-    }
-
-    #[gpui::test]
-    fn an_action_picked_from_the_more_menu_runs_on_this_project(cx: &mut TestAppContext) {
+    fn an_action_picked_from_the_project_menu_runs_on_this_project(cx: &mut TestAppContext) {
         let (window, _, _) = super::super::tests::window(cx);
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
@@ -1699,57 +1516,13 @@ mod tests {
                 shell.workspace.project.clone()
             })
             .unwrap();
-        click(visual, "sidebar-project-actions");
+        let row = open_project_row(window, visual);
+        right_click(visual, row);
         click(visual, "menu-action-pin-project");
         window
             .update(visual, |shell, _, _| {
                 assert_eq!(shell.workspace.pinned_projects, [project]);
                 assert!(shell.menu.is_none(), "picking an item closes the menu");
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
-    fn new_thread_and_settings_share_the_rows_shape_and_shortcut_column(cx: &mut TestAppContext) {
-        let (window, _, _) = super::super::tests::window(cx);
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let new = visual.debug_bounds("sidebar-new-thread").unwrap();
-        let settings = visual.debug_bounds("sidebar-navigation-Settings").unwrap();
-        assert_eq!(new.left(), settings.left());
-        assert_eq!(new.size, settings.size);
-        let a = visual
-            .debug_bounds("sidebar-navigation-trailing-New thread")
-            .unwrap();
-        let b = visual
-            .debug_bounds("sidebar-navigation-trailing-Settings")
-            .unwrap();
-        assert_eq!(a.right(), b.right(), "shortcuts end on one edge");
-    }
-
-    #[gpui::test]
-    fn right_clicking_the_switcher_opens_the_projects_menu(cx: &mut TestAppContext) {
-        let (window, _, _) = super::super::tests::window(cx);
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let switcher = visual.debug_bounds("sidebar-project-button").unwrap();
-        visual.simulate_event(gpui::MouseDownEvent {
-            position: switcher.center(),
-            button: gpui::MouseButton::Right,
-            modifiers: Default::default(),
-            click_count: 1,
-            first_mouse: false,
-        });
-        visual.run_until_parked();
-        window
-            .update(visual, |shell, _, _| {
-                let open = shell.menu.as_ref().expect("the project menu opened");
-                assert!(
-                    open.target
-                        == MenuTarget::Project {
-                            path: shell.workspace.project.clone(),
-                        }
-                );
             })
             .unwrap();
     }
@@ -1807,7 +1580,6 @@ mod tests {
     ) -> Vec<(&'static str, gpui::Bounds<Pixels>)> {
         [
             "sidebar-navigation-Notes",
-            "sidebar-new-thread",
             "agents-footer",
             "sidebar-navigation-Settings",
         ]
@@ -1849,10 +1621,10 @@ mod tests {
         );
         // On the cards' row gutter, 5px inside the pill's edges as on the
         // board, and its hint in the shared trailing column.
-        let new = visual.debug_bounds("sidebar-new-thread").unwrap();
+        let home = visual.debug_bounds("sidebar-navigation-Home").unwrap();
         assert_eq!(
             (settings.left(), settings.right()),
-            (new.left(), new.right())
+            (home.left(), home.right())
         );
         assert_eq!(settings.left() - footer.left(), px(5.));
         assert!(
@@ -1903,7 +1675,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_project_spaces_bar_is_gone_and_the_chip_still_switches(cx: &mut TestAppContext) {
+    fn the_project_spaces_bar_is_gone_and_a_project_row_switches(cx: &mut TestAppContext) {
         let (window, _, _) = super::super::tests::window(cx);
         window
             .update(cx, |shell, _, cx| {
@@ -1920,13 +1692,13 @@ mod tests {
             let selector = Box::leak(format!("project-space-{ix}").into_boxed_str());
             assert!(visual.debug_bounds(selector).is_none(), "{selector}");
         }
-        // The chip under the divider is the way to another project.
-        let chip = visual.debug_bounds("sidebar-project-button").unwrap();
-        visual.simulate_click(chip.center(), gpui::Modifiers::default());
+        // Every project is a row in the rail: a click on one opens it.
+        let row = visual.debug_bounds("rail-project-a").unwrap();
+        visual.simulate_click(row.center(), gpui::Modifiers::default());
         visual.run_until_parked();
         window
             .update(visual, |shell, _, _| {
-                assert!(shell.menu_open(&MenuTarget::Header), "the picker opens");
+                assert_eq!(shell.workspace.project, "/work/a")
             })
             .unwrap();
     }
@@ -2033,13 +1805,11 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_project_button_opens_the_project_picker_with_no_worktree_rows(cx: &mut TestAppContext) {
+    fn cmd_o_opens_the_project_picker_with_no_worktree_rows(cx: &mut TestAppContext) {
         let (window, _, _) = super::super::tests::window(cx);
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
-        let button = visual.debug_bounds("sidebar-project-button").unwrap();
-        visual.simulate_click(button.center(), Default::default());
-        visual.run_until_parked();
+        toggle_picker(window, visual);
         window
             .update(visual, |shell, _, cx| {
                 let open = shell.menu.as_ref().expect("the project picker opened");
@@ -2574,6 +2344,8 @@ mod tests {
                 }
                 shell.workspace.open(newest);
                 shell.select_project("/work/long-list".into(), window, cx);
+                // The only project, so its chats end the list.
+                shell.workspace.projects = vec!["/work/long-list".into()];
                 // The rail lists two rows of a folder until "N more" opens
                 // it all; a long list is only possible past that, and with
                 // no Pilots section after it.
@@ -3263,10 +3035,9 @@ mod tests {
             let tree = "/work/gespan-worktrees/glass-home";
             let (window, ids) = rail_window(&[Some(tree), None, None, None, Some(tree)], cx);
             let rows = rows(&window, cx);
-            // No per-branch folders, and nothing live: no Now either.
+            // No per-branch folders, and nothing live: no Now rows either.
             assert!(!rows.iter().any(|r| matches!(r, Row::Folder(_))));
-            assert!(!rows.contains(&Row::NowHeading));
-            assert!(rows.contains(&Row::SessionsHeading));
+            assert!(now(&rows).is_empty());
             // Newest first: three, then "2 more".
             assert_eq!(sessions(&rows), ids[..3]);
             assert!(rows.contains(&Row::More {
@@ -3277,11 +3048,6 @@ mod tests {
             let all = self::rows(&window, cx);
             assert_eq!(sessions(&all), ids);
             each_once(&all, &ids);
-            // The switcher still counts worktrees and sessions.
-            let summary = window
-                .update(cx, |shell, _, _| shell.sidebar_list.summary)
-                .unwrap();
-            assert_eq!(summary, (2, 5));
         }
 
         #[gpui::test]
@@ -3304,14 +3070,18 @@ mod tests {
             );
             assert_eq!(sessions(&live), [ids[0], ids[1]]);
             let at = |row: &Row| live.iter().position(|r| r == row).unwrap();
-            assert!(at(&Row::NowHeading) < at(&Row::SessionsHeading));
+            assert!(
+                at(&Row::Now {
+                    id: ids[3],
+                    live: Live::Running
+                }) < at(&Row::Session(ids[0]))
+            );
             each_once(&live, &ids);
             // Idle again: back in Sessions by age, and Now is gone.
             set_live(&window, ids[3], None, cx);
             set_live(&window, ids[2], None, cx);
             let idle = rows(&window, cx);
             assert!(now(&idle).is_empty());
-            assert!(!idle.contains(&Row::NowHeading));
             assert_eq!(sessions(&idle), ids);
         }
 
@@ -3429,7 +3199,7 @@ mod tests {
         }
 
         #[gpui::test]
-        fn the_two_cards_share_edges_and_every_row_one_gutter(cx: &mut TestAppContext) {
+        fn the_three_zones_share_edges_and_every_row_one_gutter(cx: &mut TestAppContext) {
             let (window, ids) = rail_window(&[None, None], cx);
             set_live(&window, ids[1], Some(Live::Running), cx);
             add_pilots(&window, PROJECT, &["Release"], cx);
@@ -3439,47 +3209,58 @@ mod tests {
                 v.debug_bounds(leak(selector.clone()))
                     .unwrap_or_else(|| panic!("{selector} is drawn"))
             };
+            // Pages, then Pilots, then Projects: three cards on one edge.
             let everywhere = at("rail-everywhere".into(), visual);
+            let pilots = at("rail-pilots-zone".into(), visual);
             let project = at("rail-project-card".into(), visual);
-            assert_eq!(everywhere.left(), project.left());
-            assert_eq!(everywhere.right(), project.right());
-            assert_eq!(project.top() - everywhere.bottom(), px(10.));
-            // Everywhere: Search, then the labelled pages in order.
-            let tops: Vec<_> = ["Search", "Home", "My tasks", "Pull requests", "Automations"]
+            for zone in [pilots, project] {
+                assert_eq!(
+                    (zone.left(), zone.right()),
+                    (everywhere.left(), everywhere.right())
+                );
+            }
+            assert_eq!(pilots.top() - everywhere.bottom(), px(10.));
+            assert_eq!(project.top() - pilots.bottom(), px(8.));
+            let tops: Vec<_> = ["Home", "Tasks", "Pull requests", "Automations"]
                 .map(|label| at(format!("sidebar-navigation-{label}"), visual))
                 .to_vec();
             assert!(tops.windows(2).all(|w| w[0].bottom() <= w[1].top()));
             assert!(tops.iter().all(|r| everywhere.contains(&r.center())));
-            assert!(visual.debug_bounds("rail-zone-Everywhere").is_some());
-            // This project: switcher, New thread, Pilots, Now, Sessions.
-            let switcher = at("sidebar-project-button".into(), visual);
-            let new_thread = at("sidebar-new-thread".into(), visual);
-            let pilot = at("rail-section-Pilots".into(), visual);
-            let now = at("rail-section-Now".into(), visual);
-            let sessions = at("rail-section-Sessions".into(), visual);
-            for (a, b) in [
-                (switcher, new_thread),
-                (new_thread, pilot),
-                (pilot, now),
-                (now, sessions),
-            ] {
+            assert!(pilots.contains(&at("rail-section-Pilots".into(), visual).center()));
+            // Projects: the heading, the open project, then its chats, the
+            // live one first, under the project's hairline.
+            let heading = at("rail-section-Projects".into(), visual);
+            let open = at("rail-project-gespan".into(), visual);
+            let live = at(format!("sidebar-session-{}", ids[1]), visual);
+            let idle = at(format!("sidebar-session-{}", ids[0]), visual);
+            for (a, b) in [(heading, open), (open, live), (live, idle)] {
                 assert!(a.bottom() <= b.top(), "{a:?} above {b:?}");
                 assert!(project.contains(&b.center()));
             }
-            // One gutter: rows in both cards start and end on the same
-            // edges, their dots and icons 10px in.
+            // One gutter for the zones' own rows; the chats sit 30px in.
             let home = at("sidebar-navigation-Home".into(), visual);
-            let live = at(format!("sidebar-session-{}", ids[1]), visual);
-            let idle = at(format!("sidebar-session-{}", ids[0]), visual);
-            for row in [new_thread, live, idle] {
-                assert_eq!((row.left(), row.right()), (home.left(), home.right()));
+            assert_eq!((open.left(), open.right()), (home.left(), home.right()));
+            for row in [live, idle] {
+                assert_eq!(
+                    row.left() - home.left(),
+                    px(30.),
+                    "15px margin, 1px line, 14px pad"
+                );
+                assert_eq!(row.right(), home.right());
             }
             let dot = at(format!("rail-session-dot-{}", ids[0]), visual);
             assert_eq!(dot.left() - idle.left(), px(10.));
             assert_eq!(home.left() - everywhere.left(), px(5.), "1px edge, 4px pad");
             assert_eq!(idle.size.height, px(28.));
-            // The old sections are gone.
-            for gone in ["Needs you", "Running", "Folders", "Machines"] {
+            // No Now or Sessions headings: the open project's list is one.
+            for gone in [
+                "Now",
+                "Sessions",
+                "Needs you",
+                "Running",
+                "Folders",
+                "Machines",
+            ] {
                 assert!(
                     visual
                         .debug_bounds(leak(format!("rail-section-{gone}")))
@@ -3536,8 +3317,8 @@ mod tests {
             let pilot_row = visual
                 .debug_bounds(leak(format!("pilot-rail-{pilot}")))
                 .expect("the Pilot row");
-            let heading = visual.debug_bounds("rail-section-Sessions").unwrap();
-            assert!(pilot_row.bottom() <= heading.top());
+            let heading = visual.debug_bounds("rail-section-Projects").unwrap();
+            assert!(pilot_row.bottom() <= heading.top(), "Pilots lead Projects");
             let first = visual
                 .debug_bounds(leak(format!("sidebar-session-{}", ids[0])))
                 .unwrap();
@@ -3624,10 +3405,6 @@ mod tests {
             // The rest are the flat list, below the folders.
             assert_eq!(sessions(&rows), [ids[1]]);
             each_once(&rows, &ids);
-            let summary = window
-                .update(cx, |shell, _, _| shell.sidebar_list.summary)
-                .unwrap();
-            assert_eq!(summary, (1, 3));
             // Back to worktrees: no user folder in the rail, the data kept.
             window
                 .update(cx, |shell, _, _| {
@@ -3822,18 +3599,17 @@ mod tests {
             ids
         }
 
-        /// The Pilots the project card lists: those working on it, and
-        /// those with sessions here.
+        /// The Pilots the Pilots zone lists: every one, whichever project
+        /// is open.
         fn listed_pilots(window: &WindowHandle<Shell>, cx: &mut TestAppContext) -> Vec<String> {
             window
                 .update(cx, |shell, _, cx| {
-                    let also = shell.pilots_with_sessions(cx);
                     shell
                         .pilots
                         .as_ref()
                         .unwrap()
                         .read(cx)
-                        .rail_roster(Some(&shell.workspace.project), &also, cx)
+                        .rail_roster(cx)
                         .into_iter()
                         .map(|(id, _)| id)
                         .collect()
@@ -4065,16 +3841,15 @@ mod tests {
                 );
             });
             let rows = rows(&window, cx);
-            // No Pilot folder: its session is in Sessions with the rest, and
-            // the Pilot heads the card. The Pilot with nothing here and no
-            // project of its own is not listed.
+            // No Pilot folder: its session is in Sessions with the rest.
+            // The Pilots zone lists every Pilot, wherever it works.
             assert!(fixed(&rows).is_empty(), "no Pilot folder");
             assert!(
                 folders(&rows).is_empty(),
                 "no user folder named after the Pilot"
             );
             assert_eq!(loose(&rows), sorted(vec![a, b]));
-            assert_eq!(listed_pilots(&window, cx), ["scout"]);
+            assert_eq!(listed_pilots(&window, cx), ["scout", "elsewhere"]);
         }
 
         #[gpui::test]

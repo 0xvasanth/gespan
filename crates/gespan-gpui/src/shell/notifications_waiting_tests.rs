@@ -57,7 +57,7 @@ fn a_waiting_request_is_listed_on_my_tasks_with_no_toast_or_title_bar_button(
         .unwrap();
     assert!(
         visual
-            .debug_bounds("sidebar-navigation-count-My tasks")
+            .debug_bounds("sidebar-navigation-count-Tasks")
             .is_some()
     );
 }

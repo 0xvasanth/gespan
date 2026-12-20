@@ -887,15 +887,15 @@ mod tests {
         launches
     }
 
-    /// Right-clicks the rail's project switcher and returns the project
+    /// Right-clicks the rail's open project row and returns the project
     /// menu's rows.
     fn open_project_settings(
         window: WindowHandle<Shell>,
         visual: &mut VisualTestContext,
     ) -> Vec<String> {
-        let switcher = visual.debug_bounds("sidebar-project-button").unwrap();
+        let row = visual.debug_bounds("rail-project-gespan").unwrap();
         visual.simulate_event(gpui::MouseDownEvent {
-            position: switcher.center(),
+            position: row.center(),
             button: gpui::MouseButton::Right,
             modifiers: Default::default(),
             click_count: 1,

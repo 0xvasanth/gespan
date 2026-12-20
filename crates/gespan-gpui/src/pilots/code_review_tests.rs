@@ -292,7 +292,7 @@ fn a_reviewer_is_listed_but_not_renamed_deleted_or_given_work(cx: &mut TestAppCo
     let reviewer = reviewer(&s, cx);
     let (rail, names) = cx.update(|cx| {
         let m = s.manager.read(cx);
-        (m.rail_roster(None, &HashSet::new(), cx), m.names())
+        (m.rail_roster(cx), m.names())
     });
     assert!(
         rail.iter().any(|(id, _)| id == &s.id),

@@ -133,7 +133,7 @@ fn leaving_each_page_runs_its_hidden_step(cx: &mut TestAppContext) {
                         .unwrap();
                     visual.run_until_parked();
                 }
-                Leave::ByRail => click(visual, "sidebar-navigation-My tasks".into()),
+                Leave::ByRail => click(visual, "sidebar-navigation-Tasks".into()),
                 Leave::Close => {
                     window
                         .update(visual, |shell, window, cx| shell.close_app_view(window, cx))
@@ -351,7 +351,7 @@ fn the_spec_keeps_saved_names_labels_and_icons() {
         named,
         [
             ("\"Home\"".to_string(), "Home", "home"),
-            ("\"MyTasks\"".to_string(), "My tasks", "circle-alert"),
+            ("\"MyTasks\"".to_string(), "Tasks", "circle-alert"),
             ("\"Inbox\"".to_string(), "Pull requests", "git-pull-request"),
             ("\"Automations\"".to_string(), "Automations", "zap"),
             ("\"Flows\"".to_string(), "Flows", "git-merge"),

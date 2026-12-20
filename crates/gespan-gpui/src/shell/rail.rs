@@ -1,16 +1,16 @@
-//! The "Two zones" left nav. An **Everywhere** card holds what spans every
-//! project: Search as a field, then Home, My tasks, Git and Automations as
-//! labelled rows. Under it, a **This project** card tinted with the
-//! project's own colour holds the switcher, New thread and (in the virtual
-//! list) the Pilots, Now and Sessions. The running card and Settings close
-//! the rail. Measured from the design board `SoTSidebar.dc.html`.
+//! The V3 left nav: three zones. The top one holds the pages that span
+//! every project: Home, Tasks, Pull requests and Automations. Pilots come
+//! next, one row each, then Projects: one row per project, the focused one
+//! open with its live chats first (see [`projects`]). The running card and
+//! Settings close the rail. Measured from the design board `Nav.dc.html`.
 //!
-//! What goes in which section is decided in [`super::rail_plan`]; this
-//! module gathers the inputs and draws the rows.
+//! What goes in the open project's list is decided in
+//! [`super::rail_plan`]; this module gathers the inputs and draws the rows.
 // A panic while drawing takes the whole app down, so render code here may
 // not index, slice, unwrap or expect.
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 mod badges;
+pub(super) mod projects;
 use super::rail_plan::{self, Folder, FolderInput, FolderKind, Live};
 use super::session_groups::{PILOT_PREFIX, RenameTarget, toggle_group};
 use super::*;
@@ -33,25 +33,13 @@ pub(super) const KID_INDENT: f32 = 33.;
 pub(super) const CHILD_STEP: f32 = 23.;
 /// `.zone`: a card's padding, inside its 1px border.
 pub(super) const CARD_PAD: f32 = 4.;
-/// The space between the Everywhere and This project cards.
+/// The space between zones.
 const CARD_GAP: f32 = 10.;
-const SEARCH_HEIGHT: f32 = 30.;
-/// The space under the Search field and under the switcher, before the
-/// rows that follow each: the same breathing room in both cards.
-pub(super) const HEAD_GAP: f32 = 4.;
 const MORE_HEIGHT: f32 = 24.;
 /// The time column, right-aligned.
 const TIME_WIDTH: f32 = 26.;
 /// A row's branch label, before it truncates (`.wt`).
 const BRANCH_LABEL_WIDTH: f32 = 74.;
-const SWITCHER_HEIGHT: f32 = 44.;
-/// The switcher's tooltip: its shortcut moved here to make room for "…".
-const SWITCHER_HINT: &str = if cfg!(target_os = "macos") {
-    "Switch project  ⌘O"
-} else {
-    "Switch project  Ctrl+O"
-};
-
 /// The waiting yellow and its ink, light-theme variants second.
 const WAIT: u32 = 0xe8c547;
 const WAIT_INK: (u32, u32) = (0xf5dc84, 0xa86b00);
@@ -79,7 +67,7 @@ pub(super) fn rail_tint(label: &str) -> Option<Hsla> {
     }
     let tint = match label {
         "New thread" => 0x6ee7b7,
-        "My tasks" => WAIT,
+        "Tasks" => WAIT,
         "Pull requests" => 0x2dd4bf,
         "Automations" => 0xfbbf24,
         _ => return nav_tint(label).filter(|_| label != "Home" && label != "Search"),
@@ -134,37 +122,6 @@ pub(super) fn kbd(text: impl Into<SharedString>) -> gpui::Div {
         .font_family(crate::fonts::monospace())
         .text_size(px(10.5))
         .line_height(px(14.))
-        .text_color(faint_ink())
-        .child(text.into())
-}
-
-/// `.rl-sec`: a section heading, with an optional count and a trailing
-/// "N · All N →".
-pub(super) fn section(label: &'static str) -> gpui::Div {
-    div()
-        .debug_selector(move || format!("rail-section-{label}"))
-        .w_full()
-        .pt(px(12.))
-        .px(px(10.))
-        .pb(px(4.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .text_size(px(11.))
-        // CSS's normal line for 11px text; a count pill still makes the
-        // line 16px, as on the board.
-        .line_height(px(13.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(faint_ink())
-        .child(label)
-}
-
-/// `.rl-sec .more`.
-pub(super) fn section_more(text: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .ml_auto()
-        .flex_shrink_0()
-        .font_weight(FontWeight::MEDIUM)
         .text_color(faint_ink())
         .child(text.into())
 }
@@ -252,38 +209,19 @@ pub(super) fn automations_aria(going: usize, failing: usize) -> String {
     parts.join(", ")
 }
 
-/// `.zone`: a rounded card on the rail. `tint` colours its border and fill,
-/// for the project card; without it, the neutral Everywhere card.
-pub(super) fn zone(tint: Option<Hsla>) -> gpui::Div {
-    let (edge, fill) = match tint {
-        Some(tint) => (tint.opacity(0.30), tint.opacity(0.045)),
-        None => (content(0.07), content(0.025)),
-    };
+/// `.zone`: one of the rail's three rounded cards.
+pub(super) fn zone() -> gpui::Div {
     div()
         .w_full()
         .rounded(px(12.))
         .border_1()
-        .border_color(edge)
-        .bg(fill)
+        .border_color(content(0.07))
+        .bg(content(0.025))
         .p(px(CARD_PAD))
         .flex()
         .flex_col()
         .gap_px()
         .overflow_hidden()
-}
-
-/// `.zlab`: a card's small caps label, "EVERYWHERE".
-fn zone_label(text: &'static str) -> gpui::Div {
-    div()
-        .debug_selector(move || format!("rail-zone-{text}"))
-        .pt(px(10.))
-        .px(px(10.))
-        .pb(px(4.))
-        .text_size(px(10.5))
-        .line_height(px(13.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(faint_ink())
-        .child(text.to_uppercase())
 }
 
 /// What a row's trailing column shows.
@@ -460,8 +398,8 @@ impl Shell {
         self.update_groups(cx, |groups| toggle_group(groups, &key));
     }
 
-    /// The Everywhere card, pinned at the top of the rail: Search, then the
-    /// pages that span every project as labelled rows.
+    /// The top zone, pinned at the top of the rail: the pages that span
+    /// every project as labelled rows.
     pub(super) fn rail_top(&mut self, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex_shrink_0()
@@ -470,21 +408,47 @@ impl Shell {
             .pt(px(4.))
             .pb(px(CARD_GAP))
             .child(
-                zone(None)
+                zone()
                     .debug_selector(|| "rail-everywhere".into())
-                    .child(zone_label("Everywhere"))
-                    .child(self.rail_search_field(cx))
                     .children(self.rail_page_rows(cx)),
             )
             .into_any()
     }
 
-    /// The This project card: tinted with the project's colour, the one its
-    /// title-bar tab group wears. It holds the switcher, New thread and the
-    /// scrolling list of Pilots, Now and Sessions.
+    /// The Pilots zone: every Pilot, whichever project is open. Nothing
+    /// while Settings hides Pilots.
+    pub(super) fn rail_pilots(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pilots = self
+            .pilots
+            .clone()
+            .filter(|_| self.workspace.preferences.pilots)?;
+        // When each session last changed, for an idle Pilot's age: the
+        // section cannot read the Shell while it draws.
+        let updated: HashMap<i64, u64> = self
+            .session_summaries
+            .iter()
+            .map(|(id, s)| (*id, s.updated_at))
+            .collect();
+        let project = Some(self.workspace.project.clone());
+        let rail = pilots.update(cx, |pilots, cx| pilots.rail(project, &updated, cx));
+        Some(
+            div()
+                .flex_shrink_0()
+                .w_full()
+                .px(px(RAIL_PAD))
+                .pb(px(8.))
+                .child(
+                    zone()
+                        .debug_selector(|| "rail-pilots-zone".into())
+                        .child(rail),
+                )
+                .into_any(),
+        )
+    }
+
+    /// The Projects zone: the scrolling list of every project, the open one
+    /// with its chats.
     pub(super) fn rail_project_card(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let project = self.workspace.project.clone();
-        let tint: Hsla = rgb(self.appearance(&project).color(&project)).into();
         div()
             .flex_1()
             .min_h_0()
@@ -493,207 +457,13 @@ impl Shell {
             .flex()
             .flex_col()
             .child(
-                zone(Some(tint))
+                zone()
                     .debug_selector(|| "rail-project-card".into())
                     .flex_1()
                     .min_h_0()
-                    .child(div().mb(px(HEAD_GAP)).child(self.rail_switcher(cx)))
-                    .child(self.sidebar_new_thread(cx))
                     .child(self.virtual_sidebar(cx)),
             )
             .into_any()
-    }
-
-    /// Search as a real field, ⌘K.
-    fn rail_search_field(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.app_search.is_some();
-        div()
-            .id("Search")
-            .debug_selector(|| "sidebar-navigation-Search".into())
-            .role(Role::Button)
-            .aria_label("Search sessions")
-            .aria_selected(on)
-            .cursor_pointer()
-            .mx(px(2.))
-            .mb(px(HEAD_GAP))
-            .h(px(SEARCH_HEIGHT))
-            .px(px(8.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(content(if on { 0.16 } else { 0.08 }))
-            .bg(content(if on { 0.08 } else { 0.04 }))
-            .hover(|s| s.bg(content(0.07)))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .text_size(px(12.5))
-            .text_color(faint_ink())
-            .child(icon("search", 14.).text_color(muted_ink()))
-            .child(div().flex_1().min_w_0().truncate().child("Search"))
-            .child(kbd(format!("{MOD}K")))
-            .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
-            .into_any()
-    }
-
-    /// The project switcher: tile, name and "N worktrees · N sessions". It
-    /// opens the project picker; a right click opens the project's menu.
-    fn rail_switcher(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let project = self.workspace.project.clone();
-        let label = self.project_label(&project);
-        let open = self.menu_open(&MenuTarget::Header);
-        let (folders, sessions) = self.sidebar_list.summary;
-        let summary = rail_plan::switcher_summary(
-            folders,
-            sessions,
-            self.workspace.preferences.groups_by_worktree(),
-        );
-        // Which machine and where, so two projects with one name differ:
-        // the same chip and path as the switcher's own rows.
-        let place = crate::pickers::project_place(&project);
-        let line = rail_plan::switcher_line(&place.path, sessions);
-        let hint: Vec<SharedString> = vec![
-            SWITCHER_HINT.into(),
-            format!("{} · {}", place.machine, place.path).into(),
-            summary.into(),
-        ];
-        let fill = if is_light() { white(0.7) } else { white(0.07) };
-        div()
-            .id("workspace-project")
-            .debug_selector(|| "sidebar-project-button".into())
-            .relative()
-            .role(Role::Button)
-            .aria_label(format!("Switch project, {label}"))
-            .aria_description(project.clone())
-            .aria_expanded(open)
-            .cursor_pointer()
-            .w_full()
-            .h(px(SWITCHER_HEIGHT))
-            .px(px(10.))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(if is_light() {
-                content(0.12)
-            } else {
-                white(0.14)
-            })
-            .bg(if open {
-                fill.opacity(fill.a + 0.04)
-            } else {
-                fill
-            })
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(1.), white(if is_light() { 0.9 } else { 0.1 })).inset(),
-            ])
-            .hover(|s| s.bg(content(0.1)))
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(project_tile(
-                &self.appearance(&project),
-                &project,
-                26.,
-                7.,
-                14.,
-            ))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .debug_selector(|| "sidebar-project-name".into())
-                                    .flex_shrink(1.)
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(13.5))
-                                    .line_height(px(17.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(content(1.))
-                                    .child(label),
-                            )
-                            .child(crate::pickers::machine_chip(
-                                &place,
-                                "sidebar-project-machine".into(),
-                            )),
-                    )
-                    .child(
-                        div()
-                            .debug_selector(|| "sidebar-project-summary".into())
-                            .truncate()
-                            .text_size(px(11.5))
-                            .line_height(px(16.))
-                            .text_color(faint_ink())
-                            .child(line),
-                    ),
-            )
-            .child(self.rail_project_actions(cx))
-            .child(self.project_anchor.probe())
-            .tooltip(move |_, cx| {
-                let hint = hint.clone();
-                cx.new(|_| crate::conversation::LinesTooltip(hint)).into()
-            })
-            .on_click(cx.listener(|this, _, window, cx| this.toggle_project_switcher(window, cx)))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    let target = MenuTarget::Project {
-                        path: this.workspace.project.clone(),
-                    };
-                    this.open_menu(target, Anchor::Point(event.position), window, cx);
-                    cx.stop_propagation();
-                }),
-            )
-            .into_any()
-    }
-
-    /// The switcher's "…": opens the project menu (appearance, Move, Pin,
-    /// Reveal, Open in editor, Mute, Import sessions, Archive, Delete), the
-    /// menu a right click on the switcher also opens.
-    fn rail_project_actions(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let label = self.project_label(&self.workspace.project);
-        let open = self.menu_open(&MenuTarget::Project {
-            path: self.workspace.project.clone(),
-        });
-        icon_button_hover(
-            "sidebar-project-actions",
-            "Project actions",
-            "more-horizontal",
-            0.12,
-        )
-        .debug_selector(|| "sidebar-project-actions".into())
-        .aria_label(format!("Project actions for {label}"))
-        .aria_expanded(open)
-        .size(px(28.))
-        .rounded(px(7.))
-        .relative()
-        .when(open, |d| d.bg(content(0.14)).text_color(content(1.)))
-        .child(self.project_actions_anchor.probe())
-        .on_click(cx.listener(|this, _, window, cx| {
-            cx.stop_propagation();
-            this.toggle_project_actions(window, cx);
-        }))
-        .into_any()
-    }
-
-    /// The switcher's "…": opens the current project's menu, or closes it.
-    pub(super) fn toggle_project_actions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let target = MenuTarget::Project {
-            path: self.workspace.project.clone(),
-        };
-        if self.menu_open(&target) {
-            self.close_menu(cx);
-        } else {
-            let anchor = Anchor::Slot(self.project_actions_anchor.clone());
-            self.open_menu(target, anchor, window, cx);
-        }
     }
 
     /// ⌘O and the switcher: opens the project picker, or closes it.
@@ -706,8 +476,8 @@ impl Shell {
         }
     }
 
-    /// The Everywhere card's pages as labelled rows: My tasks with its
-    /// yellow count, Git with an unread dot, Automations with a run dot or
+    /// The top zone's pages as labelled rows: Tasks with its
+    /// yellow count, Pull requests with an unread dot, Automations with a run dot or
     /// a failed count.
     fn rail_page_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let waiting = self.my_task_count(cx);

@@ -57,7 +57,7 @@ impl AppView {
             Self::MyTasks => PageSpec {
                 saved: false,
                 cached: true,
-                ..page("My tasks", "circle-alert")
+                ..page("Tasks", "circle-alert")
             },
             Self::Inbox => page("Pull requests", "git-pull-request"),
             Self::Notes => page("Notes", "note"),

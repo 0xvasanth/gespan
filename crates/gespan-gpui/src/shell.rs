@@ -983,7 +983,6 @@ pub(crate) struct Shell {
     background_card: AnchorSlot,
     project_anchor: AnchorSlot,
     /// The switcher's "…" button, which opens the project menu.
-    project_actions_anchor: AnchorSlot,
     history: VisitHistory,
     /// User navigation invalidates pending requests that would otherwise
     /// focus a new session in a tab or project the user has already left.
@@ -1428,7 +1427,6 @@ impl Shell {
             backdrop: None,
             background_card: AnchorSlot::default(),
             project_anchor: AnchorSlot::default(),
-            project_actions_anchor: AnchorSlot::default(),
             history: VisitHistory::default(),
             navigation_revision: 0,
             pending_project_blanks: HashSet::new(),
@@ -6811,6 +6809,7 @@ impl Shell {
         }
         self.refresh_sidebar_structure(cx);
         let agents = self.agents_footer(cx);
+        let pilots = self.rail_pilots(cx);
         div()
             .id("gespan-sidebar")
             .debug_selector(|| "sidebar-content".into())
@@ -6839,6 +6838,7 @@ impl Shell {
                         .flex()
                         .flex_col()
                         .child(self.rail_top(cx))
+                        .children(pilots)
                         .child(self.rail_project_card(cx))
                         .child(self.app_update_footer(cx))
                         .children(agents)
@@ -10160,10 +10160,10 @@ mod tests {
         });
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
-        // A right click on the rail's project switcher opens Project settings.
-        let switcher = visual.debug_bounds("sidebar-project-button").unwrap();
+        // A right click on the rail's open project opens Project settings.
+        let row = visual.debug_bounds("rail-project-gespan").unwrap();
         visual.simulate_event(gpui::MouseDownEvent {
-            position: switcher.center(),
+            position: row.center(),
             button: gpui::MouseButton::Right,
             modifiers: Default::default(),
             click_count: 1,
