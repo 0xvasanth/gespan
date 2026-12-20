@@ -21,20 +21,6 @@ impl Shell {
         }
     }
 
-    /// Opens Pilot tab `tab` as the strip drew it, whichever project it
-    /// belongs to.
-    pub(crate) fn click_pilot_tab(
-        &mut self,
-        tab: &TitleTab,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if std::mem::take(&mut self.skip_tab_click) {
-            return;
-        }
-        self.open_title_tab(tab, window, cx);
-    }
-
     pub(crate) fn close_pilot_tab(
         &mut self,
         tab: &TitleTab,

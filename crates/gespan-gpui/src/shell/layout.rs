@@ -15,6 +15,13 @@ use gpui::{
 use std::collections::HashMap;
 
 pub(super) const CARD_RADIUS: f32 = 10.;
+/// Above the panels, below the window's top edge.
+const PANEL_TOP_GAP: f32 = 8.;
+/// Between the content panel and the side panel.
+const PANEL_GAP: f32 = 8.;
+/// What the open rounded side panel's card takes beside its width: the gap
+/// before it and its two borders.
+pub(super) const SIDE_CARD_ROOM: f32 = PANEL_GAP + 2.;
 
 // GPUI overflow clips rectangles. Capture outside the bordered frame so the
 // final mask includes its background, border and children at the outer radius.
@@ -163,7 +170,6 @@ impl Shell {
         }
         if let Some(id) = self.pilots.as_ref().and_then(|m| m.read(cx).active.clone()) {
             self.remember_title_tab(self.pilot_tab(id));
-            self.reveal_active_tab(cx);
         }
         self.usage_footer
             .update(cx, |footer, cx| footer.set_classic(classic, cx));
@@ -200,7 +206,8 @@ impl Shell {
                 cx,
             )];
         }
-        let card = self.workspace_content(right_shown, right_width, full, window, cx);
+        let body = self.workspace_content(false, right_width, full, window, cx);
+        let head = self.page_head_frame();
         let card = div()
             .id("rounded-main-pane")
             .debug_selector(|| "rounded-main-pane".into())
@@ -217,22 +224,59 @@ impl Shell {
                     .min_h_0()
                     .min_w_0()
                     .flex()
+                    .flex_col()
                     .overflow_hidden()
                     .bg(inset_pane_fill())
                     .rounded(px(CARD_RADIUS))
                     .border_1()
                     .border_color(content(0.08))
-                    .child(card),
+                    .child(head)
+                    .child(body),
             )
             .child(card_corner_mask(false));
+        // The side panel is its own panel beside the content (V3).
+        let side = self
+            .right_panel
+            .clone()
+            .filter(|_| right_shown && self.settings.is_none())
+            .map(|panel| {
+                // The card clips the panel to its corners; the resize edge
+                // sits outside the clip, over the gap between the cards.
+                div()
+                    .relative()
+                    .h_full()
+                    .flex_shrink_0()
+                    // Client-drawn window controls hold the window's corner;
+                    // the card starts below them.
+                    .when(self.window_controls > 0., |d| {
+                        d.pt(px(TITLE_BAR_HEIGHT - PANEL_TOP_GAP))
+                    })
+                    .child(
+                        div()
+                            .id("rounded-side-pane")
+                            .debug_selector(|| "rounded-side-pane".into())
+                            .relative()
+                            .h_full()
+                            .flex()
+                            .overflow_hidden()
+                            .bg(inset_pane_fill())
+                            .rounded(px(CARD_RADIUS))
+                            .border_1()
+                            .border_color(content(0.08))
+                            .child(self.right_panel_frame(
+                                panel,
+                                right_width,
+                                full,
+                                false,
+                                window,
+                                cx,
+                            )),
+                    )
+                    // Centred on the panel's own border, inside the card's.
+                    .child(self.right_panel_edge(cx).left(px(-1.5)))
+            });
         let footer = self.footer_row(cx);
         vec![
-            div()
-                .h(px(TITLE_BAR_HEIGHT))
-                .flex_shrink_0()
-                .bg(inset_chrome_wash())
-                .child(self.titlebar(window, cx))
-                .into_any_element(),
             div()
                 .flex_1()
                 .min_h_0()
@@ -257,9 +301,11 @@ impl Shell {
                                 div()
                                     .absolute()
                                     .left_0()
-                                    .top_0()
+                                    // The window's navigation heads the
+                                    // sidebar's column (see below).
+                                    .top(px(TITLE_BAR_HEIGHT))
+                                    .bottom_0()
                                     .w(px(self.workspace.sidebar_width))
-                                    .h_full()
                                     .opacity(self.sidebar_fraction)
                                     .child(self.sidebar_contents()),
                             ),
@@ -278,32 +324,54 @@ impl Shell {
                         .flex_col()
                         .pr_1p5()
                         .pl(px(6. * (1. - self.sidebar_fraction)))
+                        .bg(inset_chrome_wash())
+                        // The gap above the panels moves the window.
+                        .child(
+                            titlebar_drag_area()
+                                .w_full()
+                                .h(px(PANEL_TOP_GAP))
+                                .flex_shrink_0(),
+                        )
                         .child(
                             div()
-                                .absolute()
-                                .right_0()
-                                .top_0()
-                                .bottom_0()
-                                .w(px(6.))
-                                .bg(inset_chrome_wash()),
+                                .flex_1()
+                                .min_h_0()
+                                .flex()
+                                .gap(px(self.side_card_gap()))
+                                .child(card)
+                                .children(side),
                         )
-                        .when(self.sidebar_fraction < 1., |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .left_0()
-                                    .top_0()
-                                    .bottom_0()
-                                    .w(px(6. * (1. - self.sidebar_fraction)))
-                                    .bg(inset_chrome_wash()),
-                            )
-                        })
-                        .child(card)
                         .child(footer),
                 )
                 .children(self.sidebar_resize(cx))
+                .child(
+                    // The traffic lights, toggle and arrows head the
+                    // sidebar's column, and float over the panel's header
+                    // while the sidebar is closed.
+                    div().absolute().top_0().left_0().child(self.navigation(cx)),
+                )
                 .into_any_element(),
         ]
+    }
+    /// The gap before the rounded side panel's card. It grows with the
+    /// panel's slide so the content card doesn't jump as it starts and ends.
+    fn side_card_gap(&self) -> f32 {
+        let full = self.right_panel_width();
+        if full <= 0. {
+            return 0.;
+        }
+        PANEL_GAP * (self.right_drawn / full).clamp(0., 1.)
+    }
+    /// The page header, drawn cached: it redraws when what it names does.
+    fn page_head_frame(&self) -> AnyElement {
+        self.tabs_frame
+            .clone()
+            .cached(
+                StyleRefinement::default()
+                    .w_full()
+                    .h(px(super::page_head::PAGE_HEAD_HEIGHT)),
+            )
+            .into_any_element()
     }
     fn classic_body(
         &mut self,
@@ -319,14 +387,13 @@ impl Shell {
             .right_panel
             .clone()
             .filter(|_| right_shown && self.settings.is_none())
-            .map(|panel| self.right_panel_frame(panel, right_width, full, window, cx))
+            .map(|panel| self.right_panel_frame(panel, right_width, full, true, window, cx))
             .map(|panel| div().h_full().bg(pane_fill()).child(panel));
         let footer = self.footer_row(cx);
-        let tab_bar = self.titlebar(window, cx);
+        let head = self.page_head_frame();
         let navigation = self.navigation(cx);
-        let corner = self.settings.is_none().then(|| self.panel_toggle(cx));
-        // As in the rounded layout, boxy's title bar is its own row across the
-        // workspace and the right panel, and the panel starts below it.
+        // Boxy's page header is its own row across the workspace and the
+        // right panel, and the panel starts below it.
         let main = div()
             .id("main-pane-frame")
             .debug_selector(|| "main-pane-frame".into())
@@ -352,7 +419,7 @@ impl Shell {
             .flex()
             .flex_col()
             .bg(pane_fill())
-            .child(tab_bar)
+            .child(head)
             .child(div().flex_1().min_h_0().flex().child(main).children(panel));
         div()
             .flex_1()
@@ -402,19 +469,6 @@ impl Shell {
                 // header as in the inset title bar: the toggle holds still, and
                 // the arrows sit at the open sidebar's edge or after the toggle.
                 div().absolute().top_0().left_0().child(navigation),
-            )
-            .child(
-                // The right panel toggle holds the window's corner too, above
-                // the strip or an open panel's tab row. Its padding keeps
-                // clear of Windows' controls; Linux's sit beside it.
-                div()
-                    .absolute()
-                    .top_0()
-                    .right(px(
-                        super::client_controls_width(window) - self.window_controls
-                    ))
-                    .h(px(TITLE_BAR_HEIGHT))
-                    .children(corner),
             )
             .into_any_element()
     }
@@ -576,7 +630,7 @@ impl Shell {
                 ),
             )
             .when_some(panel, |d, panel| {
-                d.child(self.right_panel_frame(panel, right_width, full, window, cx))
+                d.child(self.right_panel_frame(panel, right_width, full, true, window, cx))
             });
         // The menu bar spans the right panel too, so its headers stay level
         // with the open-file tabs.
@@ -707,323 +761,4 @@ impl Shell {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::right_panel::RightTab;
-    use crate::{pilots::Pilots, shell::tests::window};
-    use gpui::{TestAppContext, WindowHandle};
-    use std::time::{Duration, Instant};
-
-    fn mixed_window(cx: &mut TestAppContext) -> (WindowHandle<Shell>, Entity<Pilots>, String, i64) {
-        let (window, _, session) = window(cx);
-        let (manager, id) = window
-            .update(cx, |shell, w, cx| {
-                let manager = shell.pilot_manager();
-                manager.update(cx, |m, cx| {
-                    m.create(Vec::new(), w, cx);
-                    m.dismiss_settings(w, cx);
-                });
-                let id = manager.read(cx).active.clone().unwrap();
-                (manager, id)
-            })
-            .unwrap();
-        cx.run_until_parked();
-        (window, manager, id, session)
-    }
-
-    #[gpui::test]
-    fn narrow_panels_keep_every_text_tab_in_their_row(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_reduce_motion(true));
-        let (window, _, _) = window(cx);
-        window
-            .update(cx, |shell, w, cx| {
-                shell.toggle_right_panel(w, cx);
-                shell.git.update(cx, |git, cx| {
-                    git.stats = Some(gespan_core::scm::DiffStats {
-                        files: 550,
-                        additions: 246_137,
-                        deletions: 11_081,
-                    });
-                    cx.notify();
-                });
-            })
-            .unwrap();
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let selectors = [
-            "right-panel-tab-Explorer",
-            "right-panel-tab-Changes",
-            "right-panel-tab-History",
-        ];
-        for boxy in [false, true] {
-            for width in [420., 320., 220.] {
-                window
-                    .update(visual, |shell, _, cx| {
-                        shell.workspace.new_layout_boxy = boxy;
-                        shell.workspace.right_panel_width = width;
-                        shell
-                            .right_panel
-                            .as_ref()
-                            .unwrap()
-                            .update(cx, |panel, cx| panel.select(RightTab::Graph, cx));
-                        shell.invalidate_chrome(cx);
-                        cx.notify();
-                    })
-                    .unwrap();
-                visual.run_until_parked();
-                visual.refresh().unwrap();
-                let context = format!("boxy {boxy}, {width}px");
-                let strip = visual.debug_bounds("right-panel-tabs").unwrap();
-                let tabs = selectors.map(|selector| visual.debug_bounds(selector).unwrap());
-                // Even the largest diff stat leaves every tab inside the
-                // strip, clear of the toggle.
-                for pair in tabs.windows(2) {
-                    assert!(pair[0].right() <= pair[1].left(), "{context}");
-                }
-                assert!(tabs[0].left() >= strip.left(), "{context}");
-                assert!(tabs[2].right() <= strip.right(), "{context}");
-                let toggle = visual.debug_bounds("toggle-right-panel").unwrap();
-                assert!(toggle.bottom() <= strip.top(), "{context}");
-                assert_eq!(toggle.size.width, px(24.));
-                assert!(
-                    visual.debug_bounds("project-diff-stat").is_none(),
-                    "{context}"
-                );
-                assert!(
-                    visual.debug_bounds("titlebar-file-search").is_none(),
-                    "{context}"
-                );
-                // A narrow tab still switches the pane.
-                visual.simulate_click(tabs[0].center(), Default::default());
-                visual.run_until_parked();
-                window
-                    .update(visual, |shell, _, cx| {
-                        assert_eq!(
-                            shell.right_panel.as_ref().unwrap().read(cx).tab(),
-                            RightTab::Files,
-                            "{context}"
-                        )
-                    })
-                    .unwrap();
-            }
-        }
-    }
-
-    #[gpui::test]
-    fn boxy_title_bar_spans_the_open_panel_and_the_panel_starts_below_it(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_reduce_motion(true));
-        let (window, _, _) = window(cx);
-        window
-            .update(cx, |shell, w, cx| {
-                shell.workspace.new_layout_boxy = true;
-                shell.workspace.right_panel_width = 320.;
-                shell.toggle_right_panel(w, cx);
-                shell.invalidate_chrome(cx);
-            })
-            .unwrap();
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        visual.refresh().unwrap();
-        let frame = visual.debug_bounds("right-panel-frame").unwrap();
-        let strip = visual.debug_bounds("title-tab-strip").unwrap();
-        let tabs = visual.debug_bounds("right-panel-tabs").unwrap();
-        let toggle = visual.debug_bounds("toggle-right-panel").unwrap();
-        // The session tabs run over the open panel, as with it closed.
-        assert!(strip.right() > frame.left(), "{strip:?} vs {frame:?}");
-        assert!(toggle.left() >= strip.right(), "the toggle ends the strip");
-        // The panel sits under the title bar and heads itself with its tabs,
-        // with no empty band where the corner used to be.
-        assert!(frame.top() >= strip.bottom(), "{frame:?} vs {strip:?}");
-        assert!(toggle.bottom() <= frame.top());
-        assert!(
-            (tabs.top() - frame.top()).abs() <= px(1.),
-            "{tabs:?} vs {frame:?}"
-        );
-    }
-
-    #[gpui::test]
-    fn right_sidebar_width_and_visibility_follow_both_tab_types(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.set_reduce_motion(true));
-        let (window, manager, pilot, session) = mixed_window(cx);
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        window
-            .update(visual, |shell, _, cx| {
-                assert!(
-                    !shell.workspace.right_panel_open,
-                    "opening a Pilot respects the session's closed sidebar"
-                );
-                cx.notify();
-            })
-            .unwrap();
-        visual.run_until_parked();
-        assert!(visual.debug_bounds("right-panel-frame").is_none());
-        let toggle = visual.debug_bounds("toggle-right-panel").unwrap();
-        visual.simulate_click(toggle.center(), Default::default());
-        visual.run_until_parked();
-        assert!(visual.debug_bounds("pilot-overview-panel").is_some());
-        let frame = visual.debug_bounds("right-panel-frame").unwrap();
-        let bounds = visual.debug_bounds("right-panel-resize").unwrap();
-        assert_eq!(bounds.size.width, px(6.));
-        assert!((bounds.center().x - frame.left() - px(0.5)).abs() <= px(0.5));
-        // Both halves of the transparent grab area must receive presses,
-        // including the half outside the panel's clipped contents.
-        for x in [bounds.left() + px(0.5), bounds.right() - px(0.5)] {
-            let point = gpui::point(x, bounds.center().y);
-            visual.simulate_mouse_down(point, MouseButton::Left, Default::default());
-            window
-                .update(visual, |shell, _, _| assert!(shell.right_resize.is_some()))
-                .unwrap();
-            visual.simulate_mouse_up(point, MouseButton::Left, Default::default());
-            visual.run_until_parked();
-        }
-        let handle = visual.debug_bounds("right-panel-resize").unwrap().center();
-        let end = handle - gpui::point(px(30.), px(0.));
-        visual.simulate_mouse_down(handle, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(end, MouseButton::Left, Default::default());
-        visual.simulate_mouse_up(end, MouseButton::Left, Default::default());
-        visual.run_until_parked();
-        let expanded = window
-            .update(visual, |shell, _, _| shell.workspace.right_panel_width)
-            .unwrap();
-        let handle = visual.debug_bounds("right-panel-resize").unwrap().center();
-        let end = handle + gpui::point(px(30.), px(0.));
-        visual.simulate_mouse_down(handle, MouseButton::Left, Default::default());
-        visual.simulate_mouse_move(end, MouseButton::Left, Default::default());
-        // The pointer is now over a Pilot detail layer that occludes mouse
-        // events. Shrinking and releasing must still reach the shell.
-        window
-            .update(visual, |shell, _, _| {
-                assert_eq!(shell.workspace.right_panel_width, expanded - 30.);
-            })
-            .unwrap();
-        visual.simulate_mouse_up(
-            end + gpui::point(px(20.), px(0.)),
-            MouseButton::Left,
-            Default::default(),
-        );
-        visual.run_until_parked();
-        let pilot_bounds = visual.debug_bounds("right-panel-frame").unwrap();
-        let width = window
-            .update(visual, |shell, w, cx| {
-                assert!(shell.right_resize.is_none());
-                let width = shell.workspace.right_panel_width;
-                assert_eq!(pilot_bounds.size.width, px(width));
-                shell.open(session, w, cx);
-                width
-            })
-            .unwrap();
-        visual.run_until_parked();
-        assert_eq!(
-            visual.debug_bounds("right-panel-frame").unwrap(),
-            pilot_bounds
-        );
-        assert!(visual.debug_bounds("pilot-overview-panel").is_none());
-        let toggle = visual.debug_bounds("toggle-right-panel").unwrap();
-        visual.simulate_click(toggle.center(), Default::default());
-        visual.run_until_parked();
-        window
-            .update(visual, |_, w, cx| {
-                manager.update(cx, |m, cx| m.open(&pilot, w, cx))
-            })
-            .unwrap();
-        visual.run_until_parked();
-        assert!(visual.debug_bounds("right-panel-frame").is_none());
-        window
-            .update(visual, |shell, _, _| {
-                assert_eq!(shell.workspace.right_panel_width, width);
-                let saved = crate::runtime::locked(&shell.store)
-                    .unwrap()
-                    .ui_state()
-                    .unwrap()
-                    .unwrap();
-                let saved: crate::workspace::Workspace = serde_json::from_str(&saved).unwrap();
-                assert_eq!(saved.right_panel_width, width);
-                assert!(!saved.right_panel_open);
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
-    fn switching_tabs_keeps_the_same_sidebar_spring_and_clipped_contents(cx: &mut TestAppContext) {
-        let (window, manager, pilot, session) = mixed_window(cx);
-        cx.update(|cx| cx.set_reduce_motion(false));
-        window
-            .update(cx, |shell, w, cx| shell.toggle_right_panel(w, cx))
-            .unwrap();
-        for ms in [35, 70, 110] {
-            window
-                .update(cx, |shell, w, cx| {
-                    // Frozen, not started `ms` ago: on a slow runner the real
-                    // clock let the slide finish before the frame was drawn.
-                    let slide = shell.right_slide.as_ref().unwrap();
-                    slide.freeze_elapsed(Duration::from_millis(ms));
-                    let now = Instant::now();
-                    let before = slide.at(now);
-                    if shell.pilot_active(cx) {
-                        shell.open(session, w, cx);
-                    } else {
-                        manager.update(cx, |m, cx| m.open(&pilot, w, cx));
-                    }
-                    assert_eq!(
-                        shell.right_slide.as_ref().unwrap().at(now),
-                        before,
-                        "tab switches preserve the spring's position and velocity"
-                    );
-                    assert!(shell.workspace.right_panel_open);
-                    cx.notify();
-                })
-                .unwrap();
-            cx.update_window(window.into(), |_, w, cx| {
-                w.simulate_next_frame(cx);
-                w.draw(cx).clear(cx);
-            })
-            .unwrap();
-            let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-            let frame = visual.debug_bounds("right-panel-frame").unwrap();
-            let content = visual.debug_bounds("right-panel-content").unwrap();
-            let width = window
-                .update(visual, |shell, _, _| shell.workspace.right_panel_width)
-                .unwrap();
-            assert!(frame.size.width > px(0.) && frame.size.width < px(width));
-            assert_eq!(content.size.width, px(width - 1.));
-        }
-        window
-            .update(cx, |shell, w, cx| {
-                shell.toggle_right_panel(w, cx);
-                assert!(!shell.workspace.right_panel_open);
-                assert_eq!(shell.right_slide.as_ref().unwrap().to, 0.);
-                shell
-                    .right_slide
-                    .as_ref()
-                    .unwrap()
-                    .elapsed(Duration::from_millis(45));
-                shell.open(session, w, cx);
-                shell.toggle_right_panel(w, cx);
-                assert!(shell.workspace.right_panel_open);
-                assert_eq!(
-                    shell.right_slide.as_ref().unwrap().to,
-                    shell.workspace.right_panel_width
-                );
-                manager.update(cx, |m, cx| m.open(&pilot, w, cx));
-                shell
-                    .right_slide
-                    .as_ref()
-                    .unwrap()
-                    .elapsed(Duration::from_secs(1));
-                cx.notify();
-            })
-            .unwrap();
-        cx.run_until_parked();
-        window
-            .update(cx, |shell, _, _| assert!(shell.right_slide.is_none()))
-            .unwrap();
-        let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-        assert_eq!(
-            visual.debug_bounds("right-panel-frame").unwrap().size.width,
-            px(window
-                .update(visual, |shell, _, _| shell.workspace.right_panel_width)
-                .unwrap())
-        );
-        assert!(visual.debug_bounds("pilot-overview-panel").is_some());
-    }
-}
+mod tests;

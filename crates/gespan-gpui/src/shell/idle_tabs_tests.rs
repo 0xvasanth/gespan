@@ -1,6 +1,6 @@
-//! Idle tabs leave the title strip after a while untouched, unless they are
-//! active, pinned, unsent, working, or the strip is mid-drag or under a menu.
-use super::title_strip_tests::{add_background_tab, pilot_in, selector, settle};
+//! Idle tabs close after a while untouched, unless they are active, pinned,
+//! unsent, working, or a pane drag or a menu is open.
+use super::title_order_tests::{add_background_tab, pilot_in};
 use super::*;
 use crate::shell::tests::window;
 use crate::workspace::TitleTab;
@@ -286,65 +286,6 @@ fn a_running_pilot_tab_stays_until_it_is_idle(cx: &mut TestAppContext) {
             );
             assert!(!shell.workspace.title_order.contains(&tab));
             assert_eq!(shell.active_title_tab(cx), Some(TitleTab::Session(here)));
-        })
-        .unwrap();
-}
-
-#[gpui::test]
-fn idle_cleanup_waits_out_a_tab_drag(cx: &mut TestAppContext) {
-    use gpui::Modifiers;
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let (window, other, here) = window(cx);
-    window
-        .update(cx, |shell, _, cx| {
-            add_background_tab(shell, "/work/gespan", cx);
-        })
-        .unwrap();
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    let tab = visual
-        .debug_bounds(selector(format!("title-tab-{here}")))
-        .unwrap()
-        .center();
-    visual.simulate_mouse_move(tab, None, Modifiers::default());
-    visual.simulate_mouse_down(tab, MouseButton::Left, Modifiers::default());
-    visual.simulate_mouse_move(
-        tab + gpui::point(px(24.), px(0.)),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    visual.run_until_parked();
-    let idle = TitleTab::Session(other);
-    window
-        .update(visual, |shell, w, cx| {
-            assert!(shell.tab_drag.as_ref().is_some_and(|d| d.active));
-            let now = now();
-            shell
-                .workspace
-                .tab_focused_at
-                .insert(idle.clone(), now - LONG_AGO);
-            assert!(shell.close_idle_tabs(now, w, cx).is_empty(), "mid-drag");
-            assert!(shell.workspace.title_order.contains(&idle));
-            assert!(
-                shell.tab_drag.as_ref().is_some_and(|d| d.active),
-                "the drag carries on"
-            );
-        })
-        .unwrap();
-    visual.simulate_mouse_up(
-        tab + gpui::point(px(24.), px(0.)),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    settle(visual);
-    window
-        .update(visual, |shell, w, cx| {
-            assert!(shell.tab_drag.is_none());
-            // The next tick, with the drag over, closes it.
-            assert_eq!(
-                shell.close_idle_tabs(now(), w, cx),
-                std::slice::from_ref(&idle)
-            );
         })
         .unwrap();
 }

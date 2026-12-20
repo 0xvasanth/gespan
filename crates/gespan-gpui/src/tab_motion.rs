@@ -19,17 +19,12 @@ fn ease(t: f32) -> f32 {
     1. - (1. - t) * (1. - t)
 }
 
-/// How far a motion that began at `start` has eased, 0 to 1.
-pub(crate) fn progress(start: Instant, now: Instant) -> f32 {
-    ease(now.duration_since(start).as_secs_f32() / DURATION.as_secs_f32())
-}
-
 /// A slot in the strip, in display order.
 pub(crate) enum Slot<K, G> {
     /// A live tab; `open` is its slot's share of its width, 1 once settled.
     Live { key: K, open: f32 },
     /// A closed tab collapsing, drawn from what it last showed.
-    Closing { key: K, ghost: G, open: f32 },
+    Closing { ghost: G, open: f32 },
 }
 
 pub(crate) struct TabMotion<K, G> {
@@ -53,34 +48,6 @@ impl<K, G> Default for TabMotion<K, G> {
 }
 
 impl<K: Clone + Eq + Hash, G: Clone> TabMotion<K, G> {
-    /// Replace the content identity of a live slot without opening or closing
-    /// it. An existing entrance keeps its original start time.
-    pub(crate) fn replace_key(&mut self, from: &K, to: K) {
-        if from == &to || !self.live.contains(from) {
-            return;
-        }
-        // The destination may still have a ghost from an earlier close.
-        self.order.retain(|key| key != &to);
-        self.live.retain(|key| key != &to);
-        for key in self.order.iter_mut().chain(self.live.iter_mut()) {
-            if key == from {
-                *key = to.clone();
-            }
-        }
-        self.ghosts.remove(&to);
-        self.opening.remove(&to);
-        self.closing.remove(&to);
-        if let Some(ghost) = self.ghosts.remove(from) {
-            self.ghosts.insert(to.clone(), ghost);
-        }
-        if let Some(start) = self.opening.remove(from) {
-            self.opening.insert(to.clone(), start);
-        }
-        if let Some(closing) = self.closing.remove(from) {
-            self.closing.insert(to, closing);
-        }
-    }
-
     /// The strip to draw for `tabs`, each with what a closing copy would show.
     /// Returns whether a slot is still moving, so the caller asks for a frame.
     pub(crate) fn sync(
@@ -133,7 +100,6 @@ impl<K: Clone + Eq + Hash, G: Clone> TabMotion<K, G> {
             .filter_map(|key| {
                 if let Some((ghost, start)) = self.closing.get(key) {
                     return Some(Slot::Closing {
-                        key: key.clone(),
                         ghost: ghost.clone(),
                         open: 1. - progress(*start),
                     });
@@ -183,42 +149,6 @@ mod tests {
                 Slot::Closing { open, .. } => ('c', 0, *open),
             })
             .collect()
-    }
-
-    #[test]
-    fn replacing_a_live_slot_keeps_it_settled_and_preserves_other_motions() {
-        let mut m = TabMotion::<u8, ()>::default();
-        let now = Instant::now();
-        m.sync(vec![(1, ()), (2, ())], true, now);
-        m.replace_key(&2, 3);
-        let (slots, moving) = m.sync(vec![(1, ()), (3, ())], true, now);
-        assert_eq!(keys(&slots), [('l', 1, 1.), ('l', 3, 1.)]);
-        assert!(!moving);
-
-        // A real close/open elsewhere keeps animating during a replacement.
-        m.sync(vec![(3, ()), (4, ())], true, now);
-        m.replace_key(&3, 5);
-        let (slots, moving) = m.sync(vec![(5, ()), (4, ())], true, now + DURATION / 2);
-        assert!(moving);
-        assert_eq!(keys(&slots), [('c', 0, 0.25), ('l', 5, 1.), ('l', 4, 0.75)]);
-
-        // Replacing a newly opened slot continues its existing entrance.
-        m.replace_key(&4, 6);
-        let (slots, moving) = m.sync(vec![(5, ()), (6, ())], true, now + DURATION);
-        assert_eq!(keys(&slots), [('l', 5, 1.), ('l', 6, 1.)]);
-        assert!(!moving);
-    }
-
-    #[test]
-    fn replacing_a_slot_can_reuse_a_session_that_is_still_closing() {
-        let mut m = TabMotion::<u8, ()>::default();
-        let now = Instant::now();
-        m.sync(vec![(1, ()), (2, ())], true, now);
-        m.sync(vec![(1, ())], true, now);
-        m.replace_key(&1, 2);
-        let (slots, moving) = m.sync(vec![(2, ())], true, now);
-        assert_eq!(keys(&slots), [('l', 2, 1.)]);
-        assert!(!moving);
     }
 
     #[test]

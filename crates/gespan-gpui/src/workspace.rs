@@ -1058,30 +1058,9 @@ impl Workspace {
         self.focused.insert(key, id);
         self.active = Some(id);
     }
-    /// A whole title tab dropped on a pane edge: its tree moves intact.
-    pub fn place_tab(&mut self, source: i64, target: i64, edge: Edge) {
-        let Some(target_tab) = self.tab_of(target) else {
-            return;
-        };
-        if source == target_tab || !self.tabs.contains(&source) {
-            return;
-        }
-        let incoming = self.layout(source);
-        let focus = self.tab_focus(source);
-        self.tabs.retain(|t| *t != source);
-        self.tab_workspaces.remove(&source);
-        self.title_order
-            .retain(|entry| *entry != TitleTab::Session(source));
-        self.layouts.remove(&source);
-        self.focused.remove(&source);
-        let key = self.set_layout(
-            target_tab,
-            self.layout(target_tab).place_layout(incoming, target, edge),
-        );
-        self.focused.insert(key, focus);
-        self.active = Some(focus);
-    }
-    /// A Pilot tab dropped on a pane edge leaves the strip for the split.
+    /// A Pilot placed on a pane edge leaves the tab order for the split, as
+    /// a saved layout restores it.
+    #[cfg(test)]
     pub fn place_pilot(&mut self, pilot: TitleTab, target: i64, edge: Edge) -> Option<i64> {
         if !matches!(pilot, TitleTab::Pilot { .. }) || self.tab_of(target).is_none() {
             return None;
@@ -1168,36 +1147,6 @@ impl Workspace {
             self.terminal_panes.remove(id);
         }
         gone
-    }
-    /// A pane dragged onto the tab strip becomes its own tab at `to`.
-    pub fn detach(&mut self, id: i64, to: usize) {
-        if !self
-            .tab_of(id)
-            .is_some_and(|tab| self.layout(tab).is_split())
-        {
-            return;
-        }
-        let scope = self
-            .tab_of(id)
-            .and_then(|tab| self.tab_workspaces.get(&tab))
-            .cloned();
-        self.take_out(id);
-        self.tabs.insert(to.min(self.tabs.len()), id);
-        if let Some(scope) = scope {
-            self.tab_workspaces.insert(id, scope);
-        }
-        let next = self
-            .tabs
-            .iter()
-            .skip(to + 1)
-            .find_map(|next| {
-                self.title_order
-                    .iter()
-                    .position(|tab| *tab == TitleTab::Session(*next))
-            })
-            .unwrap_or(self.title_order.len());
-        self.title_order.insert(next, TitleTab::Session(id));
-        self.active = Some(id);
     }
     /// Show `to` in `from`'s pane (Session: Next/Previous in tab).
     pub fn swap_session(&mut self, from: i64, to: i64) {
@@ -1966,15 +1915,6 @@ mod tests {
         );
         assert_eq!(restored.layout(1).leaf_ids(), vec![1, pane]);
         assert_eq!(restored.pilot_pane("m"), Some(pane));
-        // Detached to the strip, it is the Pilot tab again in the same slot.
-        s.detach(pane, 1);
-        assert_eq!(s.settle_pilot_panes(), Some(pilot("m")));
-        assert_eq!(
-            s.title_order,
-            vec![TitleTab::Session(1), pilot("m"), TitleTab::Session(2)]
-        );
-        assert!(s.pilot_panes.is_empty());
-        assert_eq!(s.tabs, vec![1, 2]);
     }
     #[test]
     fn a_tab_dropped_on_the_visible_pilot_splits_beside_it() {
@@ -1986,7 +1926,7 @@ mod tests {
             s.title_order,
             vec![TitleTab::Session(1), TitleTab::Session(pane)]
         );
-        s.place_tab(1, pane, Edge::Left);
+        s.place(1, pane, Edge::Left);
         assert_eq!(s.tabs, vec![1], "the conversation keys the tab");
         assert_eq!(s.layout(1).leaf_ids(), vec![1, pane]);
         assert_eq!(s.title_order, vec![TitleTab::Session(1)]);
@@ -2025,7 +1965,7 @@ mod tests {
         assert_eq!(s.tabs, vec![1]);
     }
     #[test]
-    fn split_tabs_place_detach_and_close_panes_without_losing_sessions() {
+    fn split_tabs_place_and_close_panes_without_losing_sessions() {
         let mut s = Workspace::default();
         s.open(1);
         s.open(2);
@@ -2056,20 +1996,13 @@ mod tests {
         assert_eq!(s.active, Some(4));
         s.open(s.tab_focus(2));
         assert_eq!(s.active, Some(3));
-        // A pane dragged to the strip becomes a tab where it was dropped.
-        s.detach(3, 0);
-        assert_eq!(s.tabs, [3, 2, 4]);
-        assert_eq!(s.tab_workspaces[&3], "/selected");
-        assert!(!s.layouts.contains_key(&2));
-        assert!(!s.close_pane(3));
-        // A whole tab dropped on a pane moves in intact.
-        s.split(5, SplitDir::Down);
-        s.place_tab(3, 4, Edge::Left);
+        // A pane placed beside another tab's session moves in beside it.
+        s.place(3, 4, Edge::Left);
         assert_eq!(s.tabs, [2, 4]);
-        assert!(!s.tab_workspaces.contains_key(&3));
-        assert_eq!(s.layout(4).leaf_ids(), [3, 5, 4]);
-        assert_eq!(s.active, Some(5));
-        s.close(5);
+        assert_eq!(s.layout(2).leaf_ids(), [2]);
+        assert_eq!(s.layout(4).leaf_ids(), [3, 4]);
+        assert_eq!(s.active, Some(3));
+        s.close(4);
         assert_eq!(s.tabs, [2]);
         assert_eq!(s.tab_workspaces.len(), 1);
         assert_eq!(s.active, Some(2));

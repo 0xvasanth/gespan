@@ -10,8 +10,6 @@ pub(crate) const COLUMN: f32 = 832.;
 /// composer's text as it scrolls past.
 pub(crate) const COLUMN_PAD: f32 = 23.;
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 40.;
-pub(crate) const TITLE_TAB_TEXT_SIZE: f32 = 13.;
-pub(crate) const TITLE_TAB_MAX_WIDTH: f32 = 224.;
 pub(crate) const PANE_HEADER_HEIGHT: f32 = 36.;
 /// Every tab's plate: title, file and terminal tabs, and the new-tab button.
 pub(crate) const TAB_PLATE_HEIGHT: f32 = 27.;
@@ -407,29 +405,6 @@ pub(crate) fn composer_border(focused: bool) -> Hsla {
     content(if focused { 0.2 } else { 0.1 })
 }
 
-pub(crate) fn title_tab_fill(selected: bool, hovered: bool) -> Hsla {
-    content(if selected {
-        0.1
-    } else if hovered {
-        0.07
-    } else {
-        0.04
-    })
-}
-
-/// The plate for session tabs in the title bar.
-/// Headline ink owns inactive dimming; the plate never fades its children.
-/// Its icon tile sits as far from the left edge as from the top and bottom.
-pub(crate) fn title_tab_plate(selected: bool, hovered: bool) -> Div {
-    div()
-        .h(px(TAB_PLATE_HEIGHT))
-        .rounded_md()
-        .pl(px(crate::tab_tile::tab_tile_inset()))
-        .pr_2()
-        .flex()
-        .items_center()
-        .bg(title_tab_fill(selected, hovered))
-}
 /// The planes views paint with.
 fn surfaces() -> Option<Surfaces> {
     TOKENS.with(|t| t.borrow().as_ref().map(|t| t.surfaces))

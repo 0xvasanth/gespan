@@ -16,9 +16,6 @@ impl Metadata<'_> {
     pub(super) fn needs_approval(&self) -> bool {
         self.live.is_some_and(Conversation::needs_approval) || self.remote_waiting
     }
-    pub(super) fn responding(&self) -> bool {
-        self.live.is_some_and(Conversation::responding)
-    }
     pub(super) fn has_saved_draft(&self) -> bool {
         self.live.map_or(self.draft, Conversation::has_saved_draft)
     }
@@ -324,10 +321,7 @@ mod tests {
                 assert_eq!(shell.tab_marks.len(), 1);
                 assert_eq!(shell.sidebar_session_ids(cx).len(), 1000);
                 assert_eq!(shell.visible_tabs(cx).len(), 2);
-                assert_eq!(
-                    shell.tab_copy(oldest, cx).headline,
-                    "Saved conversation 999"
-                );
+                assert_eq!(shell.tab_headline(oldest, cx), "Saved conversation 999");
                 shell.workspace.session_filters.hidden_providers = vec!["codex".into()];
                 assert_eq!(shell.sidebar_session_ids(cx), [oldest]);
                 assert_eq!(

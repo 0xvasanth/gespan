@@ -999,10 +999,9 @@ mod tests {
         let card = visual.debug_bounds("main-pane-frame").unwrap();
         let header = visual.debug_bounds("settings-header").unwrap();
         let page = visual.debug_bounds("settings-page-header").unwrap();
-        assert!(
-            header.bottom() <= px(40.),
-            "breadcrumb and search live in the title bar"
-        );
+        let head = visual.debug_bounds("page-head").unwrap();
+        // The breadcrumb and search live in the page head.
+        assert!(head.contains(&header.center()), "{header:?} {head:?}");
         assert!(
             (page.left()
                 - card.left()

@@ -362,7 +362,7 @@ mod tests {
         let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
         assert!(visual.debug_bounds("app-search").is_some());
-        assert!(visual.debug_bounds("title-tab-strip").is_some());
+        assert!(visual.debug_bounds("page-head").is_some());
         window
             .update(visual, |shell, _, cx| {
                 assert_eq!(shell.visible_tabs(cx), tabs);

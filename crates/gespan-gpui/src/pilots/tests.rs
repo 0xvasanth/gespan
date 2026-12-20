@@ -1640,11 +1640,12 @@ fn details_tabs_head_the_panel_and_the_corner_keeps_only_the_toggle(cx: &mut Tes
         let header = visual.debug_bounds("pilot-overview-header").unwrap();
         let tabs = visual.debug_bounds("pilot-overview-tabs").unwrap();
         let toggle = visual.debug_bounds("toggle-right-panel").unwrap();
-        let title_tabs = visual.debug_bounds("title-tab-strip").unwrap();
-        // The Pilot's tabs head its panel, as a project's do, under the
-        // title bar, which runs over the panel in both layouts.
+        let head = visual.debug_bounds("page-head").unwrap();
+        // The Pilot's tabs head its panel, as a project's do: beside the
+        // page head when rounded, below it when boxy.
         assert_eq!(header.top(), panel.top(), "boxy {boxy}");
-        assert!(header.top() >= px(TITLE_BAR_HEIGHT) - px(0.5));
+        let clear = head.right() <= panel.left() + px(0.5);
+        assert!(clear || header.top() >= head.bottom() - px(0.5), "{head:?}");
         // The board's row: 12px in, a 28px segmented row (plus its frame)
         // and the 30px Setup button. No pilot-name row above it.
         assert_eq!(header.size.height, px(12. + 36.));
@@ -1655,17 +1656,11 @@ fn details_tabs_head_the_panel_and_the_corner_keeps_only_the_toggle(cx: &mut Tes
         assert_eq!(setup.size.width, px(30.));
         // 12px in, inside the panel's 1px edge.
         assert!((tabs.left() - panel.left() - px(12.)).abs() <= px(1.));
-        // The title bar keeps the session tabs and the toggle alone.
+        // The page head keeps search, more and the toggle alone.
         assert!(visual.debug_bounds("titlebar-file-search").is_none());
         assert!(visual.debug_bounds("titlebar-open-in-editor").is_none());
         assert!(visual.debug_bounds("project-tabs-separator").is_none());
-        assert!(toggle.top() < px(TITLE_BAR_HEIGHT));
-        if !boxy {
-            assert!(
-                title_tabs.right() > panel.left(),
-                "the session tabs run over the open panel"
-            );
-        }
+        assert!(head.contains(&toggle.center()), "it ends the page head");
         assert!(
             visual.debug_bounds("pilot-overview-toggle").is_none(),
             "only the shell owns the panel toggle"
@@ -1807,8 +1802,10 @@ fn pilot_details_resize_from_their_edge_and_closed_panels_keep_the_corner(cx: &m
         visual.run_until_parked();
         assert!(visual.debug_bounds("pilot-overview-tabs").is_none());
         assert!(visual.debug_bounds("pilot-overview-panel").is_none());
-        assert_eq!(visual.debug_bounds("toggle-right-panel").unwrap(), open);
-        visual.simulate_click(open.center(), Default::default());
+        // The toggle ends the page head, which widens as the panel closes.
+        let closed = visual.debug_bounds("toggle-right-panel").unwrap();
+        assert!(closed.right() >= open.right(), "{closed:?} {open:?}");
+        visual.simulate_click(closed.center(), Default::default());
         visual.run_until_parked();
         assert!(visual.debug_bounds("pilot-overview-tabs").is_some());
     }

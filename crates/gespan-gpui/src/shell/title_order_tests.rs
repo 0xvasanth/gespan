@@ -1,7 +1,7 @@
-//! One title strip for every project: each project's tabs side by side in
-//! strip order, pins from any project share the deck, Pilot and worktree tabs
-//! belong to their project, and shortcuts still walk only the current
-//! project's tabs.
+//! The tab order across projects: each project's tabs side by side, pins
+//! from any project lead, Pilot and worktree tabs belong to their project,
+//! opening or closing another project's tab acts on that tab, and shortcuts
+//! still walk only the current project's tabs.
 use super::*;
 use crate::shell::tests::window;
 use crate::workspace::TitleTab;
@@ -20,10 +20,6 @@ fn add_session(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) 
     id
 }
 
-pub(super) fn selector(name: String) -> &'static str {
-    Box::leak(name.into_boxed_str())
-}
-
 /// Adds a tab for a new chat in `project` without leaving the current one.
 pub(super) fn add_background_tab(shell: &mut Shell, project: &str, cx: &mut Context<Shell>) -> i64 {
     let summary = locked(&shell.store)
@@ -37,27 +33,6 @@ pub(super) fn add_background_tab(shell: &mut Shell, project: &str, cx: &mut Cont
     shell.workspace.active = active;
     shell.invalidate_chrome(cx);
     id
-}
-
-pub(super) fn drawn(visual: &mut gpui::VisualTestContext, name: String) -> bool {
-    visual.debug_bounds(selector(name)).is_some()
-}
-
-pub(super) fn settle(visual: &mut gpui::VisualTestContext) {
-    visual.run_until_parked();
-    visual.refresh().unwrap();
-    visual.run_until_parked();
-}
-
-fn click(visual: &mut gpui::VisualTestContext, name: String) {
-    let at = visual
-        .debug_bounds(selector(name.clone()))
-        .unwrap_or_else(|| panic!("{name} drawn"));
-    visual.simulate_mouse_move(at.center(), None, Default::default());
-    settle(visual);
-    let at = visual.debug_bounds(selector(name)).unwrap();
-    visual.simulate_click(at.center(), Default::default());
-    settle(visual);
 }
 
 /// Starts a Pilot in `project`, then goes back to /work/gespan. Returns the
@@ -205,29 +180,6 @@ fn a_pilot_tab_belongs_to_its_project_and_an_app_tab_to_none(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn worktree_tabs_carry_no_branch_label(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let (window, _, here) = window(cx);
-    let worktree = window
-        .update(cx, |shell, _, cx| {
-            let id = add_background_tab(shell, "/work/gespan", cx);
-            shell
-                .workspace
-                .tab_workspaces
-                .insert(id, "/work/gespan-fix-tabs".into());
-            id
-        })
-        .unwrap();
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    // The label used to spill over the next tab; the sidebar names the
-    // branch instead.
-    assert!(drawn(visual, format!("title-tab-{worktree}")));
-    assert!(!drawn(visual, format!("title-tab-worktree-{worktree}")));
-    assert!(!drawn(visual, format!("title-tab-worktree-{here}")));
-}
-
-#[gpui::test]
 fn a_worktree_of_another_project_is_named_by_its_branch(cx: &mut TestAppContext) {
     let (window, _, _) = window(cx);
     let project = "/work/branch-label-project";
@@ -302,45 +254,6 @@ fn a_pilot_gone_from_the_roster_opens_its_project(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn pilot_tabs_in_a_worktree_carry_no_branch_label(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let (window, _, _) = window(cx);
-    let pilot = window
-        .update(cx, |shell, w, cx| {
-            let manager = shell.pilot_manager();
-            manager.update(cx, |m, cx| m.create(Vec::new(), w, cx));
-            manager.read(cx).active.clone().unwrap()
-        })
-        .unwrap();
-    cx.run_until_parked();
-    window
-        .update(cx, |shell, _, cx| {
-            let tab = shell.pilot_tab(pilot.clone());
-            let at = shell
-                .workspace
-                .title_order
-                .iter()
-                .position(|t| *t == tab)
-                .unwrap();
-            shell.workspace.title_order[at] = TitleTab::Pilot {
-                id: pilot.clone(),
-                project: "/work/gespan".into(),
-                worktree: "/work/gespan-pilot-fix".into(),
-            };
-            shell.invalidate_chrome(cx);
-        })
-        .unwrap();
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    assert!(
-        visual
-            .debug_bounds(selector(format!("pilot-title-tab-{pilot}")))
-            .is_some()
-    );
-    assert!(!drawn(visual, format!("title-tab-worktree-{pilot}")));
-}
-
-#[gpui::test]
 fn a_pinned_session_of_another_project_switches_to_it(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, other, _) = window(cx);
@@ -349,11 +262,9 @@ fn a_pinned_session_of_another_project_switches_to_it(cx: &mut TestAppContext) {
             shell.toggle_pin_tab(TitleTab::Session(other), cx)
         })
         .unwrap();
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    click(visual, "pinned-tab-0".into());
     window
-        .update(visual, |shell, _, _| {
+        .update(cx, |shell, w, cx| {
+            shell.open_title_tab(&TitleTab::Session(other), w, cx);
             assert_eq!(shell.workspace.project, "/work/another-project");
             assert_eq!(shell.workspace.active, Some(other));
         })
@@ -368,11 +279,9 @@ fn clicking_another_projects_pilot_tab_opens_it(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, _, _) = window(cx);
     let (pilot, tab) = pilot_in(window, "/work/another-project", cx);
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    click(visual, format!("pilot-title-tab-{pilot}"));
     window
-        .update(visual, |shell, _, cx| {
+        .update(cx, |shell, w, cx| {
+            shell.open_title_tab(&tab, w, cx);
             assert_eq!(shell.workspace.project, "/work/another-project");
             assert_eq!(shell.active_title_tab(cx), Some(tab.clone()));
             let pilots = shell
@@ -483,13 +392,10 @@ fn closing_others_matches_a_project_written_differently(cx: &mut TestAppContext)
 fn closing_another_projects_pilot_tab_closes_it(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, _, _) = window(cx);
-    let (pilot, tab) = pilot_in(window, "/work/another-project", cx);
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    assert!(drawn(visual, format!("pilot-title-tab-{pilot}")));
-    click(visual, "close-pilot-tab-button".into());
+    let (_, tab) = pilot_in(window, "/work/another-project", cx);
     window
-        .update(visual, |shell, _, _| {
+        .update(cx, |shell, w, cx| {
+            shell.close_title_tabs(std::slice::from_ref(&tab), None, w, cx);
             assert!(!shell.workspace.title_order.contains(&tab));
             assert_eq!(shell.workspace.project, "/work/gespan");
         })
@@ -525,11 +431,9 @@ fn a_pinned_pilot_of_another_project_switches_to_it(cx: &mut TestAppContext) {
             assert_eq!(shell.workspace.active, Some(here));
         })
         .unwrap();
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    click(visual, "pinned-tab-0".into());
     window
-        .update(visual, |shell, _, cx| {
+        .update(cx, |shell, w, cx| {
+            shell.open_title_tab(&tab, w, cx);
             assert_eq!(shell.workspace.project, "/work/another-project");
             assert_eq!(
                 shell.pilot_manager().read(cx).active.as_deref(),
@@ -550,8 +454,8 @@ fn a_pinned_pilot_of_another_project_switches_to_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn archiving_a_project_drops_its_pilot_tabs(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let (window, _, here) = window(cx);
-    let (pilot, tab) = pilot_in(window, "/work/another-project", cx);
+    let (window, _, _) = window(cx);
+    let (_, tab) = pilot_in(window, "/work/another-project", cx);
     window
         .update(cx, |shell, w, cx| {
             assert!(shell.workspace.title_order.contains(&tab));
@@ -563,10 +467,6 @@ fn archiving_a_project_drops_its_pilot_tabs(cx: &mut TestAppContext) {
             assert!(project_tabs(shell, "/work/another-project", cx).is_empty());
         })
         .unwrap();
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    assert!(!drawn(visual, format!("pilot-title-tab-{pilot}")));
-    assert!(drawn(visual, format!("title-tab-{here}")));
 }
 
 #[gpui::test]
@@ -657,9 +557,6 @@ fn a_pilot_in_the_current_folder_draws_before_the_sidebar_lists_it(cx: &mut Test
             tab
         })
         .unwrap();
-    let visual = &mut gpui::VisualTestContext::from_window(window.into(), cx);
-    settle(visual);
-    assert!(drawn(visual, format!("pilot-title-tab-{pilot}")));
     // Left behind unlisted, it is a stale tab and hides like one.
     window
         .update(cx, |shell, w, cx| {

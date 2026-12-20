@@ -693,14 +693,12 @@ impl Shell {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, _| {
                     this.skip_session_click = false;
-                    this.tab_drag = None;
                     this.pane_drag = Some(PaneDrag {
                         source: DragSource::Session(id),
                         start: event.position,
                         position: event.position,
                         active: false,
                         over: None,
-                        insert: None,
                     });
                 }),
             )
