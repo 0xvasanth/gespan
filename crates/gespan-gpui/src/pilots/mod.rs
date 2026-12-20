@@ -28,6 +28,7 @@ mod overview;
 mod panel_stack;
 mod panels;
 mod quit;
+mod reviewer;
 mod roadmap;
 #[cfg(test)]
 mod schedule_tests;

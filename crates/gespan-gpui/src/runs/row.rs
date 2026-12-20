@@ -130,7 +130,12 @@ pub(crate) fn trigger_label(run: &AutomationRun) -> String {
 /// The chip a run's recorded status shows. A run claimed but not started
 /// (`pending`), and a status this build does not know, read Queued.
 pub(crate) fn status_chip(run: &AutomationRun) -> &'static str {
-    match run.status.as_str() {
+    status_label(&run.status)
+}
+
+/// A recorded run status as its chip says it; see [`status_chip`].
+pub(crate) fn status_label(status: &str) -> &'static str {
+    match status {
         "running" => "Running",
         "succeeded" => "Succeeded",
         "failed" => "Failed",
