@@ -229,7 +229,7 @@ impl SettingsView {
         let mut list = div()
             .mx_auto()
             .w_full()
-            .max_w(px(860.))
+            .max_w(px(crate::settings::quiet::PAGE_WIDTH + 64.))
             .pt(px(28.))
             .pb(px(40.))
             .map(|d| if preview_open { d.px_4() } else { d.px_8() })

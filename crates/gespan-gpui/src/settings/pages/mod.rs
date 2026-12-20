@@ -3,6 +3,7 @@ mod appearance;
 mod archive;
 mod browser;
 mod chat;
+mod code_review;
 mod connections;
 mod diagnostics;
 mod dictation;

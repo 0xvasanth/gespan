@@ -1005,11 +1005,11 @@ mod tests {
         assert!(
             (page.left()
                 - card.left()
-                - (card.size.width - px(8.) - px(860.)).max(px(0.)) / 2.
+                - (card.size.width - px(8.) - px(800.)).max(px(0.)) / 2.
                 - px(33.))
             .abs()
                 < px(1.),
-            "the glass page's 860px column, 32px padding and the card border: page={page:?}, frame={card:?}"
+            "the quiet page's 736px column, 32px padding and the card border: page={page:?}, frame={card:?}"
         );
         assert!(visual.debug_bounds("settings-toggle-sounds").is_some());
         assert!(visual.debug_bounds("sidebar-content").is_none());
