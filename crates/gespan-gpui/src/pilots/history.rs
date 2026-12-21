@@ -5,11 +5,13 @@
 //!
 //! Runs and diff sizes load off the main thread and are kept per Pilot
 //! until a run moves on or the Pilot's Flows change.
+use super::list_row::{Frame, ListRow, Wash, ink};
 use super::panels::{Route, empty_state, matches_query};
 use super::*;
+use crate::glass::Tone;
 use gespan_core::flow::graph::{current_row, layout};
 use gespan_core::flow::{Flow, FlowRun, FlowVisit, RunStatus, VisitStatus};
-use gpui::{FontWeight, Hsla};
+use gpui::FontWeight;
 
 /// Runs shown, newest first.
 const RUN_LIMIT: usize = 12;
@@ -40,17 +42,8 @@ pub(super) struct Row {
 pub(super) struct Group {
     pub key: String,
     pub label: String,
-    pub chip: Option<(String, Chip)>,
+    pub chip: Option<(String, Tone)>,
     pub rows: Vec<Row>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Chip {
-    Ok,
-    Bad,
-    Run,
-    Wait,
-    Muted,
 }
 
 /// The session id a visit ran in.
@@ -179,11 +172,11 @@ pub(super) fn groups(
                 .any(|v| v.status == VisitStatus::Running && session_of(v).is_some_and(&waiting));
             let step = current_row(&layout(flow), visits).map_or(1, |i| i + 1);
             let chip = match run.status {
-                RunStatus::Succeeded => Some(("Done".to_string(), Chip::Ok)),
-                RunStatus::Failed => Some(("Failed".to_string(), Chip::Bad)),
-                RunStatus::Cancelled => Some(("Stopped".to_string(), Chip::Muted)),
-                _ if any_waiting => Some((format!("Step {step}"), Chip::Wait)),
-                _ => Some((format!("Step {step}"), Chip::Run)),
+                RunStatus::Succeeded => Some(("Done".to_string(), Tone::Ok)),
+                RunStatus::Failed => Some(("Failed".to_string(), Tone::Bad)),
+                RunStatus::Cancelled => Some(("Stopped".to_string(), Tone::Muted)),
+                _ if any_waiting => Some((format!("Step {step}"), Tone::Waiting)),
+                _ => Some((format!("Step {step}"), Tone::Running)),
             };
             Some(Group {
                 key: run.id.clone(),
@@ -195,79 +188,60 @@ pub(super) fn groups(
         .collect()
 }
 
-/// The board's ink: muted text, faint text and the row icon.
-fn ink(light_alpha: f32, dark: u32) -> Hsla {
-    if crate::theme::is_light() {
-        content(light_alpha)
-    } else {
-        rgb(dark).into()
+/// What a run's header says at its end: "running · step 3", "done".
+pub(super) fn chip_words(label: &str, tone: Tone) -> String {
+    let label = label.to_lowercase();
+    match tone {
+        Tone::Running => format!("running · {label}"),
+        Tone::Waiting => format!("waiting on you · {label}"),
+        Tone::Ok | Tone::Bad | Tone::Muted => label,
     }
 }
 
-fn chip(label: String, tone: Chip) -> AnyElement {
-    let (ink, base): (Hsla, Hsla) = match tone {
-        Chip::Ok => (rgb(0x6ee7b7).into(), rgb(0x6ee7b7).into()),
-        Chip::Bad => (rgb(0xfda4af).into(), rgb(0xfda4af).into()),
-        Chip::Run => (rgb(0x8cc4ff).into(), rgb(0x459bf7).into()),
-        Chip::Wait => (rgb(0xf5dc84).into(), rgb(0xe8c547).into()),
-        Chip::Muted => (content(0.62), content(0.4)),
-    };
-    let border = if tone == Chip::Ok { 0.18 } else { 0.22 };
+/// A run's card head (`.hrun .hh`): a dot in the run's colour, its name,
+/// and where it stands at the end.
+fn heading(label: String, chip: Option<(String, Tone)>) -> AnyElement {
+    let tone = chip.as_ref().map_or(Tone::Muted, |(_, tone)| *tone);
     div()
-        .ml_auto()
-        .flex_none()
-        .h(px(22.))
-        .pl(px(8.))
-        .pr(px(9.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded_full()
-        .bg(base.opacity(0.10))
-        .border_1()
-        .border_color(base.opacity(border))
-        .text_size(px(11.5))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(ink)
-        .child(div().size(px(6.)).rounded_full().bg(ink))
-        .child(label.to_uppercase())
-        .into_any_element()
-}
-
-/// The board's `.side-sec`: an uppercase group heading.
-fn heading(label: String, chip: Option<AnyElement>) -> AnyElement {
-    div()
-        .px(px(4.))
-        .pt(px(14.))
-        .pb(px(6.))
+        .h(px(34.))
+        .px(px(12.))
         .flex()
         .items_center()
         .gap(px(8.))
-        .text_size(px(11.))
-        .line_height(px(13.))
+        .text_size(px(12.5))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(ink(0.55, 0x8a8a8a))
-        .child(div().min_w_0().truncate().child(label.to_uppercase()))
-        .children(chip)
+        .text_color(content(1.))
+        .child(
+            div()
+                .size(px(7.))
+                .flex_shrink_0()
+                .rounded_full()
+                .bg(tone.ink()),
+        )
+        .child(div().min_w_0().truncate().child(label))
+        .children(chip.map(|(label, tone)| {
+            div()
+                .ml_auto()
+                .flex_shrink_0()
+                .text_size(px(11.))
+                .font_weight(FontWeight::NORMAL)
+                .text_color(tone.ink())
+                .child(chip_words(&label, tone))
+        }))
         .into_any_element()
 }
 
-/// The board's `.mini` diff pill: "+12 −3".
+/// A session's diff size (`.hs .df`): "+12 −3", the additions in green.
 fn diff_pill(added: i64, removed: i64) -> AnyElement {
     div()
         .flex_none()
-        .h(px(20.))
-        .px(px(7.))
         .flex()
-        .items_center()
-        .rounded_full()
-        .bg(content(0.05))
-        .border_1()
-        .border_color(content(0.09))
-        .text_size(px(11.))
+        .gap(px(4.))
+        .text_size(px(10.5))
         .font_family(crate::fonts::monospace())
-        .text_color(ink(0.64, 0xa3a3a3))
-        .child(format!("+{added} \u{2212}{removed}"))
+        .text_color(ink(0.55, 0x8a8a8a))
+        .child(div().text_color(Tone::Ok.ink()).child(format!("+{added}")))
+        .child(format!("\u{2212}{removed}"))
         .into_any_element()
 }
 
@@ -503,70 +477,30 @@ impl Pilots {
                         let key = group.key.clone();
                         div()
                             .debug_selector(move || format!("pilot-history-group-{key}"))
+                            .mt(px(10.))
+                            .py(px(4.))
+                            .rounded(px(12.))
+                            .bg(content(0.035))
                             .flex()
                             .flex_col()
-                            .child(heading(
-                                group.label,
-                                group.chip.map(|(label, tone)| chip(label, tone)),
-                            ))
+                            .child(heading(group.label, group.chip))
                             .children(group.rows.into_iter().map(|row| {
                                 let id = row.session;
                                 let (added, removed) = diffs.get(&id).copied().unwrap_or((0, 0));
                                 let on = selected == Some(id);
-                                div()
-                                    .id(("pilot-launch", id as usize))
-                                    .debug_selector(move || format!("pilot-launch-{id}"))
-                                    .role(Role::Button)
-                                    .aria_label(SharedString::from(format!(
-                                        "{}, {}",
-                                        row.title, row.detail
-                                    )))
-                                    .cursor_pointer()
-                                    .flex()
-                                    .items_start()
-                                    .gap(px(10.))
-                                    .p(px(10.))
-                                    .rounded(px(10.))
-                                    .when(on, |d| {
-                                        d.bg(content(0.10)).shadow(vec![gpui::BoxShadow::new(
-                                            px(0.),
-                                            px(1.),
-                                            content(0.08),
-                                        )
-                                        .inset()])
-                                    })
-                                    .when(!on, |d| d.hover(|s| s.bg(content(0.06))))
-                                    .child(
-                                        div().pt(px(2.)).child(
-                                            icon("task-terminal", 14.).text_color(ink(0.7, 0xcfcfcf)),
-                                        ),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .flex()
-                                            .flex_col()
-                                            .gap(px(3.))
-                                            .child(
-                                                div()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .text_size(px(13.))
-                                                    .line_height(px(18.))
-                                                    .text_color(content(0.92))
-                                                    .child(row.title),
-                                            )
-                                            .child(
-                                                div()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .text_size(px(11.5))
-                                                    .line_height(px(16.))
-                                                    .text_color(ink(0.55, 0x8a8a8a))
-                                                    .child(row.detail),
-                                            ),
-                                    )
+                                let aria = format!("{}, {}", row.title, row.detail);
+                                ListRow {
+                                    title: row.title.into(),
+                                    detail: row.detail.into(),
+                                    icon: None,
+                                    wash: if on { Wash::Selected } else { Wash::Plain },
+                                    frame: Frame::Ruled,
+                                }
+                                .render(
+                                    ("pilot-launch", id as usize),
+                                    format!("pilot-launch-{id}"),
+                                    aria,
+                                )
                                     .child(diff_pill(added, removed))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.route = Some(Route::Session(id));
@@ -725,7 +659,7 @@ mod tests {
         assert_eq!(group.label, "This run · Release 0.2.1");
         assert_eq!(
             group.chip,
-            Some(("Step 2".into(), Chip::Wait)),
+            Some(("Step 2".into(), Tone::Waiting)),
             "a branch waits on you"
         );
         let rows: Vec<(&str, &str)> = group
@@ -760,7 +694,7 @@ mod tests {
             "{}",
             group.label
         );
-        assert_eq!(group.chip, Some(("Done".into(), Chip::Ok)));
+        assert_eq!(group.chip, Some(("Done".into(), Tone::Ok)));
         let sessions: Vec<i64> = group.rows.iter().map(|r| r.session).collect();
         // Both tries had their own session: each is a row, newest try first.
         assert_eq!(sessions, [7, 5, 6]);
@@ -776,5 +710,16 @@ mod tests {
         let queued = run("r3", "Release 0.2.2", RunStatus::Running, 0);
         let visits = vec![visit(1, "plan", VisitStatus::Running, None, (0, 0))];
         assert!(groups(&[(queued, visits)], |_| None, |_| false, 0).is_empty());
+    }
+
+    #[test]
+    fn a_history_run_says_whether_it_runs_or_waits_on_you() {
+        assert_eq!(chip_words("Step 3", Tone::Running), "running · step 3");
+        assert_eq!(
+            chip_words("Step 3", Tone::Waiting),
+            "waiting on you · step 3"
+        );
+        assert_eq!(chip_words("Done", Tone::Ok), "done");
+        assert_eq!(chip_words("Failed", Tone::Bad), "failed");
     }
 }

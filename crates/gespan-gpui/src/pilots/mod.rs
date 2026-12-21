@@ -15,7 +15,9 @@ mod flow_reviews;
 mod graph;
 mod history;
 mod host;
+mod list_row;
 pub(crate) use host::pilot_folder_id;
+mod chrome;
 mod html;
 #[cfg(not(target_os = "macos"))]
 mod html_inline;
@@ -26,16 +28,19 @@ mod overview;
 mod panel_stack;
 mod panels;
 mod quit;
+mod reviewer;
 mod roadmap;
 #[cfg(test)]
 mod schedule_tests;
 mod schedule_ui;
 mod scheduler;
 mod search;
+mod settings_page;
 #[cfg(all(target_os = "macos", not(test)))]
 mod status;
 #[cfg(test)]
 mod tests;
+mod timeline;
 mod work;
 use crate::{
     conversation::{Conversation, PilotSubmitted, SessionChanged},
@@ -74,15 +79,6 @@ pub(crate) use code_review::ReviewRunRow;
 /// The sidebar asked to turn Pilots off, as Settings › Appearance › Sidebar › Pilots does.
 pub(crate) struct HidePilots;
 pub(crate) use notifications::{NotificationChanged, NotificationFinished};
-#[derive(Clone, PartialEq)]
-pub(crate) struct OverviewChrome {
-    active: Option<String>,
-    tab: OverviewTab,
-    routed: bool,
-    /// Setup is open: it takes the full width, so the panel steps aside.
-    setup: bool,
-    counts: (usize, usize, usize),
-}
 /// The turn's commands in the Activity tab.
 struct ActivityList {
     turn: (String, usize),
@@ -154,7 +150,6 @@ pub(crate) struct Pilots {
     settings_anchor: AnchorSlot,
     model_anchor: AnchorSlot,
     projects_anchor: AnchorSlot,
-    access_anchor: AnchorSlot,
     menu: Option<(String, Entity<Menu>, Vec<Subscription>)>,
     menu_anchor: Anchor,
     documents: HashMap<String, Entity<crate::transcript::TranscriptView>>,
@@ -425,7 +420,6 @@ impl Pilots {
             settings_anchor: AnchorSlot::default(),
             model_anchor: AnchorSlot::default(),
             projects_anchor: AnchorSlot::default(),
-            access_anchor: AnchorSlot::default(),
             menu: None,
             menu_anchor: Anchor::Point(gpui::Point::default()),
             documents: HashMap::new(),
@@ -566,22 +560,6 @@ impl Pilots {
         match self.route {
             Some(Route::Session(id)) => Some(id),
             _ => None,
-        }
-    }
-    pub(crate) fn overview_chrome(&self) -> OverviewChrome {
-        let counts = self.current().map_or((0, 0, 0), |pilot| {
-            (
-                pilot.launches.len(),
-                pilot.documents.len(),
-                self.habits.len(),
-            )
-        });
-        OverviewChrome {
-            active: self.active.clone(),
-            tab: self.overview_tab,
-            routed: self.route.is_some(),
-            setup: self.settings.is_some(),
-            counts,
         }
     }
     /// Brings the panel up for something to show there. Setup hides the

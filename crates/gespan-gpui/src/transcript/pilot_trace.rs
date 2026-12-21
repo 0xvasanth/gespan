@@ -94,18 +94,9 @@ pub(crate) fn tool_line(
     let shown = call.presentation_in(cwd);
     let shell = shown.command.is_some() && action.is_none();
     let output = call.output.trim();
-    let mut detail = String::new();
-    if let Some(command) = shown.command.as_deref().filter(|_| shell) {
-        detail.push_str("$ ");
-        detail.push_str(command.trim());
-    }
-    if !output.is_empty() {
-        if !detail.is_empty() {
-            detail.push('\n');
-        }
-        detail.push_str(output);
-    }
-    line.detail = (!detail.is_empty()).then_some(detail);
+    // The command always shows under the title, so only output opens.
+    line.command = shown.command.clone().filter(|_| shell);
+    line.detail = (!output.is_empty()).then(|| output.to_owned());
     if shown.steps.len() > 1 {
         line.children = shown
             .steps
@@ -286,10 +277,12 @@ mod tests {
         assert_eq!(line.status, Status::Done);
         assert_eq!(line.description, "exit 0");
         assert_eq!(line.icon, "terminal");
-        assert!(
-            line.detail.as_deref().unwrap().starts_with("$ rsync"),
-            "its command opens inside the line"
+        assert_eq!(
+            line.shown_command(),
+            Some("rsync -a fixtures/ db/fixtures"),
+            "its command shows in full under the title"
         );
+        assert_eq!(line.detail, None, "with no output there is nothing to open");
     }
 
     #[test]

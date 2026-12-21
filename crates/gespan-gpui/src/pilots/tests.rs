@@ -485,53 +485,6 @@ pub(super) fn call(
     rx
 }
 #[gpui::test]
-fn setup_is_a_page_in_the_chats_place_with_its_sections_on_the_left(cx: &mut TestAppContext) {
-    let s = setup(cx);
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let visual = &mut gpui::VisualTestContext::from_window(s.window.into(), cx);
-    visual.run_until_parked();
-    // A new Pilot opens on its Setup; it is a page, not a modal.
-    assert!(visual.debug_bounds("pilot-setup").is_some());
-    assert!(visual.debug_bounds("pilot-setup-back").is_some());
-    let header = visual.debug_bounds("pilot-setup-header").unwrap();
-    assert_eq!(header.size.height, px(56.));
-    let nav = visual.debug_bounds("pilot-settings-navigation").unwrap();
-    assert_eq!(nav.size.width, px(180.));
-    assert!(header.bottom() <= nav.top());
-    let mut previous = None::<gpui::Bounds<gpui::Pixels>>;
-    for section in ["General", "Soul", "Memory"] {
-        let row = visual
-            .debug_bounds(Box::leak(
-                format!("pilot-settings-{section}").into_boxed_str(),
-            ))
-            .unwrap();
-        assert_eq!(row.size.height, px(32.));
-        if let Some(previous) = previous {
-            assert_eq!(row.top() - previous.bottom(), px(2.));
-        }
-        previous = Some(row);
-    }
-    // General is the board's cards, not a big centred avatar.
-    assert!(visual.debug_bounds("pilot-look").is_none());
-    assert!(visual.debug_bounds("pilot-setup-identity").is_some());
-    // Back to chat closes it and brings the chat back.
-    let back = visual.debug_bounds("pilot-setup-back").unwrap();
-    visual.simulate_click(back.center(), Default::default());
-    visual.run_until_parked();
-    assert!(s.manager.read_with(visual, |m, _| m.settings.is_none()));
-    assert!(visual.debug_bounds("pilot-setup-header").is_none());
-    // The sliders button beside the tabs opens it again.
-    let open = visual.debug_bounds("pilot-setup").unwrap();
-    visual.simulate_click(open.center(), Default::default());
-    visual.run_until_parked();
-    assert!(
-        s.manager
-            .read_with(visual, |m, _| m.settings == Some(SettingsSection::General))
-    );
-    assert!(visual.debug_bounds("pilot-setup-header").is_some());
-}
-
-#[gpui::test]
 fn soul_reads_as_a_document_and_edits_on_demand(cx: &mut TestAppContext) {
     let s = setup(cx);
     cx.update(|cx| cx.set_reduce_motion(true));
@@ -577,181 +530,6 @@ fn soul_reads_as_a_document_and_edits_on_demand(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn setup_general_is_four_cards_in_the_boards_order(cx: &mut TestAppContext) {
-    let s = setup(cx);
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let visual = &mut gpui::VisualTestContext::from_window(s.window.into(), cx);
-    visual.simulate_resize(gpui::size(px(1440.), px(900.)));
-    visual.run_until_parked();
-    let nav = visual.debug_bounds("pilot-settings-navigation").unwrap();
-    let cards = [
-        "pilot-setup-identity",
-        "pilot-setup-model",
-        "pilot-setup-projects",
-        "pilot-setup-conversation",
-    ]
-    .map(|card| visual.debug_bounds(card).expect(card));
-    let [identity, model, projects, conversation] = cards;
-    // One column, 28px in from the section list and at most 760 - 2×28 wide.
-    assert_eq!(identity.left() - nav.right(), px(28.));
-    assert_eq!(identity.top() - nav.top(), px(20.));
-    assert_eq!(identity.size.width, px(704.));
-    for pair in cards.windows(2) {
-        assert_eq!(pair[1].left(), pair[0].left());
-        assert_eq!(pair[1].size.width, pair[0].size.width);
-        assert_eq!(
-            pair[1].top() - pair[0].bottom(),
-            px(16.),
-            "cards sit 16px apart"
-        );
-    }
-    // Identity: the name field above one tile per mascot, the Pilot's own lit.
-    let name = visual.debug_bounds("pilot-name-field").unwrap();
-    assert_eq!(name.size.height, px(34.));
-    assert_eq!(
-        name.left() - identity.left(),
-        px(17.),
-        "16px inside the card's border"
-    );
-    let mascots = visual.debug_bounds("pilot-mascots").unwrap();
-    assert_eq!(mascots.top() - name.bottom(), px(12.));
-    let mut previous = None::<gpui::Bounds<gpui::Pixels>>;
-    for mascot in gespan_core::project_appearance::MASCOTS {
-        let tile = visual
-            .debug_bounds(Box::leak(format!("pilot-mascot-{mascot}").into_boxed_str()))
-            .unwrap();
-        assert_eq!(tile.size, gpui::size(px(40.), px(40.)));
-        if let Some(previous) = previous {
-            assert_eq!(tile.left() - previous.right(), px(8.));
-            assert_eq!(tile.top(), previous.top());
-        }
-        previous = Some(tile);
-    }
-    assert!(identity.bottom() > mascots.bottom());
-    // Model and permissions: both pickers on the right edge, the same height.
-    let picker = visual.debug_bounds("pilot-settings-model").unwrap();
-    let access = visual.debug_bounds("pilot-settings-access").unwrap();
-    assert!(model.contains(&picker.center()) && model.contains(&access.center()));
-    assert_eq!(picker.size.height, px(30.));
-    assert_eq!(access.size.height, px(30.));
-    assert_eq!(model.right() - picker.right(), px(17.));
-    assert_eq!(model.right() - access.right(), px(17.));
-    assert!(access.top() > picker.bottom());
-    // Projects: the Pilot's project, then Add project below it.
-    let project = visual.debug_bounds("pilot-project-0").unwrap();
-    let add = visual.debug_bounds("pilot-add-project").unwrap();
-    assert!(projects.contains(&project.center()) && projects.contains(&add.center()));
-    assert_eq!(add.top(), project.bottom());
-    // Conversation: the red Reset on the right.
-    let reset = visual.debug_bounds("pilot-reset").unwrap();
-    assert!(conversation.contains(&reset.center()));
-    assert_eq!(reset.size.height, px(28.));
-    assert_eq!(conversation.right() - reset.right(), px(17.));
-    // The header names the project it works in.
-    let header = visual.debug_bounds("pilot-setup-header").unwrap();
-    let tag = visual.debug_bounds("pilot-setup-project").unwrap();
-    assert!(header.contains(&tag.center()));
-    assert_eq!(tag.size.height, px(20.));
-}
-
-#[gpui::test]
-fn setup_takes_the_full_width_and_back_to_chat_brings_the_panel_back(cx: &mut TestAppContext) {
-    let s = setup(cx);
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let visual = &mut gpui::VisualTestContext::from_window(s.window.into(), cx);
-    visual.simulate_resize(gpui::size(px(1440.), px(900.)));
-    visual.run_until_parked();
-    // A new Pilot opens on Setup: no Pipeline tabs or ask box beside it.
-    assert!(s.manager.read_with(visual, |m, _| m.setup_open()));
-    assert!(visual.debug_bounds("right-panel-frame").is_none());
-    assert!(visual.debug_bounds("pilot-overview-header").is_none());
-    // Setup runs to the card's edge, inside the window's 8px inset.
-    let page = visual.debug_bounds("pilot-setup").unwrap();
-    assert!(page.right() >= px(1440. - 8.), "{page:?}");
-    let full = page.size.width;
-    // Back to chat restores the panel, and its tabs.
-    let back = visual.debug_bounds("pilot-setup-back").unwrap();
-    visual.simulate_click(back.center(), Default::default());
-    visual.run_until_parked();
-    assert!(!s.manager.read_with(visual, |m, _| m.setup_open()));
-    let panel = visual
-        .debug_bounds("right-panel-frame")
-        .expect("Back to chat brings the panel back");
-    assert!(visual.debug_bounds("pilot-overview-header").is_some());
-    // With the panel back, the chat column ends where the panel begins.
-    assert!(panel.left() < page.right() && panel.size.width < full);
-    // The panel's Setup button hides it again; the panel stays open by
-    // preference, so it is not closed for good.
-    let open = visual.debug_bounds("pilot-setup").unwrap();
-    visual.simulate_click(open.center(), Default::default());
-    visual.run_until_parked();
-    assert!(visual.debug_bounds("right-panel-frame").is_none());
-    assert!(
-        s.window
-            .read_with(visual, |shell, _| shell.workspace.right_panel_open)
-            .unwrap()
-    );
-    visual.simulate_keystrokes("escape");
-    visual.run_until_parked();
-    assert!(visual.debug_bounds("right-panel-frame").is_some());
-    // Anything sent to the panel (a tab, a card's document) leaves Setup,
-    // so it never lands in a hidden panel.
-    let open = visual.debug_bounds("pilot-setup").unwrap();
-    visual.simulate_click(open.center(), Default::default());
-    visual.run_until_parked();
-    assert!(visual.debug_bounds("right-panel-frame").is_none());
-    s.manager
-        .update(visual, |m, cx| m.select_overview(OverviewTab::Docs, cx));
-    visual.run_until_parked();
-    assert!(!s.manager.read_with(visual, |m, _| m.setup_open()));
-    assert!(visual.debug_bounds("right-panel-frame").is_some());
-}
-
-#[gpui::test]
-fn picking_a_mascot_in_identity_saves_it(cx: &mut TestAppContext) {
-    let s = setup(cx);
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let visual = &mut gpui::VisualTestContext::from_window(s.window.into(), cx);
-    visual.simulate_resize(gpui::size(px(1440.), px(900.)));
-    visual.run_until_parked();
-    let before = s
-        .manager
-        .read_with(visual, |m, _| m.current().unwrap().mascot.clone());
-    let pick = gespan_core::project_appearance::MASCOTS
-        .into_iter()
-        .find(|m| *m != before)
-        .unwrap();
-    let tile = visual
-        .debug_bounds(Box::leak(format!("pilot-mascot-{pick}").into_boxed_str()))
-        .unwrap();
-    visual.simulate_click(tile.center(), Default::default());
-    visual.run_until_parked();
-    assert_eq!(
-        s.manager
-            .read_with(visual, |m, _| m.current().unwrap().mascot.clone()),
-        pick
-    );
-    let roster = Roster::load(&locked(&s.store).unwrap()).unwrap();
-    assert_eq!(
-        roster.get(&s.id).unwrap().mascot,
-        pick,
-        "saved, not just shown"
-    );
-    // Picking the same one again changes nothing; Setup stays open.
-    visual.simulate_click(tile.center(), Default::default());
-    visual.run_until_parked();
-    assert!(s.manager.read_with(visual, |m, _| m.setup_open()));
-    assert_eq!(
-        Roster::load(&locked(&s.store).unwrap())
-            .unwrap()
-            .get(&s.id)
-            .unwrap()
-            .mascot,
-        pick
-    );
-}
-
-#[gpui::test]
 fn memory_lists_memory_md_and_each_topic_note(cx: &mut TestAppContext) {
     let s = setup(cx);
     cx.update(|cx| cx.set_reduce_motion(true));
@@ -789,12 +567,12 @@ fn memory_lists_memory_md_and_each_topic_note(cx: &mut TestAppContext) {
         m.reload_files(&s.id.clone(), cx);
     });
     visual.run_until_parked();
-    // A 240px list beside the section nav: MEMORY.md first, then the topics
+    // A 240px list under the title row: MEMORY.md first, then the topics
     // by name, each with the first line of what it holds.
-    let nav = visual.debug_bounds("pilot-settings-navigation").unwrap();
+    let title = visual.debug_bounds("pilot-settings-title").unwrap();
     let list = visual.debug_bounds("pilot-memory-files").unwrap();
     assert_eq!(list.size.width, px(240.));
-    assert_eq!(list.left(), nav.right());
+    assert!(list.top() > title.bottom());
     let names = s.manager.read_with(visual, |m, _| {
         m.memory_topics
             .iter()
@@ -1646,16 +1424,15 @@ fn details_tabs_head_the_panel_and_the_corner_keeps_only_the_toggle(cx: &mut Tes
         assert_eq!(header.top(), panel.top(), "boxy {boxy}");
         let clear = head.right() <= panel.left() + px(0.5);
         assert!(clear || header.top() >= head.bottom() - px(0.5), "{head:?}");
-        // The board's row: 12px in, a 28px segmented row (plus its frame)
-        // and the 30px Setup button. No pilot-name row above it.
-        assert_eq!(header.size.height, px(12. + 36.));
+        // The board's `.shead`: as tall as the page head, the tabs ending
+        // in Settings. No pilot-name row above it.
+        assert_eq!(header.size.height, px(48.));
         assert!(header.left() >= panel.left() && header.right() <= panel.right() + px(0.5));
         assert!(header.contains(&tabs.center()), "{tabs:?} in {header:?}");
-        let setup = visual.debug_bounds("pilot-setup").unwrap();
-        assert!(header.contains(&setup.center()));
-        assert_eq!(setup.size.width, px(30.));
-        // 12px in, inside the panel's 1px edge.
-        assert!((tabs.left() - panel.left() - px(12.)).abs() <= px(1.));
+        let setup = visual.debug_bounds("pilot-overview-tab-Settings").unwrap();
+        assert!(tabs.contains(&setup.center()));
+        // 10px in, inside the panel's 1px edge.
+        assert!((tabs.left() - panel.left() - px(10.)).abs() <= px(1.));
         // The page head keeps search, more and the toggle alone.
         assert!(visual.debug_bounds("titlebar-file-search").is_none());
         assert!(visual.debug_bounds("titlebar-open-in-editor").is_none());
@@ -1755,12 +1532,12 @@ fn pilot_details_resize_from_their_edge_and_closed_panels_keep_the_corner(cx: &m
             .unwrap();
         visual.run_until_parked();
         let panel = visual.debug_bounds("right-panel-frame").unwrap();
-        let setup = visual.debug_bounds("pilot-setup").unwrap();
+        let setup = visual.debug_bounds("pilot-overview-tab-Settings").unwrap();
         assert!(
             setup.right() <= panel.right(),
-            "at {width}px Setup fits its panel: {setup:?} in {panel:?}"
+            "at {width}px Settings fits its panel: {setup:?} in {panel:?}"
         );
-        // However narrow, no tab runs under the next one or under Setup.
+        // However narrow, no tab runs under the next one or under Settings.
         let tabs: Vec<_> = ["Pipeline", "History", "Docs", "Schedule"]
             .into_iter()
             .map(|label| {
@@ -4967,7 +4744,7 @@ mod roadmap {
             })
             .unwrap();
         visual.run_until_parked();
-        // Pipeline / History / Docs / Schedule, left to right, then Setup.
+        // Pipeline / History / Docs / Schedule, left to right, then Settings.
         let tab = |label: &str, v: &mut gpui::VisualTestContext| {
             let selector: &'static str =
                 Box::leak(format!("pilot-overview-tab-{label}").into_boxed_str());
@@ -4985,8 +4762,8 @@ mod roadmap {
             );
             assert_eq!(pair[0].top(), pair[1].top());
         }
-        let setup = visual.debug_bounds("pilot-setup").unwrap();
-        assert!(bounds[3].right() <= setup.left(), "Setup follows the tabs");
+        let setup = visual.debug_bounds("pilot-overview-tab-Settings").unwrap();
+        assert!(bounds[3].right() <= setup.left(), "Settings is last");
         // A Pilot opens on its Pipeline.
         assert!(
             s.manager
@@ -6095,7 +5872,7 @@ mod roadmap {
     }
 
     #[gpui::test]
-    fn a_parallel_pipeline_draws_its_branches_side_by_side(cx: &mut TestAppContext) {
+    fn a_parallel_pipeline_is_a_timeline_with_its_branches_as_chips(cx: &mut TestAppContext) {
         let s = setup(cx);
         let visual = &mut roadmap_visual(&s, cx);
         save_parallel_flow(&s, visual);
@@ -6113,23 +5890,27 @@ mod roadmap {
             step_bounds(visual, "win"),
             step_bounds(visual, "ship"),
         );
-        // The branches share a row between the steps before and after.
+        // One line per step, top to bottom, starting at the same edge; the
+        // branches are chips side by side on their step's line.
+        assert_eq!(plan.left(), ship.left());
         assert_eq!(mac.top(), win.top());
         assert!(mac.right() < win.left(), "side by side");
-        assert_eq!(mac.size.width, win.size.width, "equal columns");
+        assert!(mac.left() >= plan.left(), "under their step's name");
         assert!(plan.bottom() < mac.top() && win.bottom() < ship.top());
-        // A step on its own row is the board's 220px, centred over the
-        // branches; together the branches span the row.
-        assert_eq!(plan.size.width, px(220.));
-        let centre = |b: gpui::Bounds<gpui::Pixels>| b.left() + b.size.width / 2.;
-        let row_centre = (mac.left() + win.right()) / 2.;
-        assert!((centre(plan) - row_centre).abs() < px(1.));
-        assert!((centre(ship) - row_centre).abs() < px(1.));
-        assert!(plan.size.width < win.right() - mac.left());
-        // A failed branch runs again up to twice, and the graph says so.
+        assert_eq!(mac.size.height, px(22.));
+        assert!(mac.size.width < plan.size.width, "a chip, not a card");
+        // A failed branch runs again up to twice, and the timeline says so.
         assert!(visual.debug_bounds("pipeline-retries").is_some());
-        // Nothing has run: there is no run card.
+        // Nothing has run: there is no run header.
         assert!(visual.debug_bounds("pilot-roadmap-run-card").is_none());
+        assert!(visual.debug_bounds("pilot-roadmap-run-bar").is_none());
+        // A chip selects its branch, as a step's line does.
+        visual.simulate_click(win.center(), Default::default());
+        visual.run_until_parked();
+        assert_eq!(
+            graph.read_with(visual, |g, _| g.selected().map(str::to_owned)),
+            Some("win".into())
+        );
     }
 
     #[gpui::test]
@@ -6237,6 +6018,14 @@ mod roadmap {
         };
         assert_eq!(status("plan", visual), CardStatus::Done);
         assert_eq!(status("mac", visual), CardStatus::Running);
+        // One bar segment per row: plan done, the branches running, ship
+        // not yet.
+        use crate::glass::Tone;
+        assert_eq!(
+            graph.read_with(visual, |g, _| g.row_tones()),
+            [Tone::Ok, Tone::Running, Tone::Muted]
+        );
+        assert!(visual.debug_bounds("pilot-roadmap-run-bar").is_some());
         assert_eq!(
             status("ship", visual),
             CardStatus::Next,

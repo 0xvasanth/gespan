@@ -74,6 +74,31 @@ impl Shell {
             .as_ref()
             .is_some_and(|m| m.read(cx).setup_open())
     }
+    /// The page head's words after Pilot `id`'s name.
+    pub(crate) fn pilot_head_sub(&self, id: &str, cx: &App) -> Option<SharedString> {
+        self.pilots.as_ref()?.read(cx).page_head_sub(id, cx)
+    }
+    /// While a Pilot's Settings is open the page head's tools give way to
+    /// one close, back to its chat.
+    pub(super) fn pilot_settings_close(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pilots = self.pilots.clone().filter(|m| m.read(cx).setup_open())?;
+        Some(
+            div()
+                .flex_shrink_0()
+                .p(px(2.))
+                .rounded(px(10.))
+                .bg(content(0.04))
+                .child(
+                    icon_button("pilot-setup-back", "Back to chat", "close")
+                        .debug_selector(|| "pilot-setup-back".into())
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |_, _, cx| {
+                            pilots.update(cx, |m, cx| m.close_setup(cx));
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
     pub(super) fn pilot_active(&self, cx: &App) -> bool {
         self.pilots
             .as_ref()

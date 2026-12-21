@@ -515,9 +515,6 @@ impl Input {
     pub(crate) fn set_font_size(&mut self, size: f32) {
         self.font_size = size;
     }
-    pub(crate) fn set_centered(&mut self, centered: bool) {
-        self.centered = centered;
-    }
     /// The empty field's height; it grows with its text from there. Lower
     /// than the default two lines makes a one-line field.
     pub(crate) fn set_min_height(&mut self, height: f32) {

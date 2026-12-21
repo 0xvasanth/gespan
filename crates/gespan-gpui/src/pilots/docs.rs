@@ -1,10 +1,11 @@
 //! The Pilot's Docs tab, as the board draws it: what the Pilot wrote, its
 //! pinned documents (like the SOP) on top, then this run's (drafts while
 //! the run is going), then everything earlier, newest first.
+use super::list_row::{Frame, ListRow, Wash, ink};
 use super::panels::{Route, empty_state, matches_query};
 use super::*;
 use gespan_core::flow::{FlowRun, FlowState, FlowVisit};
-use gpui::{FontWeight, Hsla};
+use gpui::FontWeight;
 
 /// One row: a document and the line under its title.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +25,8 @@ pub(super) enum Badge {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct DocGroup {
     pub label: &'static str,
+    /// Pinned rows sit on a faint wash.
+    pub pinned: bool,
     pub rows: Vec<DocRow>,
 }
 
@@ -98,19 +101,19 @@ pub(super) fn doc_groups(
             });
         }
     }
-    [("Pinned", pinned), ("This run", this), ("Earlier", earlier)]
-        .into_iter()
-        .filter(|(_, rows)| !rows.is_empty())
-        .map(|(label, rows)| DocGroup { label, rows })
-        .collect()
-}
-
-fn ink(light_alpha: f32, dark: u32) -> Hsla {
-    if crate::theme::is_light() {
-        content(light_alpha)
-    } else {
-        rgb(dark).into()
-    }
+    [
+        ("Pinned", true, pinned),
+        ("This run", false, this),
+        ("Earlier", false, earlier),
+    ]
+    .into_iter()
+    .filter(|(_, _, rows)| !rows.is_empty())
+    .map(|(label, pinned, rows)| DocGroup {
+        label,
+        pinned,
+        rows,
+    })
+    .collect()
 }
 
 /// The board's `.mini` pill; a draft's word is yellow.
@@ -135,7 +138,6 @@ fn badge(label: String, kind: Badge) -> AnyElement {
 }
 
 impl Pilots {
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn document_list(&mut self, pilot: &Pilot, cx: &mut Context<Self>) -> AnyElement {
         // This run's documents need the Pilot's runs, which History loads.
         self.shown_history(&pilot.id, cx);
@@ -222,6 +224,7 @@ impl Pilots {
                     })
                     .children(groups.into_iter().map(|group| {
                         let label = group.label;
+                        let pinned = group.pinned;
                         div()
                             .debug_selector(move || format!("pilot-docs-group-{label}"))
                             .flex()
@@ -234,60 +237,30 @@ impl Pilots {
                                     .text_size(px(11.))
                                     .line_height(px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(ink(0.55, 0x8a8a8a))
-                                    .child(label.to_uppercase()),
+                                    .text_color(ink(0.5, 0x7a7a7a))
+                                    .child(label),
                             )
                             .children(group.rows.into_iter().map(|row| {
                                 let id = row.id.clone();
                                 let on = selected.as_deref() == Some(row.id.as_str());
-                                let selector = format!("pilot-document-{}", row.id);
-                                div()
-                                    .id(SharedString::from(selector.clone()))
-                                    .debug_selector(move || selector.clone())
-                                    .role(Role::Button)
-                                    .aria_label(SharedString::from(format!(
-                                        "Open document {}",
-                                        row.title
-                                    )))
-                                    .cursor_pointer()
-                                    .flex()
-                                    .items_start()
-                                    .gap(px(10.))
-                                    .p(px(10.))
-                                    .rounded(px(10.))
-                                    .when(on, |d| d.bg(content(0.10)))
-                                    .when(!on, |d| d.hover(|s| s.bg(content(0.06))))
-                                    .child(
-                                        div()
-                                            .pt(px(1.))
-                                            .child(icon("doc-page", 15.).text_color(rgb(0xa5b4fc))),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .flex()
-                                            .flex_col()
-                                            .gap(px(3.))
-                                            .child(
-                                                div()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .text_size(px(13.))
-                                                    .line_height(px(18.))
-                                                    .text_color(content(0.92))
-                                                    .child(row.title),
-                                            )
-                                            .child(
-                                                div()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .text_size(px(11.5))
-                                                    .line_height(px(16.))
-                                                    .text_color(ink(0.55, 0x8a8a8a))
-                                                    .child(row.detail),
-                                            ),
-                                    )
+                                let aria = format!("Open document {}", row.title);
+                                let wash = match (on, pinned) {
+                                    (true, _) => Wash::Selected,
+                                    (false, true) => Wash::Pinned,
+                                    (false, false) => Wash::Plain,
+                                };
+                                ListRow {
+                                    title: row.title.into(),
+                                    detail: row.detail.into(),
+                                    icon: Some("doc-page"),
+                                    wash,
+                                    frame: Frame::Free,
+                                }
+                                .render(
+                                    SharedString::from(format!("pilot-document-{}", row.id)),
+                                    format!("pilot-document-{}", row.id),
+                                    aria,
+                                )
                                     .children(row.badge.map(|(label, kind)| badge(label, kind)))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.open_document(&id, cx);

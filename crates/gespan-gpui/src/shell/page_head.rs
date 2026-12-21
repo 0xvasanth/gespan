@@ -149,7 +149,7 @@ impl Shell {
                     .as_ref()
                     .and_then(|m| m.read(cx).roster.get(id).map(|p| p.label()))
                     .unwrap_or_else(|| "Pilot".into());
-                (label.into(), None)
+                (label.into(), self.pilot_head_sub(id, cx))
             }
             Here::Chat(id) => {
                 let status = self.tab_status(*id, cx);
@@ -239,6 +239,11 @@ impl Shell {
 
     /// Search and the page's menu, in one quiet group.
     fn page_head_tools(&self, here: &Here, cx: &mut Context<Self>) -> AnyElement {
+        if let Here::Pilot(_) = here
+            && let Some(close) = self.pilot_settings_close(cx)
+        {
+            return close;
+        }
         // The menu the panel's tab had: pin, the closes, archive and delete.
         let target = match here {
             Here::Chat(_) | Here::Page(_) | Here::Pilot(_) => self

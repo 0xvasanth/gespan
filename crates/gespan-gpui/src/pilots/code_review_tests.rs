@@ -470,3 +470,44 @@ fn a_review_opens_inside_its_reviewers_page(cx: &mut TestAppContext) {
         assert_eq!(m.active.as_deref(), Some(reviewer.as_str()));
     });
 }
+
+#[gpui::test]
+fn reviews_in_queue_sit_over_the_finished_ones(cx: &mut TestAppContext) {
+    let s = setup(cx);
+    let reviewer = reviewer(&s, cx);
+    let visual = &mut gpui::VisualTestContext::from_window(s.window.into(), cx);
+    let run = |title: &str, status: &str| super::code_review::ReviewRunRow {
+        title: title.into(),
+        status: status.into(),
+        at: 20,
+        session: None,
+        native: None,
+    };
+    // Newest first, as the Shell reads them: a finished run between two
+    // still going.
+    let runs = vec![
+        run("Title bar tabs (#563)", "running"),
+        run("Seen-state (#562)", "succeeded"),
+        run("Fold bot PRs (#566)", "queued"),
+    ];
+    s.manager.update_in(visual, |m, window, cx| {
+        m.set_review_runs(HashMap::from([(REPO.to_string(), runs)]), cx);
+        m.open(&reviewer, window, cx);
+        m.select_overview(OverviewTab::Reviews, cx);
+    });
+    visual.run_until_parked();
+    visual.refresh().unwrap();
+    let top = |visual: &mut gpui::VisualTestContext, ix: usize| {
+        let selector: &'static str = format!("pilot-review-run-{ix}").leak();
+        visual.debug_bounds(selector).expect("drawn").top()
+    };
+    let (running, done, queued) = (top(visual, 0), top(visual, 1), top(visual, 2));
+    // Both runs still going lead, in their order; the finished one follows,
+    // past the queue card's end and its own card's head.
+    assert!(running < queued, "{running:?} {queued:?}");
+    let queued_end = visual.debug_bounds("pilot-review-run-2").unwrap().bottom();
+    assert!(
+        done - queued_end >= gpui::px(crate::settings::quiet::HEAD_HEIGHT),
+        "the finished run is in a card of its own: {queued_end:?} {done:?}"
+    );
+}
