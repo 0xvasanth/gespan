@@ -1,0 +1,59 @@
+crates/gespan-gpui/src/my_tasks/arming.rs
+  s_33dec2f9a6ffd1::t_b9c52f70c42e3e 1-13,15-27,41-64,66-72,75,79-125,127-135,137-148,150-209
+  s_33dec2f9a6ffd1::t_8901f392eb7037 14,28-40,65,73-74,76-78,126,136,149
+crates/gespan-gpui/src/inbox/home_counts.rs
+  s_33dec2f9a6ffd1::t_5603f8e504c081 1-140
+crates/gespan-gpui/src/home/figures.rs
+  s_33dec2f9a6ffd1::t_9903ee81bba987 1-50,52-55,57-61,63-119,121-177,179-180,182,186-197,199-240
+  s_33dec2f9a6ffd1::t_2177ceef4608bb 51,56,62,120,178,181,183-185,198
+crates/gespan-gpui/src/conversation/overview.rs
+  s_33dec2f9a6ffd1::t_8893724e880984 325
+crates/gespan-gpui/src/home.rs
+  s_33dec2f9a6ffd1::t_f552094572d549 37,42-45,167-168,179-181,204,244-245,249,253,268,271,273,282
+crates/gespan-gpui/src/home/by_project.rs
+  s_33dec2f9a6ffd1::t_72555641dc7dea 43,49,173-185,215-218,222-230,232-241,272-280,291-319
+crates/gespan-gpui/src/home/model.rs
+  s_33dec2f9a6ffd1::t_fb6a71d8cc691e 92-100,111-112,158-174,292,301,303
+crates/gespan-gpui/src/home/panels.rs
+  s_33dec2f9a6ffd1::t_d0bd733a4b5e11 503
+crates/gespan-gpui/src/home/tests.rs
+  s_33dec2f9a6ffd1::t_1b8711d31d1be0 181,212-215,217-218
+crates/gespan-gpui/src/inbox.rs
+  s_33dec2f9a6ffd1::t_2afbfb19d90692 13
+crates/gespan-gpui/src/my_tasks.rs
+  s_33dec2f9a6ffd1::t_c8cd999ad9c61d 17,25,170-171,221-222,246,280,321-322,325,345-352,355,358-369,371-372,378-400,418,443-446
+crates/gespan-gpui/src/my_tasks/answers.rs
+  s_33dec2f9a6ffd1::t_98ef00e2c44fd4 328-329,350-353
+crates/gespan-gpui/src/my_tasks/list.rs
+  s_33dec2f9a6ffd1::t_12eb84d52fef4f 328-334,350-358,453-456
+crates/gespan-gpui/src/my_tasks/tests.rs
+  s_33dec2f9a6ffd1::t_6c6e4d3acbc267 946-971
+crates/gespan-gpui/src/shell/home.rs
+  s_33dec2f9a6ffd1::t_d18f5c21a10876 111,125,152-160
+crates/gespan-gpui/src/shell/home_tests.rs
+  s_33dec2f9a6ffd1::t_40a03bc5bfac6b 481-651
+crates/gespan-gpui/src/shell/my_tasks.rs
+  s_33dec2f9a6ffd1::t_0b292a83b6e6f4 43-54
+crates/gespan-gpui/src/shell/my_tasks_tests.rs
+  s_33dec2f9a6ffd1::t_3d681d918978e9 381,700-701,1642
+crates/gespan-gpui/src/theme.rs
+  s_33dec2f9a6ffd1::t_53aaead27d57ba 511-516,746,1020
+loq.toml
+  s_33dec2f9a6ffd1::t_58d3acd9d30a0d 401
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "853b75829730812defa51f296a624d8f81ea651c",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
