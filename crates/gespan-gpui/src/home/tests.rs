@@ -178,7 +178,7 @@ fn tile_lines_break_down_tasks_agents_and_the_inbox() {
         unread: 0,
         review,
         blocked,
-        reviews: Vec::new(),
+        ..InboxCounts::default()
     };
     assert_eq!(
         inbox_line(Some(&inbox(3, 2, 8))),
@@ -209,9 +209,13 @@ fn the_timeline_holds_todays_runs_tasks_and_reviews_newest_first() {
     bad.error = Some("tests timed out\nmore detail".into());
     let yesterday = run("old", "succeeded", today - HOUR);
     let live = run("live", "running", now - HOUR);
+    let facts = |name: &str| AutomationFacts {
+        name: name.into(),
+        owner: RunOwner::Folder("/w/app".into()),
+    };
     let names = HashMap::from([
-        ("auto-fix".to_owned(), "Auto-fix langfuse".to_owned()),
-        ("socket".to_owned(), "Auto-fix Socket".to_owned()),
+        ("auto-fix".to_owned(), facts("Auto-fix langfuse")),
+        ("socket".to_owned(), facts("Auto-fix Socket")),
     ]);
     let data = Data {
         waiting: vec![

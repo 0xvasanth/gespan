@@ -14,6 +14,7 @@ use gpui::{
 };
 
 mod answers;
+mod arming;
 mod card;
 mod decision;
 mod filter;
@@ -21,6 +22,7 @@ mod history;
 mod list;
 mod pane;
 mod past;
+pub(crate) use arming::ARMING;
 pub(crate) use past::{Tab, Writing};
 pub(crate) mod record;
 
@@ -165,7 +167,8 @@ pub(crate) struct MyTasks {
     /// The detail pane's selectable text.
     pub(crate) text: crate::selectable::SelectionScope,
     tasks: Vec<TaskItem>,
-    selected: Option<String>,
+    /// The task on the card, and whether the queue moved it there.
+    selected: arming::Selection,
     now_ms: u64,
     focus: FocusHandle,
     pub(crate) search: Entity<Input>,
@@ -215,6 +218,8 @@ pub(crate) struct MyTasks {
     queue_state: gpui::ListState,
     /// The page's width when last laid out: narrow panes fold the top bar.
     page_bounds: AnchorSlot,
+    /// Each open project's folder and colour, as the sidebar paints it.
+    project_colors: Vec<(String, u32)>,
     /// How many times the page has rendered, for the redraw tests.
     #[cfg(test)]
     pub(crate) renders: usize,
@@ -238,7 +243,7 @@ impl MyTasks {
         Self {
             text: crate::selectable::SelectionScope::new(cx),
             tasks: Vec::new(),
-            selected: None,
+            selected: arming::Selection::default(),
             now_ms: 0,
             focus: cx.focus_handle(),
             search,
@@ -272,6 +277,7 @@ impl MyTasks {
             queue_selected: None,
             queue_state: gpui::ListState::new(0, gpui::ListAlignment::Top, gpui::px(400.)),
             page_bounds: AnchorSlot::default(),
+            project_colors: Vec::new(),
             #[cfg(test)]
             renders: 0,
             _search_changed,
@@ -312,19 +318,17 @@ impl MyTasks {
         if tasks == self.tasks && !shown_waits_changed(self.now_ms, now_ms) {
             return;
         }
-        let before = self.selected.clone();
-        let was = self
-            .selected
+        let before = self.selected.key().cloned();
+        let was = before
             .as_ref()
             .and_then(|key| self.tasks.iter().position(|t| &t.key == key));
-        self.selected = match &self.selected {
+        let next = match &before {
             Some(key) if tasks.iter().any(|t| &t.key == key) => Some(key.clone()),
             _ => was
                 .or(Some(0))
                 .and_then(|at| tasks.get(at.min(tasks.len().saturating_sub(1))))
                 .map(|t| t.key.clone()),
         };
-        let moved = self.selected != before;
         let gone: Vec<String> = self
             .tasks
             .iter()
@@ -338,28 +342,60 @@ impl MyTasks {
             self.offer_from(&gone, cx);
         }
         self.now_ms = now_ms;
-        if moved {
-            self.selection_changed(cx);
+        // The queue, not the user, moves the card here, so the keys wait
+        // until the new task has been on screen a moment.
+        let now = cx.background_executor().now();
+        self.selected.queue_to(next, now);
+        if let Some(first) = self.replacement(cx) {
+            self.selected.queue_to(first, now);
         }
-        self.sync_selection(cx);
-    }
-
-    /// Keeps the card on a task the list shows: when the filter or search
-    /// hides the selected one, the first shown task takes its place, with a
-    /// fresh note.
-    fn sync_selection(&mut self, cx: &mut Context<Self>) {
-        let first = {
-            let shown = self.visible(cx);
-            let kept = shown.iter().any(|t| Some(&t.key) == self.selected.as_ref());
-            (!kept).then(|| shown.first().map(|t| t.key.clone()))
-        };
-        if let Some(first) = first
-            && first != self.selected
-        {
-            self.selected = first;
+        if self.selected.key() != before.as_ref() {
             self.selection_changed(cx);
         }
         cx.notify();
+    }
+
+    /// The task to put on the card when the filter or search hides the
+    /// selected one: the first shown, or none.
+    fn replacement(&self, cx: &gpui::App) -> Option<Option<String>> {
+        let shown = self.visible(cx);
+        let kept = shown.iter().any(|t| Some(&t.key) == self.selected.key());
+        let first = shown.first().map(|t| t.key.clone());
+        (!kept && first.as_ref() != self.selected.key()).then_some(first)
+    }
+
+    /// Keeps the card on a task the list shows after the user changed the
+    /// filter or search: the first shown task takes its place, with a fresh
+    /// note.
+    fn sync_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(first) = self.replacement(cx) {
+            self.selected.choose(first);
+            self.selection_changed(cx);
+        }
+        cx.notify();
+    }
+
+    /// The open projects' colours, from the shell's project appearances.
+    pub(crate) fn set_project_colors(
+        &mut self,
+        colors: Vec<(String, u32)>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.project_colors != colors {
+            self.project_colors = colors;
+            cx.notify();
+        }
+    }
+
+    /// The colour of the open project holding `project` (the closest, when
+    /// projects nest); `None` for a repository, your preferences or a
+    /// folder outside every open project.
+    pub(crate) fn project_color(&self, project: &str) -> Option<u32> {
+        self.project_colors
+            .iter()
+            .filter(|(path, _)| gespan_core::files::is_equal_or_inside(project, path))
+            .max_by_key(|(path, _)| path.len())
+            .map(|(_, color)| *color)
     }
 
     /// Every task waiting now, for Home and tests.
@@ -379,7 +415,7 @@ impl MyTasks {
     }
 
     fn selected_in<'a>(&'a self, shown: &[&'a TaskItem]) -> Option<&'a TaskItem> {
-        let key = self.selected.as_ref();
+        let key = self.selected.key();
         shown
             .iter()
             .find(|t| Some(&t.key) == key)
@@ -404,8 +440,10 @@ impl MyTasks {
     }
 
     pub(crate) fn select(&mut self, key: &str, cx: &mut Context<Self>) {
-        if self.tasks.iter().any(|t| t.key == key) && self.selected.as_deref() != Some(key) {
-            self.selected = Some(key.into());
+        if self.tasks.iter().any(|t| t.key == key)
+            && self.selected.key().map(String::as_str) != Some(key)
+        {
+            self.selected.choose(Some(key.into()));
             self.selection_changed(cx);
             cx.notify();
         }

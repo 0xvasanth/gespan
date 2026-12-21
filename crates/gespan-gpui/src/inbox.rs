@@ -10,6 +10,7 @@ mod diff;
 mod document;
 mod git_list;
 mod git_settings;
+mod home_counts;
 pub(crate) use git_settings::GitSettings;
 #[cfg(test)]
 mod git_tests;
@@ -807,39 +808,6 @@ impl Inbox {
         self.snapshot.items = items;
         self.save();
         cx.notify();
-    }
-    /// Home's Inbox tile and timeline: what the last load holds. `None`
-    /// while the first load is still running.
-    pub(crate) fn home_counts(&self) -> Option<crate::home::InboxCounts> {
-        if self.loading && self.snapshot.items.is_empty() {
-            return None;
-        }
-        let items: Vec<&Item> = self
-            .snapshot
-            .items
-            .iter()
-            .filter(|item| queue::listed(item))
-            .collect();
-        let asked = |item: &&&Item| queue::review_requested_from_me(item) && !queue::is_mine(item);
-        Some(crate::home::InboxCounts {
-            total: items.len(),
-            unread: self.unread_count(),
-            review: items.iter().filter(asked).count(),
-            blocked: items
-                .iter()
-                .filter(|item| {
-                    queue::is_mine(item) && queue::waiting(item).group == queue::Group::You
-                })
-                .count(),
-            reviews: items
-                .iter()
-                .filter(asked)
-                .filter_map(|item| {
-                    let at = chrono::DateTime::parse_from_rfc3339(&item.updated_at).ok()?;
-                    Some((crate::home::item_reference(item), at.timestamp_millis()))
-                })
-                .collect(),
-        })
     }
     /// Unread pull requests in the lists the user sees, for the rail badge.
     pub(crate) fn unread_count(&self) -> usize {

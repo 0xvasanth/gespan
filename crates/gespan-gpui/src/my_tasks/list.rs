@@ -325,8 +325,13 @@ impl Section {
 /// click away on Answered.
 pub(super) const ANSWERED_TODAY_ROWS: usize = 5;
 
-/// The letter tile that leads a row: the project's first letter.
-pub(super) fn project_mark(project: &str) -> Div {
+/// A coloured project mark's letter: near-black, legible on every project colour.
+const MARK_INK: u32 = 0x06121f;
+
+/// The letter tile that leads a row: the project's first letter, on the
+/// project's colour as the sidebar paints it; on plain glass when the task
+/// belongs to no open project.
+pub(super) fn project_mark(project: &str, color: Option<u32>) -> Div {
     let name = super::project_display(project);
     let letter: String = name
         .chars()
@@ -340,12 +345,17 @@ pub(super) fn project_mark(project: &str) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .bg(glass::fill())
-        .border_1()
-        .border_color(glass::edge())
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(content(0.75))
+        .map(|d| match color {
+            // The mock's dark ink on the project colour.
+            Some(color) => d.bg(gpui::rgb(color)).text_color(gpui::rgb(MARK_INK)),
+            None => d
+                .bg(glass::fill())
+                .border_1()
+                .border_color(glass::edge())
+                .text_color(content(0.75)),
+        })
         .child(letter)
 }
 
@@ -440,7 +450,10 @@ impl MyTasks {
         let wait = self.now_ms.saturating_sub(task.since_ms);
         task_row(format!("my-tasks-row-{}", task.key), on)
             .aria_label(SharedString::from(task.headline.clone()))
-            .child(project_mark(&task.project))
+            .child(project_mark(
+                &task.project,
+                self.project_color(&task.project),
+            ))
             .child(
                 div()
                     .flex_1()

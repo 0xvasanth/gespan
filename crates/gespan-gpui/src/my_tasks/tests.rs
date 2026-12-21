@@ -943,3 +943,29 @@ fn the_pane_text_selects_and_copies_while_rows_still_select_on_click(cx: &mut Te
     click(cx, "my-tasks-row-b");
     assert_eq!(selected(window, cx).as_deref(), Some("b"));
 }
+
+#[gpui::test]
+fn a_row_wears_the_colour_of_the_closest_open_project(cx: &mut TestAppContext) {
+    let (window, mut visual) = page(cx);
+    window
+        .update(&mut visual, |view, _, cx| {
+            let colors = vec![("/w".into(), 0x111111), ("/w/gespan".into(), 0x459cf7)];
+            view.set_project_colors(colors, cx);
+        })
+        .unwrap();
+    let color = |project: &str| {
+        window
+            .read_with(&visual, |view, _| view.project_color(project))
+            .unwrap()
+    };
+    assert_eq!(
+        color("/w/gespan/.worktrees/home"),
+        Some(0x459cf7),
+        "a worktree"
+    );
+    assert_eq!(color("/w/notes"), Some(0x111111));
+    assert_eq!(color("/w/gespan-lane-a"), Some(0x111111), "not a sibling's");
+    for none in ["/tmp/scratch", past::PREFERENCES, "repo:github:acme/app"] {
+        assert_eq!(color(none), None, "{none} is no open project");
+    }
+}

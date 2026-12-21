@@ -112,16 +112,6 @@ pub(super) fn running_number() -> Hsla {
     }
 }
 
-/// A provider's swatch: its brand fill, else plain ink. A near-black brand
-/// tile (Cursor, Grok, OpenCode…) takes ink too, or it would vanish on the
-/// dark bar track.
-pub(crate) fn provider_color(provider: &str) -> Hsla {
-    provider_tile(provider)
-        .map(|(top, _)| top)
-        .filter(|top| top.l > 0.3)
-        .unwrap_or_else(|| content(0.9))
-}
-
 impl Home {
     pub(super) fn header(&self, now: i64, cx: &mut Context<Self>) -> AnyElement {
         let hour = Local
@@ -510,7 +500,7 @@ impl Home {
     }
 
     pub(super) fn today_panel(&self, now: i64) -> AnyElement {
-        let moments = timeline(&self.runs, &self.names, &self.data, day_start(now, 0));
+        let moments = timeline(&self.runs, &self.automations, &self.data, day_start(now, 0));
         glass::card()
             .debug_selector(|| "home-today".into())
             .overflow_hidden()

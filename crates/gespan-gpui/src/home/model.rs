@@ -89,6 +89,15 @@ pub(crate) struct InboxCounts {
     pub blocked: usize,
     /// Review requests with their last update, in milliseconds.
     pub reviews: Vec<(String, i64)>,
+    /// Each followed project's pull requests, by `files::path_key`.
+    pub projects: std::collections::BTreeMap<String, PrTally>,
+}
+
+/// A project's listed pull requests and how many fail their checks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PrTally {
+    pub open: usize,
+    pub failing: usize,
 }
 
 /// What the shell knows, handed over on every refresh.
@@ -99,6 +108,8 @@ pub(crate) struct Data {
     /// `None` until the Inbox has loaded.
     pub inbox: Option<InboxCounts>,
     pub projects: Vec<Project>,
+    /// Pilots are on, so a project without one offers "Set one up".
+    pub pilots_on: bool,
 }
 
 /// Runs in a range: every run started in it, and the finished ones by result.
@@ -144,11 +155,23 @@ pub(crate) fn day_start(now: i64, days_ago: usize) -> i64 {
 
 /// The runs started in `[since, ∞)`, counted by result.
 pub(crate) fn run_counts(runs: &[AutomationRun], since: i64) -> RunCounts {
-    let shown = runs.iter().filter(|run| run.created_at >= since);
-    RunCounts {
-        total: shown.clone().count(),
-        succeeded: shown.clone().filter(|r| r.status == "succeeded").count(),
-        failed: shown.filter(|r| r.status == "failed").count(),
+    let mut counts = RunCounts::default();
+    for run in runs.iter().filter(|run| run.created_at >= since) {
+        counts.add(run);
+    }
+    counts
+}
+
+impl RunCounts {
+    /// Counts one more run: always in the total, and by its result once it
+    /// has one.
+    pub(crate) fn add(&mut self, run: &AutomationRun) {
+        self.total += 1;
+        match run.status.as_str() {
+            "succeeded" => self.succeeded += 1,
+            "failed" => self.failed += 1,
+            _ => {}
+        }
     }
 }
 
@@ -266,7 +289,7 @@ pub(crate) fn inbox_line(inbox: Option<&InboxCounts>) -> String {
 /// and review requests that came in, all since `today_start`.
 pub(crate) fn timeline(
     runs: &[AutomationRun],
-    names: &HashMap<String, String>,
+    automations: &HashMap<String, AutomationFacts>,
     data: &Data,
     today_start: i64,
 ) -> Vec<Moment> {
@@ -275,10 +298,9 @@ pub(crate) fn timeline(
         let Some(at) = run.completed_at.filter(|at| *at >= today_start) else {
             continue;
         };
-        let name = names
+        let name = automations
             .get(&run.automation_id)
-            .cloned()
-            .unwrap_or_else(|| "An automation".into());
+            .map_or_else(|| "An automation".into(), |facts| facts.name.clone());
         let item = crate::runs::item_label(run.event_title.as_deref(), run.event_key.as_deref());
         let (tone, text) = match run.status.as_str() {
             "succeeded" => (

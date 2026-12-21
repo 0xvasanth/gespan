@@ -325,7 +325,8 @@ impl MyTasks {
     /// J and K step through the waiting tasks, a digit picks that answer,
     /// and Enter allows the selected tool request once, as its chip says.
     /// Only while the page itself has focus: typing in the search or a note
-    /// stays typing.
+    /// stays typing. Answers wait out [`arming::ARMING`] after the queue
+    /// moved the card (see [`arming::Selection`]).
     pub(super) fn key_down(
         &mut self,
         event: &gpui::KeyDownEvent,
@@ -346,6 +347,10 @@ impl MyTasks {
         let Some(task) = self.selected_in(&shown).cloned() else {
             return;
         };
+        let answers_now = matches!(key, PageKey::Enter | PageKey::Answer(_));
+        if answers_now && self.selected.arming(cx.background_executor().now()) {
+            return;
+        }
         match key {
             PageKey::Next => self.step(1, cx),
             PageKey::Previous => self.step(-1, cx),

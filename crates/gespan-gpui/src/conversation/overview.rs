@@ -322,7 +322,7 @@ fn row(row: Row) -> AnyElement {
                                     .h_full()
                                     .rounded_full()
                                     .w(relative(left as f32 / 100.))
-                                    .bg(crate::home::provider_color(usage.kind.id())),
+                                    .bg(crate::theme::provider_color(usage.kind.id())),
                             ),
                     )
                     .child(format!("{left:.0}% left")),

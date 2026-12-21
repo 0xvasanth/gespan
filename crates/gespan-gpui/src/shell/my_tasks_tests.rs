@@ -378,8 +378,7 @@ fn a_waiting_flow_run_is_a_task_even_with_flows_hidden(cx: &mut TestAppContext) 
         .unwrap();
 }
 
-/// Opens My tasks on the other session's requests, with a control channel the
-/// test reads.
+/// Opens My tasks on the other session's requests, with a control channel to read.
 fn waiting_page(
     window: WindowHandle<Shell>,
     visual: &mut VisualTestContext,
@@ -698,6 +697,8 @@ fn enter_on_the_page_allows_the_selected_request_once(cx: &mut TestAppContext) {
             view.focus_handle(cx).focus(window, cx)
         })
         .unwrap();
+    // Once the request has been on screen long enough to be read.
+    visual.executor().advance_clock(crate::my_tasks::ARMING);
     visual.simulate_keystrokes("enter");
     let sent = controls.try_recv().expect("Enter answered");
     assert_eq!(sent.id, "a1");
@@ -1638,8 +1639,7 @@ fn an_edit_started_before_the_agent_revised_is_refused(cx: &mut TestAppContext) 
     task_by_key(window, visual, &key).expect("the proposal is a task");
     open_task(window, visual, &key);
     click(visual, "my-tasks-review-edit");
-    // The agent rewrites its proposal, and the card refreshes under the
-    // user's open edit.
+    // The agent rewrites its proposal; the card refreshes under the open edit.
     with_log(|log| {
         log.revise_pending(
             entry.id,

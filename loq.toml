@@ -398,7 +398,7 @@ max_lines = 1425
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox.rs"
-max_lines = 1553
+max_lines = 1521
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/checks.rs"
