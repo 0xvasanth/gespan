@@ -10,6 +10,7 @@ mod automation_runs;
 mod automation_runs_tests;
 #[cfg(test)]
 mod browser_tabs_tests;
+mod chat_head;
 mod code_review;
 #[cfg(test)]
 mod content_selection_tests;
@@ -105,7 +106,7 @@ mod sidebar_peek;
 #[cfg(test)]
 mod surface_tests;
 mod tab_menu;
-mod tab_status;
+pub(crate) mod tab_status;
 #[cfg(test)]
 mod tab_status_tests;
 mod terminal_dock;
@@ -1683,6 +1684,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let view = view.clone();
+        self.observe_chat_branch(&view, cx);
         self.observations.push(cx.subscribe(
             &view,
             move |this, _, event: &crate::conversation::StopWatching, cx| {
@@ -1718,7 +1720,7 @@ impl Shell {
                 this.notification_session_changed(id, cx);
                 this.update_usage_provider(cx);
                 this.update_chat_visibility(cx);
-                this.invalidate_chrome(cx);
+                this.chat_chrome_changed(cx);
                 cx.notify();
             }));
         self.observations.push(cx.subscribe(
@@ -2213,8 +2215,7 @@ impl Shell {
         }
         self.sync_right_panel(cx);
     }
-    /// Shown when open (or sliding shut), over a
-    /// project, and not covered by an app view.
+    /// Shown when open (or sliding shut), over a project, and not covered by an app view.
     fn right_panel_shown(&self, cx: &App) -> bool {
         (self.workspace.right_panel_open || self.right_slide.is_some())
             && !self.app_view_open()
@@ -2223,8 +2224,7 @@ impl Shell {
             && (self.pilot_active(cx) || self.git.read(cx).available())
     }
     fn sync_right_panel(&mut self, cx: &mut Context<Self>) {
-        // The page head's toggle and its room for window controls follow
-        // whether the panel is open.
+        // The page head's toggle and its room for window controls follow whether the panel is open.
         self.tabs_frame.update(cx, |_, cx| cx.notify());
         let opening = self.right_slide.as_ref().is_some_and(PaneSlide::opening);
         let shown = !self.pilot_active(cx)
@@ -2233,10 +2233,11 @@ impl Shell {
             && self.settings.is_none()
             && !opening;
         if let Some(panel) = &self.right_panel {
-            let terminal_tab = self.terminal_in_panel(cx);
+            let (terminal_tab, chat) = (self.terminal_in_panel(cx), self.overview_chat(cx));
             panel.update(cx, |p, cx| {
                 p.set_shown(shown, cx);
                 p.set_terminal_tab(terminal_tab, cx);
+                p.set_chat(chat, cx);
             });
         }
     }
@@ -2293,12 +2294,8 @@ impl Shell {
             self.workspace.right_panel_tabs.clone(),
             self.workspace.changes_view,
         );
-        let terminal_tab = self.terminal_in_panel(cx);
-        let panel = cx.new(|cx| {
-            let mut panel = RightPanel::new(git, tab, order, window, cx);
-            panel.set_terminal_tab(terminal_tab, cx);
-            panel
-        });
+        // `sync_git` at the end gives it its Terminal tab and its chat.
+        let panel = cx.new(|cx| RightPanel::new(git, tab, order, window, cx));
         let explorer = panel.read(cx).explorer.clone();
         self.observations.push(cx.subscribe(
             &explorer,
@@ -9236,13 +9233,14 @@ mod tests {
             }
             assert!(cx.debug_bounds("project-tabs-separator").is_none());
             let tabs = [
+                "right-panel-tab-Overview",
                 "right-panel-tab-Explorer",
                 "right-panel-tab-Changes",
                 "right-panel-tab-History",
             ]
             .map(|id| cx.debug_bounds(id).unwrap());
-            // Explorer, Changes, History, sharing the row evenly.
-            assert!(tabs[0].right() <= tabs[1].left() && tabs[1].right() <= tabs[2].left());
+            // A chat's Overview, then Explorer, Changes, History, evenly.
+            assert!(tabs.windows(2).all(|t| t[0].right() <= t[1].left()));
             for tab in &tabs {
                 assert!(
                     (tab.size.width - tabs[0].size.width).abs() <= px(1.),
@@ -9250,7 +9248,7 @@ mod tests {
                 );
             }
             assert!(
-                tabs[2].right() - tabs[0].left() > strip.size.width * 0.9,
+                tabs[3].right() - tabs[0].left() > strip.size.width * 0.9,
                 "{boxy}: the tabs fill the row: {strip:?} {tabs:?}"
             );
             // The toggle is the corner's only control; the Changes tab
@@ -9586,7 +9584,7 @@ mod tests {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             window
                 .update(cx, |_, w, _| {
-                    let (blur, radius) = (24., 11.);
+                    let (blur, radius) = (24., 15.);
                     let marker = gpui::backdrop_blur_marker(blur * w.scale_factor());
                     assert!(
                         w.painted_quads().iter().any(|q| q.border_color == marker

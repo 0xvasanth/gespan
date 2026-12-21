@@ -275,16 +275,25 @@ impl Snapshot {
         self.windows.sort_by_key(|w| (w.scope.is_some(), w.minutes));
         self.updated_at = now;
     }
-    pub fn headroom(&self, now: i64) -> Option<f64> {
+    /// The plan window most used up, with its percent used (0..=100). A
+    /// window past its reset counts as unused.
+    pub fn tightest(&self, now: i64) -> Option<(&Window, f64)> {
         self.plan_windows()
             .map(|w| {
-                if w.resets_at.is_some_and(|at| at <= now) {
-                    100.
-                } else {
-                    100. - w.used_percent.clamp(0., 100.)
-                }
+                let lapsed = w.resets_at.is_some_and(|at| at <= now);
+                (
+                    w,
+                    if lapsed {
+                        0.
+                    } else {
+                        w.used_percent.clamp(0., 100.)
+                    },
+                )
             })
-            .reduce(f64::min)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+    pub fn headroom(&self, now: i64) -> Option<f64> {
+        self.tightest(now).map(|(_, used)| 100. - used)
     }
     pub fn exhausted_reset(&self) -> Option<i64> {
         let exhausted: Vec<_> = self
@@ -374,6 +383,36 @@ fn title_case(text: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_tightest_window_skips_partial_limits_and_lapsed_resets() {
+        let window = |minutes, used, resets_at, scope: Option<&str>| Window {
+            used_percent: used,
+            minutes,
+            resets_at,
+            scope: scope.map(Into::into),
+            amount: None,
+        };
+        let now = 1_000;
+        let mut snapshot = Snapshot {
+            windows: vec![
+                window(300, 62., Some(now + 1), None),
+                window(10_080, 30., Some(now + 9), None),
+                // One model's cap never stands for the whole plan.
+                window(10_080, 95., Some(now + 9), Some("Opus")),
+            ],
+            ..Snapshot::default()
+        };
+        let (tightest, used) = snapshot.tightest(now).unwrap();
+        assert_eq!((tightest.minutes, used), (300, 62.));
+        // Once the 5h window resets, the week is the tighter one.
+        snapshot.windows[0].resets_at = Some(now - 1);
+        let (tightest, used) = snapshot.tightest(now).unwrap();
+        assert_eq!((tightest.minutes, used), (10_080, 30.));
+        snapshot.windows[1].used_percent = 140.;
+        assert_eq!(snapshot.tightest(now).unwrap().1, 100.);
+        assert!(Snapshot::default().tightest(now).is_none());
+    }
 
     #[test]
     fn explicit_codex_windows_win_before_positional_fallbacks() {

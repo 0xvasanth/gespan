@@ -42,6 +42,9 @@ pub(crate) fn tabular() -> FontFeatures {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum RightTab {
+    /// A chat's Overview (V3): first, and only while a chat is in front.
+    /// Never part of the saved order.
+    Overview,
     #[default]
     Files,
     Changes,
@@ -53,10 +56,18 @@ pub(crate) enum RightTab {
 impl RightTab {
     fn label(self) -> &'static str {
         match self {
+            Self::Overview => "Overview",
             Self::Files => "Explorer",
             Self::Changes => "Changes",
             Self::Graph => "History",
             Self::Terminal => "Terminal",
+        }
+    }
+    /// Tabs that come and go with what is in front, outside the saved order.
+    fn floats(self) -> bool {
+        match self {
+            Self::Overview | Self::Terminal => true,
+            Self::Files | Self::Changes | Self::Graph => false,
         }
     }
     /// loadRightPanelTabOrder: unique known tabs, each missing one placed after
@@ -66,7 +77,7 @@ impl RightTab {
         const DEFAULT: [RightTab; 3] = [RightTab::Files, RightTab::Changes, RightTab::Graph];
         let mut out: Vec<RightTab> = Vec::new();
         for tab in order {
-            if *tab != Self::Terminal && !out.contains(tab) {
+            if !tab.floats() && !out.contains(tab) {
                 out.push(*tab);
             }
         }
@@ -201,12 +212,15 @@ pub(crate) struct RightPanel {
     pub explorer: Entity<Explorer>,
     pub changes: Entity<Changes>,
     pub history: Entity<History>,
+    pub overview: Entity<crate::conversation::overview::ChatOverview>,
     focus: FocusHandle,
     tab: RightTab,
     order: Vec<RightTab>,
     shown: bool,
     /// Whether the Terminal tab follows the others; the shell draws its pane.
     terminal_tab: bool,
+    /// The Overview was selected when its chat went away.
+    overview_return: bool,
     drag: Option<TabDrag>,
     skip_click: bool,
     tab_bounds: Vec<crate::popover::AnchorSlot>,
@@ -230,6 +244,7 @@ impl RightPanel {
         let explorer = cx.new(|cx| Explorer::new(git.clone(), window, cx));
         let changes = cx.new(|cx| Changes::new(git.clone(), window, cx));
         let history = cx.new(|cx| History::new(git.clone(), window, cx));
+        let overview = cx.new(crate::conversation::overview::ChatOverview::new);
         let subscriptions = vec![
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe(&git, |_, _, _: &GitChanged, cx| cx.notify()),
@@ -240,10 +255,12 @@ impl RightPanel {
             explorer,
             changes,
             history,
+            overview,
             tab,
             order: RightTab::normalize(&order),
             shown: false,
             terminal_tab: false,
+            overview_return: false,
             drag: None,
             skip_click: false,
             tab_bounds: (0..5).map(|_| Default::default()).collect(),
@@ -253,14 +270,45 @@ impl RightPanel {
     pub(crate) fn tab(&self) -> RightTab {
         self.tab
     }
-    /// The tabs in strip order: the saved three, with Terminal after the
-    /// first when enabled.
-    pub(crate) fn tabs(&self) -> Vec<RightTab> {
+    /// The tabs in strip order: a chat's Overview first, then the saved
+    /// three, with Terminal after the first of those when enabled.
+    pub(crate) fn tabs(&self, cx: &App) -> Vec<RightTab> {
         let mut tabs = self.order.clone();
         if self.terminal_tab {
             tabs.insert(1.min(tabs.len()), RightTab::Terminal);
         }
+        if self.overview.read(cx).has_chat() {
+            tabs.insert(0, RightTab::Overview);
+        }
         tabs
+    }
+    /// Points the Overview at the chat in front, or takes it away. Explorer
+    /// stands in while no chat is in front, and the Overview comes back with
+    /// the next chat.
+    pub(crate) fn set_chat(
+        &mut self,
+        chat: Option<(
+            Entity<crate::conversation::Conversation>,
+            crate::shell::tab_status::TabStatus,
+        )>,
+        cx: &mut Context<Self>,
+    ) {
+        let gone = chat.is_none();
+        if gone == self.overview.read(cx).has_chat() {
+            // The Overview tab comes or goes: the cached strip redraws.
+            cx.notify();
+        }
+        self.overview.update(cx, |o, cx| o.set_chat(chat, cx));
+        if gone && self.tab == RightTab::Overview {
+            // Explorer only stands in: the saved choice stays the Overview,
+            // so it is not announced as the user's pick.
+            self.tab = RightTab::Files;
+            self.sync_panes(cx);
+            self.overview_return = true;
+            cx.notify();
+        } else if !gone && std::mem::take(&mut self.overview_return) {
+            self.select(RightTab::Overview, cx);
+        }
     }
     /// Adds or removes the Terminal tab; Explorer takes over when it goes.
     pub(crate) fn set_terminal_tab(&mut self, enabled: bool, cx: &mut Context<Self>) {
@@ -286,6 +334,8 @@ impl RightPanel {
         self.sync_panes(cx);
     }
     pub(crate) fn select(&mut self, tab: RightTab, cx: &mut Context<Self>) {
+        // A tab picked since the chat left is the one to keep.
+        self.overview_return = false;
         self.tab = tab;
         self.sync_panes(cx);
         cx.emit(PanelEvent::Tab(tab));
@@ -326,7 +376,7 @@ impl RightPanel {
         });
     }
     fn move_drag(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let tabs = self.tabs();
+        let tabs = self.tabs(cx);
         let Some(drag) = &mut self.drag else {
             return;
         };
@@ -340,14 +390,14 @@ impl RightPanel {
         }
         drag.active = true;
         // Swap with a neighbour once the dragged tab's centre crosses its centre.
-        // Terminal holds its slot, outside the reorderable tabs.
+        // Overview and Terminal hold their slots, outside the reorderable tabs.
         let Some(from) = tabs.iter().position(|t| *t == drag.tab) else {
             return;
         };
         let bounds: Vec<Option<Bounds<Pixels>>> = tabs
             .iter()
             .zip(&self.tab_bounds)
-            .map(|(tab, slot)| slot.get().filter(|_| *tab != RightTab::Terminal))
+            .map(|(tab, slot)| slot.get().filter(|_| !tab.floats()))
             .collect();
         if let Some(Some(own)) = bounds.get(from) {
             let centre = own.center().x + drag.offset;
@@ -409,12 +459,13 @@ impl RightPanel {
             .filter(|d| d.active)
             .map(|d| (d.tab, d.offset));
         let tabs: Vec<AnyElement> = self
-            .tabs()
+            .tabs(cx)
             .into_iter()
             .enumerate()
             .map(|(ix, tab)| {
                 let active = self.tab == tab;
                 let id = match tab {
+                    RightTab::Overview => "right-panel-tab-Overview",
                     RightTab::Files => "right-panel-tab-Explorer",
                     RightTab::Changes => "right-panel-tab-Changes",
                     RightTab::Graph => "right-panel-tab-History",
@@ -531,6 +582,7 @@ impl Render for RightPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let strip = self.tab_strip(cx);
         let pane: AnyElement = match self.tab {
+            RightTab::Overview => self.overview.clone().into_any_element(),
             RightTab::Files => self
                 .explorer
                 .clone()

@@ -114,26 +114,14 @@ impl Shell {
         Kind::ALL
             .iter()
             .filter_map(|kind| {
-                let profile = accounts.selected(*kind, &self.workspace.project);
-                let snapshot = accounts
-                    .usage
-                    .iter()
-                    .filter(|(key, _)| key.kind == *kind && key.profile == profile)
-                    .find_map(|(_, cached)| cached.snapshot.as_ref())?;
-                let tightest = snapshot
-                    .plan_windows()
-                    .map(|window| {
-                        // A window past its reset has nothing used yet.
-                        let lapsed = window.resets_at.is_some_and(|at| at <= now);
-                        let used = if lapsed { 0. } else { window.used_percent };
-                        (used, window.resets_at.filter(|_| !lapsed))
-                    })
-                    .max_by(|a, b| a.0.total_cmp(&b.0))?;
+                let snapshot = accounts.project_snapshot(*kind, &self.workspace.project)?;
+                let (window, used) = snapshot.tightest(now)?;
                 Some(Usage {
                     provider: kind.id().to_owned(),
                     label: kind.label().to_owned(),
-                    used: tightest.0,
-                    resets_at: tightest.1,
+                    used,
+                    // A window past its reset has no reset to count down to.
+                    resets_at: window.resets_at.filter(|at| *at > now),
                 })
             })
             .collect()

@@ -1622,7 +1622,7 @@ pub(crate) fn project_place_in(
 /// A connected machine's name by its environment. The switcher draws on
 /// every frame, so the names stay in memory and are read again only after
 /// the connection store is written (a machine added, renamed or removed).
-fn machine_name(environment_id: &str) -> Option<String> {
+pub(crate) fn machine_name(environment_id: &str) -> Option<String> {
     type Names = (u64, std::collections::HashMap<String, String>);
     static NAMES: std::sync::Mutex<Option<Names>> = std::sync::Mutex::new(None);
     let writes = gespan_core::remote::store_writes();

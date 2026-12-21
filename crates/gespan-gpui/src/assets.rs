@@ -156,6 +156,8 @@ impl AssetSource for Assets {
    "keyboard"=>include_bytes!("../assets/hugeicons/keyboard.svg"),
    "message-square"=>include_bytes!("../assets/hugeicons/message-square.svg"),
    "bot"=>include_bytes!("../assets/hugeicons/bot.svg"),
+   "computer"=>include_bytes!("../assets/hugeicons/computer.svg"),
+   "server"=>include_bytes!("../assets/hugeicons/server.svg"),
    "globe"=>include_bytes!("../assets/hugeicons/globe.svg"),
    "ghost"=>include_bytes!("../assets/hugeicons/ghost.svg"),
    "arrow-left"=>include_bytes!("../assets/hugeicons/arrow-left.svg"),

@@ -4,14 +4,14 @@ use super::*;
 
 /// What a tab's chat is doing, as the page head says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum TabStatus {
+pub(crate) enum TabStatus {
     NeedsYou,
     Working,
     Idle,
 }
 
 impl TabStatus {
-    pub(super) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::NeedsYou => "needs you",
             Self::Working => "working",
