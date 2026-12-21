@@ -390,3 +390,72 @@ fn turning_a_page_off_in_settings_closes_it(cx: &mut TestAppContext) {
             .unwrap();
     }
 }
+
+/// Pull requests keeps its list in a card of its own, left of the content
+/// card under the page head (V3); a page without a list has none, and
+/// Settings, which takes the content card's place, hides it.
+#[gpui::test]
+fn pull_requests_draws_its_list_in_a_card_before_the_content(cx: &mut TestAppContext) {
+    let (window, _) = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    open(window, AppView::Inbox, Route::TitleTab, visual);
+    visual.refresh().unwrap();
+    let side = visual
+        .debug_bounds("rounded-page-side")
+        .expect("the list's card is drawn");
+    let content = visual.debug_bounds("rounded-main-pane").unwrap();
+    let list = visual.debug_bounds("inbox-list").unwrap();
+    assert!(
+        side.right() <= content.left(),
+        "{side:?} sits before {content:?}"
+    );
+    assert!(side.contains(&list.center()), "the list is inside its card");
+    open(window, AppView::Notes, Route::TitleTab, visual);
+    visual.refresh().unwrap();
+    assert!(visual.debug_bounds("rounded-page-side").is_none());
+    open(window, AppView::Inbox, Route::TitleTab, visual);
+    window
+        .update(visual, |shell, window, cx| {
+            shell.open_settings(crate::settings::Section::Inbox, window, cx)
+        })
+        .unwrap();
+    visual.run_until_parked();
+    visual.refresh().unwrap();
+    assert!(visual.debug_bounds("rounded-page-side").is_none());
+}
+
+/// With the sidebar closed the window's navigation floats over the corner:
+/// the list's card starts below it, rounded or boxy, and boxy draws the
+/// list as a column before the workspace.
+#[gpui::test]
+fn the_list_card_clears_the_floating_navigation_in_both_layouts(cx: &mut TestAppContext) {
+    let (window, _) = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    open(window, AppView::Inbox, Route::TitleTab, visual);
+    for boxy in [false, true] {
+        window
+            .update(visual, |shell, _, cx| {
+                shell.workspace.new_layout_boxy = boxy;
+                shell.workspace.sidebar_visible = false;
+                shell.sidebar_fraction = 0.;
+                shell.layout_changed(cx);
+            })
+            .unwrap();
+        visual.run_until_parked();
+        visual.refresh().unwrap();
+        let card = if boxy {
+            "boxy-page-side"
+        } else {
+            "rounded-page-side"
+        };
+        let side = visual
+            .debug_bounds(card)
+            .unwrap_or_else(|| panic!("boxy {boxy}: no list card"));
+        let list = visual.debug_bounds("inbox-list").unwrap();
+        assert!(side.contains(&list.center()), "boxy {boxy}");
+        assert!(
+            f32::from(list.top()) >= TITLE_BAR_HEIGHT,
+            "boxy {boxy}: {list:?} sits under the navigation"
+        );
+    }
+}

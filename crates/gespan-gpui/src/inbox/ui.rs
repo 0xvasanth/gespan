@@ -1,9 +1,10 @@
+use super::detail_head::review_label;
 use super::*;
 use crate::glass;
 use crate::popover::{Align, Anchor, popover};
 use gpui::{
-    AnyElement, ClipboardItem, Div, FontWeight, Hsla, MouseButton, Pixels, Role, SharedString,
-    Stateful, Window, canvas, div, list, prelude::*, px, rgb,
+    AnyElement, Div, FontWeight, Hsla, Pixels, Role, SharedString, Stateful, Window, canvas, div,
+    list, prelude::*, px, rgb,
 };
 
 pub(super) fn action(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Stateful<Div> {
@@ -32,7 +33,11 @@ fn plain_action(id: impl Into<SharedString>, label: impl Into<SharedString>) -> 
         .child(label)
 }
 
-fn icon_action(id: impl Into<SharedString>, label: &str, name: &'static str) -> Stateful<Div> {
+pub(super) fn icon_action(
+    id: impl Into<SharedString>,
+    label: &str,
+    name: &'static str,
+) -> Stateful<Div> {
     icon_action_ink(id, label, name, content(0.7))
 }
 fn icon_action_ink(
@@ -118,18 +123,7 @@ pub(crate) fn relative_time(iso: &str) -> String {
         }
     }
 }
-fn review_label(state: &str) -> String {
-    match state.trim().to_uppercase().as_str() {
-        "APPROVED" => "Approved".into(),
-        "CHANGES_REQUESTED" => "Changes requested".into(),
-        "COMMENTED" => "Commented".into(),
-        "DISMISSED" => "Dismissed".into(),
-        "PENDING" => "Pending".into(),
-        "REVIEW_REQUIRED" => "Review required".into(),
-        _ => state.replace('_', " ").to_lowercase(),
-    }
-}
-fn failed_check(state: &str) -> bool {
+pub(super) fn failed_check(state: &str) -> bool {
     state == "fail"
 }
 fn review_event(comment: &model::Comment) -> bool {
@@ -347,7 +341,7 @@ pub(super) fn short_age(iso: &str) -> String {
     }
 }
 /// The document's status pill: the item's kind and state, green while open.
-fn document_status(item: &Item) -> Div {
+pub(super) fn document_status(item: &Item) -> Div {
     let tone = document_tone(item);
     let ink = tone.ink();
     div()
@@ -369,7 +363,7 @@ fn document_status(item: &Item) -> Div {
         .child(item.status())
 }
 /// "vasanth · opened 14m ago", or just the age when the author is unknown.
-fn opened_line(author: &str, created_at: &str) -> String {
+pub(super) fn opened_line(author: &str, created_at: &str) -> String {
     let age = short_age(created_at);
     match (author.is_empty(), age.as_str()) {
         (_, "") => author.to_string(),
@@ -421,10 +415,14 @@ fn checks_overall(checks: &Checks) -> (String, glass::Tone) {
 /// Who is asked to review, and the review decision as a pill.
 type Reviewers = (Vec<String>, Option<(String, glass::Tone)>);
 fn reviewers(details: &Details) -> Option<Reviewers> {
+    let pill = |state| {
+        let (label, tone) = super::detail_head::review_pill(state);
+        (label.to_string(), tone)
+    };
     let decision = match details.review_decision.trim().to_uppercase().as_str() {
         "" => None,
-        "APPROVED" => Some((review_label("APPROVED"), glass::Tone::Ok)),
-        "CHANGES_REQUESTED" => Some((review_label("CHANGES_REQUESTED"), glass::Tone::Bad)),
+        "APPROVED" => Some(pill(queue::ReviewState::Approved)),
+        "CHANGES_REQUESTED" => Some(pill(queue::ReviewState::ChangesRequested)),
         other => Some((review_label(other), glass::Tone::Waiting)),
     };
     let requested = details
@@ -435,7 +433,7 @@ fn reviewers(details: &Details) -> Option<Reviewers> {
         .collect::<Vec<_>>();
     (!requested.is_empty() || decision.is_some()).then_some((requested, decision))
 }
-fn files_label(files: usize) -> String {
+pub(super) fn files_label(files: usize) -> String {
     format!("{files} file{}", if files == 1 { "" } else { "s" })
 }
 fn project_name(path: &std::path::Path) -> String {
@@ -488,7 +486,7 @@ impl Inbox {
         )
     }
 
-    fn related_sessions(&self, item: &Item) -> Vec<Session> {
+    pub(super) fn related_sessions(&self, item: &Item) -> Vec<Session> {
         let work_item = item.work_item();
         self.sessions
             .iter()
@@ -507,7 +505,6 @@ impl Inbox {
             .collect()
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit")]
     fn detail_view(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(item) = self.item() else {
             if self.visible_items(cx).is_empty() {
@@ -533,334 +530,12 @@ impl Inbox {
                 )
                 .into_any_element();
         };
-        let is_pr = item.kind == "pr";
-        let details = self.details.clone().unwrap_or_default();
-        let base_ref = if details.base_ref_name.is_empty() {
-            self.thread
-                .as_ref()
-                .map(|t| t.base_ref_name.as_str())
-                .unwrap_or("")
-        } else {
-            &details.base_ref_name
-        };
-        let head_ref = if details.head_ref_name.is_empty() {
-            self.thread
-                .as_ref()
-                .map(|t| t.head_ref_name.as_str())
-                .unwrap_or("")
-        } else {
-            &details.head_ref_name
-        };
-        let kind = if is_pr {
+        let title = self.detail_head(&item, window, cx);
+        let kind = if item.kind == "pr" {
             features(&item.provider).noun()
         } else {
             "Issue"
         };
-        let place = if item.team_name.is_empty() {
-            item.repo.clone()
-        } else {
-            item.team_name.clone()
-        };
-        let more = div()
-            .id("inbox-more")
-            .debug_selector(|| "inbox-more".into())
-            .role(Role::Button)
-            .aria_label("More actions")
-            .relative()
-            .flex_none()
-            .size(px(32.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(9.))
-            .bg(if is_light() {
-                content(0.06)
-            } else {
-                white(0.12)
-            })
-            .border_1()
-            .border_color(if is_light() {
-                content(0.12)
-            } else {
-                white(0.18)
-            })
-            .text_color(content(0.9))
-            .cursor_pointer()
-            .hover(|s| s.bg(content(0.16)))
-            .child(self.action_anchor.probe())
-            .child(icon("more-horizontal", 16.))
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_menu(cx)));
-        let start_session = (!is_pr).then(|| {
-            glass::button(
-                "inbox-send-agent",
-                "Open in new session",
-                glass::Button::Primary,
-            )
-            .h(px(30.))
-            .role(Role::Button)
-            .aria_label("Open in new session")
-            .when(self.detail_loading || self.details.is_none(), |d| {
-                d.opacity(0.4)
-            })
-            .on_click(cx.listener(|this, _, _, cx| {
-                if !this.detail_loading && this.details.is_some() {
-                    this.start(cx);
-                }
-            }))
-        });
-        // Review runs the repo's code review on this pull request at once.
-        let review = (is_pr && features(&item.provider).agent_reviews).then(|| {
-            let reviewed = item.clone();
-            glass::button("inbox-review", "Review", glass::Button::Glass)
-                .debug_selector(|| "inbox-review".into())
-                .h(px(30.))
-                .role(Role::Button)
-                .aria_label("Review this pull request with an agent")
-                .child(icon("sparkles", 13.))
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    cx.emit(Event::ReviewWithAgent(Box::new(reviewed.clone())))
-                }))
-        });
-        let choose_project = (!is_pr && item.project_path.is_empty()).then(|| {
-            icon_action(
-                "inbox-choose-project",
-                &self.project_label(&self.start_project.to_string_lossy()),
-                "folder",
-            )
-            .relative()
-            .h(px(30.))
-            .bg(glass::fill())
-            .border_1()
-            .border_color(glass::edge())
-            .child(icon("chevron-down", 12.))
-            .child(self.project_anchor.probe())
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.project_picker = !this.project_picker;
-                cx.notify();
-            }))
-        });
-        let place_line = div()
-            .min_w_0()
-            .flex_1()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .text_size(px(13.))
-            .text_color(content(0.62))
-            .child(document_status(&item).debug_selector(|| "inbox-document-status".into()))
-            .child(div().min_w_0().truncate().child(if place.is_empty() {
-                format!("{kind} {}", item.reference())
-            } else {
-                format!("{place} {}", item.reference())
-            }))
-            .when(!base_ref.is_empty() && !head_ref.is_empty(), |d| {
-                let branch = head_ref.to_owned();
-                d.child(div().text_color(content(0.45)).child("·")).child(
-                    div()
-                        .id("inbox-copy-branch")
-                        .role(Role::Button)
-                        .aria_label("Copy branch name")
-                        .min_w_0()
-                        .truncate()
-                        .cursor_pointer()
-                        .font_family(crate::fonts::monospace())
-                        .text_size(px(11.5))
-                        .hover(|s| s.text_color(content(1.)))
-                        .child(format!("{head_ref} → {base_ref}"))
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(branch.clone()))
-                        }),
-                )
-            });
-        let diff_pill = self.shown_diff().map(|diff| {
-            div()
-                .debug_selector(|| "inbox-diff-pill".into())
-                .flex_none()
-                .h(px(22.))
-                .px(px(9.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded_full()
-                .bg(glass::fill())
-                .border_1()
-                .border_color(glass::edge())
-                .text_size(px(11.5))
-                .text_color(content(0.62))
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(diff_foreground(true))
-                        .child(format!("+{}", diff.additions)),
-                )
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(diff_foreground(false))
-                        .child(format!("−{}", diff.deletions)),
-                )
-                .child(files_label(diff.files.len()))
-        });
-        let failed = tab_load::checks(self)
-            .map(|checks| {
-                checks
-                    .checks
-                    .iter()
-                    .filter(|check| failed_check(&check.state))
-                    .count()
-            })
-            .unwrap_or(0);
-        let tabs = is_pr.then(|| {
-            div().mt(px(4.)).flex().items_center().gap(px(10.)).child(
-                glass::segmented()
-                    .id("inbox-pr-tabs")
-                    .role(Role::TabList)
-                    .aria_label("Pull request view")
-                    .children(
-                        [
-                            (Tab::Summary, "Overview"),
-                            (Tab::Checks, "Checks"),
-                            (Tab::Code, "Files"),
-                        ]
-                        .into_iter()
-                        .filter(|(tab, _)| *tab != Tab::Checks || features(&item.provider).checks)
-                        .map(|(tab, label)| {
-                            let count = match tab {
-                                Tab::Summary => None,
-                                Tab::Code => {
-                                    self.shown_diff().map(|diff| (diff.files.len(), false))
-                                }
-                                Tab::Checks => tab_load::checks(self)
-                                    .map(|checks| (checks.checks.len(), failed > 0)),
-                            };
-                            glass::segment(
-                                SharedString::from(format!("inbox-tab-{label}")),
-                                label,
-                                self.tab == tab,
-                            )
-                            .debug_selector(move || format!("inbox-tab-{label}"))
-                            .role(Role::Tab)
-                            .aria_label(label)
-                            .aria_selected(self.tab == tab)
-                            .when_some(count.filter(|(n, _)| *n > 0), |d, (n, hot)| {
-                                d.child(glass::count(n, hot))
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
-                        }),
-                    ),
-            )
-        });
-        let author = if details.author.is_empty() {
-            item.author.clone()
-        } else {
-            details.author.clone()
-        };
-        let title = div()
-            .w_full()
-            .flex_shrink_0()
-            .px(px(28.))
-            .pt(px(22.))
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(place_line)
-                    .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .children(choose_project)
-                            .children(start_session)
-                            .children(review)
-                            .child(more),
-                    ),
-            )
-            .child(
-                div()
-                    .line_clamp(2)
-                    .text_size(px(24.))
-                    .line_height(px(29.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(content(1.))
-                    .child(self.text.text(item.title.clone())),
-            )
-            .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .overflow_hidden()
-                    .text_size(px(13.))
-                    .text_color(content(0.62))
-                    .when(!author.is_empty(), |d| {
-                        d.child(if details.author_avatar_url.is_empty() {
-                            menu::initials_avatar(&author)
-                        } else {
-                            avatar::person(
-                                &item.provider,
-                                &author,
-                                &details.author_avatar_url,
-                                22.,
-                                window,
-                                cx,
-                            )
-                            .into_any_element()
-                        })
-                    })
-                    .child(self.text.text(opened_line(&author, &item.created_at)))
-                    .children(diff_pill.map(|pill| pill.ml(px(6.))))
-                    .children(self.run_pill_view(&item, cx))
-                    .when_some(self.action_notice.clone(), |d, notice| {
-                        d.child(
-                            div()
-                                .debug_selector(|| "inbox-action-notice".into())
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(12.))
-                                .text_color(content(0.55))
-                                .child(notice),
-                        )
-                    }),
-            )
-            .when(!self.related_sessions(&item).is_empty(), |d| {
-                d.child(
-                    div()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .overflow_hidden()
-                        .child(icon("message-multiple", 14.).text_color(content(0.45)))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(content(0.45))
-                                .child("Related threads"),
-                        )
-                        .children(self.related_sessions(&item).into_iter().map(|session| {
-                            action(format!("inbox-session-{}", session.id), session.title)
-                                .h(px(24.))
-                                .bg(glass::fill())
-                                .border_1()
-                                .border_color(glass::edge())
-                                .max_w(px(256.))
-                                .truncate()
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.emit(Event::OpenSession(session.id))
-                                }))
-                        })),
-                )
-            })
-            .children(tabs)
-            .when(!is_pr, |d| d.pb(px(10.)));
         let body = match self.tab {
             Tab::Summary => {
                 let side = [self.checks_card(&item, cx), self.reviewers_card(&item)]
@@ -2448,7 +2123,7 @@ impl gpui::Render for Inbox {
             window.focus(&self.review_body.focus_handle(cx), cx);
         }
         self.sync_arrivals(cx);
-        let list = self.list_view(window, cx);
+        let list = self.inline_list(window, cx);
         let detail = self.detail_view(window, cx);
         let ask = self.ask_panel(window, cx);
         div()
@@ -2460,59 +2135,8 @@ impl gpui::Render for Inbox {
             .size_full()
             .flex()
             .flex_col()
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" {
-                    if this.connect_provider.is_some() && !this.connecting {
-                        this.connect_provider = None;
-                    } else if this.confirm_action.is_some() && !this.acting {
-                        this.confirm_action = None;
-                    } else if this.filters_open
-                        || this.add_repo_open
-                        || this.connections_open
-                        || this.project_picker
-                        || this.action_menu
-                    {
-                        this.filters_open = false;
-                        this.add_repo_open = false;
-                        this.connections_open = false;
-                        this.project_picker = false;
-                        this.action_menu = false;
-                    } else {
-                        cx.emit(Event::Close);
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
-            .on_mouse_move(
-                cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
-                    if let Some((start, width)) = this.resize_start {
-                        let max = (f32::from(window.viewport_size().width) * 0.5)
-                            .clamp(super::git_list::LIST_MIN, super::git_list::LIST_MAX);
-                        this.state.feed.list_width = (width + f32::from(event.position.x) - start)
-                            .clamp(super::git_list::LIST_MIN, max);
-                        cx.notify();
-                    }
-                }),
-            )
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if this.resize_start.take().is_some() {
-                        this.save();
-                        cx.notify();
-                    }
-                }),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if this.resize_start.take().is_some() {
-                        this.save();
-                        cx.notify();
-                    }
-                }),
-            )
+            .on_key_down(cx.listener(Self::escape_key))
+            .map(|d| self.resize_listeners(d, cx))
             .child(
                 div()
                     .relative()
@@ -2520,7 +2144,7 @@ impl gpui::Render for Inbox {
                     .min_h_0()
                     .min_w_0()
                     .flex()
-                    .child(list)
+                    .children(list)
                     .child(
                         self.text
                             .region("inbox-detail-text", detail)

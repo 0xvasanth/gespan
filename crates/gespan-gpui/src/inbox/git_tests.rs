@@ -10,12 +10,12 @@ use gpui::{
     WindowOptions, point, px, size,
 };
 
-fn store() -> Database {
+pub(super) fn store() -> Database {
     let store = gespan_core::store::Store::open(std::path::Path::new(":memory:")).unwrap();
     std::sync::Arc::new(std::sync::Mutex::new(store))
 }
 
-fn pr(repo: &str, number: i64, author: &str) -> Item {
+pub(super) fn pr(repo: &str, number: i64, author: &str) -> Item {
     Item {
         provider: "github".into(),
         kind: "pr".into(),
@@ -34,14 +34,14 @@ fn pr(repo: &str, number: i64, author: &str) -> Item {
         ..Default::default()
     }
 }
-fn asked(repo: &str, number: i64) -> Item {
+pub(super) fn asked(repo: &str, number: i64) -> Item {
     Item {
         requested_reviewers: vec!["me".into()],
         ..pr(repo, number, "devon")
     }
 }
 
-fn open(
+pub(super) fn open(
     store: Database,
     cx: &mut TestAppContext,
     setup: impl FnOnce(&mut Inbox) + 'static,
@@ -80,7 +80,7 @@ fn open(
     cx.run_until_parked();
     window
 }
-fn visual(window: WindowHandle<Inbox>, cx: &mut TestAppContext) -> VisualTestContext {
+pub(super) fn visual(window: WindowHandle<Inbox>, cx: &mut TestAppContext) -> VisualTestContext {
     let mut visual = VisualTestContext::from_window(window.into(), cx);
     visual.run_until_parked();
     visual.refresh().unwrap();
@@ -89,7 +89,7 @@ fn visual(window: WindowHandle<Inbox>, cx: &mut TestAppContext) -> VisualTestCon
 fn leak(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
 }
-fn click(visual: &mut VisualTestContext, selector: &str) {
+pub(super) fn click(visual: &mut VisualTestContext, selector: &str) {
     let selector = leak(selector.to_string());
     let bounds = visual
         .debug_bounds(selector)
@@ -98,7 +98,7 @@ fn click(visual: &mut VisualTestContext, selector: &str) {
     visual.run_until_parked();
     visual.refresh().unwrap();
 }
-fn shown(visual: &mut VisualTestContext, selector: &str) -> bool {
+pub(super) fn shown(visual: &mut VisualTestContext, selector: &str) -> bool {
     visual.debug_bounds(leak(selector.to_string())).is_some()
 }
 fn row(item: &Item) -> String {

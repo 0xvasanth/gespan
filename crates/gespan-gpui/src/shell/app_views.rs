@@ -1,5 +1,4 @@
-//! The application destinations (Inbox, Notes, Automations and Board) share
-//! one navigation and focus boundary.
+//! The pages (Pull requests, Notes, Automations, Board) share one boundary.
 use super::*;
 use crate::conversation::composer_card::ComposerCard;
 use crate::{automations, board, flows, inbox, notes, runs};
@@ -452,6 +451,7 @@ impl Shell {
                     this.sync_settings(cx);
                     cx.notify();
                 }));
+            crate::ui::side_card::SideCard::attach(&view, cx);
             self.inbox = Some(view);
         }
     }
