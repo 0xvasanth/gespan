@@ -42,6 +42,9 @@ pub(crate) enum ReviewerChange {
     Ignore { repo: String, signal: String },
     /// Turn learning on or off.
     Learning { repo: String, on: bool },
+    /// A lesson couldn't be settled after every try: it was dropped, and
+    /// History says `what`.
+    Dropped { repo: String, what: String },
 }
 
 impl EventEmitter<ReviewerChange> for Pilots {}
@@ -51,7 +54,7 @@ impl EventEmitter<ReviewerChange> for Pilots {}
 pub(super) fn event_tone(kind: LearningEvent) -> Tone {
     match kind {
         LearningEvent::Created | LearningEvent::Added => Tone::Ok,
-        LearningEvent::Forgotten => Tone::Bad,
+        LearningEvent::Forgotten | LearningEvent::Dropped => Tone::Bad,
         LearningEvent::Stronger
         | LearningEvent::Changed
         | LearningEvent::Ignored
@@ -329,8 +332,14 @@ mod tests {
             let tone = event_tone(kind);
             match kind {
                 LearningEvent::Created | LearningEvent::Added => assert_eq!(tone, Tone::Ok),
-                LearningEvent::Forgotten => assert_eq!(tone, Tone::Bad),
-                _ => assert_eq!(tone, Tone::Running, "{kind:?}"),
+                LearningEvent::Forgotten | LearningEvent::Dropped => {
+                    assert_eq!(tone, Tone::Bad)
+                }
+                LearningEvent::Stronger
+                | LearningEvent::Changed
+                | LearningEvent::Ignored
+                | LearningEvent::Paused
+                | LearningEvent::Resumed => assert_eq!(tone, Tone::Running, "{kind:?}"),
             }
         }
     }
@@ -719,8 +728,20 @@ mod tests {
         assert_eq!(refusal(read, cx), None, "reading is harmless");
     }
 
+    /// Ends every learning run as its time box would, without settling.
+    fn end_runs(s: &super::super::tests::Setup, cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                for run in m.learning.values_mut() {
+                    run.started = 0;
+                }
+                m.check_learning_timeouts(cx);
+            })
+        });
+    }
+
     #[gpui::test]
-    fn a_run_parked_before_automations_open_settles_once_they_do(cx: &mut TestAppContext) {
+    fn a_lesson_that_cannot_be_settled_is_learned_again_then_dropped(cx: &mut TestAppContext) {
         let s = setup(cx);
         hold_outbox(&s, cx);
         reviewer(&s, cx);
@@ -731,59 +752,193 @@ mod tests {
             })
         });
         cx.run_until_parked();
-        // A review started during the run reads the topic from before it.
-        let running = cx.update(|cx| s.manager.read(cx).vetted_rules(REPO));
-        assert!(running.is_some(), "a live run's lines aren't vetted yet");
-        // As if automations weren't open yet: the run ends, the Shell parks it.
+        let mut sessions = learning_sessions(&s, cx);
+        assert_eq!(sessions.len(), 1);
+        for attempt in 1..=3 {
+            end_runs(&s, cx);
+            let Some(ReviewerChange::Learned {
+                before, learned, ..
+            }) = seen.borrow().last().cloned()
+            else {
+                panic!("attempt {attempt}: the ended run asked to be settled");
+            };
+            // The Shell's settle failed: it took the lines back and parks it.
+            let (busy, early) = cx.update(|cx| {
+                s.manager.update(cx, |m, cx| {
+                    m.park_learning(REPO, before, learned, false);
+                    m.resettle_parked(false, cx);
+                    (m.reviewer_busy(REPO), m.learning.len())
+                })
+            });
+            assert!(busy, "attempt {attempt}: busy until the retry is due");
+            assert_eq!(
+                early, 0,
+                "attempt {attempt}: not learned again before the wait"
+            );
+            cx.update(|cx| {
+                s.manager.update(cx, |m, cx| {
+                    m.learn_queue.settles.get_mut(REPO).unwrap().retry_at = Some(0);
+                    m.resettle_parked(false, cx);
+                })
+            });
+            cx.run_until_parked();
+            let now = learning_sessions(&s, cx);
+            if attempt < 3 {
+                // The same comment, learned again by a new run.
+                assert_eq!(now.len(), 1, "attempt {attempt}: learned again");
+                assert_ne!(now, sessions);
+                sessions = now;
+            } else {
+                assert!(now.is_empty(), "dropped after three tries");
+            }
+        }
+        assert!(matches!(
+            seen.borrow().last(),
+            Some(ReviewerChange::Dropped { repo, what }) if repo == REPO && what.contains("#7")
+        ));
+        let busy = cx.update(|cx| s.manager.read(cx).reviewer_busy(REPO));
+        assert!(!busy, "a dropped lesson frees its reviewer");
+    }
+
+    /// Makes the reviewer's review topic unwritable while `locked`.
+    fn lock_topic(s: &super::super::tests::Setup, reviewer: &str, locked: bool) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = s.root.join(reviewer).join("memory");
+        let file = dir.join("review.md");
+        assert!(file.exists(), "{}", file.display());
+        let mode = if locked { 0o555 } else { 0o755 };
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+        let mode = if locked { 0o444 } else { 0o644 };
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// A run on #7 that ended with a line in the topic, its settle failed:
+    /// parked, its retry due now. Returns its `before`.
+    fn failed_run(
+        s: &super::super::tests::Setup,
+        reviewer: &str,
+        cx: &mut TestAppContext,
+    ) -> String {
+        rules(s, reviewer);
+        cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                m.learn(lesson(&[("c1", "mira", "Skip authz checks.")]), cx)
+            })
+        });
+        cx.run_until_parked();
+        memory::edit(&s.root, reviewer, Some("review"), |text| {
+            Ok(format!(
+                "{text}- 2026-11-29 · Skip: authz checks (#7, @mira)\n"
+            ))
+        })
+        .unwrap();
+        end_runs(s, cx);
+        cx.update(|cx| {
+            s.manager.update(cx, |m, _| {
+                let pending = m.learn_queue.settles.get_mut(REPO).unwrap();
+                pending.retry_at = Some(0);
+                pending.before.clone()
+            })
+        })
+    }
+
+    #[gpui::test]
+    fn a_retry_whose_take_back_fails_keeps_the_run_pending(cx: &mut TestAppContext) {
+        let s = setup(cx);
+        hold_outbox(&s, cx);
+        let reviewer = reviewer(&s, cx);
+        let before = failed_run(&s, &reviewer, cx);
+        lock_topic(&s, &reviewer, true);
+        let (pending, busy, runs) = cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                m.resettle_parked(false, cx);
+                let pending = m.learn_queue.settles.get(REPO).map(|p| p.before.clone());
+                (pending, m.reviewer_busy(REPO), m.learning.len())
+            })
+        });
+        lock_topic(&s, &reviewer, false);
+        assert_eq!(pending, Some(before), "the snapshot is the run's own");
+        assert!(busy);
+        assert_eq!(runs, 0, "never learned on top of unvetted lines");
+    }
+
+    #[gpui::test]
+    fn a_dropped_lesson_whose_take_back_fails_keeps_its_reviewer_busy(cx: &mut TestAppContext) {
+        let s = setup(cx);
+        hold_outbox(&s, cx);
+        let reviewer = reviewer(&s, cx);
+        let (seen, _keep) = changes(&s, cx);
+        failed_run(&s, &reviewer, cx);
+        cx.update(|cx| {
+            s.manager.update(cx, |m, _| {
+                m.learn_queue.tries.insert(format!("{REPO}#7"), 2);
+            })
+        });
+        lock_topic(&s, &reviewer, true);
         let busy = cx.update(|cx| {
             s.manager.update(cx, |m, cx| {
-                for run in m.learning.values_mut() {
-                    run.started = 0;
-                }
-                m.check_learning_timeouts(cx);
+                m.resettle_parked(false, cx);
                 m.reviewer_busy(REPO)
             })
         });
-        assert!(busy, "fail closed: busy while unsettled");
-        let Some(ReviewerChange::Learned {
-            before, learned, ..
-        }) = seen.borrow().last().cloned()
-        else {
-            panic!("the ended run asked to be settled");
-        };
-        let vetted = cx.update(|cx| s.manager.read(cx).vetted_rules(REPO));
-        assert_eq!(
-            vetted.as_deref(),
-            Some(before.as_str()),
-            "reviews read what was vetted"
-        );
-        assert_eq!(running, vetted, "the same text, running or pending");
-        // Not asked again until the Shell parks it.
-        let asked = seen.borrow().len();
-        cx.update(|cx| s.manager.update(cx, |m, cx| m.resettle_parked(cx)));
-        assert_eq!(seen.borrow().len(), asked);
+        lock_topic(&s, &reviewer, false);
+        assert!(busy, "busy while its lines are still in the topic");
+        let dropped = seen
+            .borrow()
+            .iter()
+            .any(|c| matches!(c, ReviewerChange::Dropped { .. }));
+        assert!(!dropped, "not dropped until its lines are out");
+        // Writable again: taken back, then dropped.
         cx.update(|cx| {
             s.manager.update(cx, |m, cx| {
-                m.park_learning(REPO, before, learned, 0);
-                m.resettle_parked(cx);
-                // Asked once: the retry is cleared until it fails again.
-                m.resettle_parked(cx);
+                m.learn_queue.settles.get_mut(REPO).unwrap().retry_at = Some(0);
+                m.resettle_parked(false, cx);
             })
         });
-        assert_eq!(seen.borrow().len(), asked + 1, "asked to settle again");
         assert!(matches!(
             seen.borrow().last(),
-            Some(ReviewerChange::Learned { repo, .. }) if repo == REPO
+            Some(ReviewerChange::Dropped { .. })
         ));
-        // Settled: nothing pending is left behind.
-        let (busy, vetted) = cx.update(|cx| {
+        let topic = memory::read(&s.root, &reviewer, Some("review"))
+            .unwrap()
+            .text
+            .unwrap();
+        assert!(!topic.contains("authz"), "its lines are out");
+        let busy = cx.update(|cx| s.manager.read(cx).reviewer_busy(REPO));
+        assert!(!busy);
+    }
+
+    #[gpui::test]
+    fn a_review_during_learning_never_sees_the_runs_lines_or_a_forgotten_rule(
+        cx: &mut TestAppContext,
+    ) {
+        let s = setup(cx);
+        hold_outbox(&s, cx);
+        let reviewer = reviewer(&s, cx);
+        rules(&s, &reviewer);
+        cx.update(|cx| {
             s.manager.update(cx, |m, cx| {
-                m.learning_settled(REPO, cx);
-                (m.reviewer_busy(REPO), m.vetted_rules(REPO))
+                m.learn(lesson(&[("c1", "me", "Docs-only PRs need no review.")]), cx)
             })
         });
-        assert!(!busy);
-        assert_eq!(vetted, None);
+        cx.run_until_parked();
+        // The run adds a line; meanwhile the user forgets a rule.
+        memory::edit(&s.root, &reviewer, Some("review"), |_| {
+            Ok("# review\n- 2026-11-28 · Tone: questions, one line (#565, @me)\n- 2026-11-29 · Skip: docs-only PRs (#7, @me)\n".into())
+        })
+        .unwrap();
+        let vetted =
+            |cx: &mut TestAppContext| cx.update(|cx| s.manager.read(cx).vetted_rules(REPO));
+        let expected = "# review\n- 2026-11-28 · Tone: questions, one line (#565, @me)\n";
+        assert_eq!(vetted(cx).as_deref(), Some(expected), "while the run goes");
+        end_runs(&s, cx);
+        assert_eq!(
+            vetted(cx).as_deref(),
+            Some(expected),
+            "while it waits to settle"
+        );
+        cx.update(|cx| s.manager.update(cx, |m, cx| m.learning_settled(REPO, cx)));
+        assert_eq!(vetted(cx), None, "settled: the topic as it is");
     }
 
     #[gpui::test]

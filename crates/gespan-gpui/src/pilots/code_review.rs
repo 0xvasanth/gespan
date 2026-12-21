@@ -25,7 +25,12 @@ pub(super) const LEARNING_ACTIONS: [&str; 4] = [
 const LEARNING_WRITES: [&str; 2] = ["memory.add", "memory.replace"];
 pub(super) const LEARNING_ONLY: &str = "A learning run can only read this reviewer's memory and add or replace rules in its \"review\" topic";
 /// How long a learning run whose settle failed waits to be settled again.
-pub(crate) const SETTLE_RETRY_MS: u64 = 60_000;
+const SETTLE_RETRY_MS: u64 = 60_000;
+/// A retry that waits for automations to open, not for a time.
+const WHEN_OPEN: u64 = u64::MAX;
+/// How many times a lesson is learned before one that can't be settled is
+/// dropped, so a broken topic can't loop forever.
+const SETTLE_TRIES: u32 = 3;
 pub(super) const LEARNING_ENDED: &str =
     "This learning run has ended: it can read the reviewer's memory, nothing more";
 pub(crate) const REVIEW_CANT_WRITE: &str = "A code review can't use the reviewer's app actions or change its memory; say what should become a rule in your review instead";
@@ -38,6 +43,8 @@ pub(crate) struct LearningRun {
     pub(super) repo: String,
     pub(super) before: String,
     pub(super) learned: Learned,
+    /// The comments it learns from: learned again if it can't be settled.
+    pub(super) lesson: Lesson,
     pub(super) view: Entity<Conversation>,
     pub(super) started: u64,
     dispatched: bool,
@@ -173,6 +180,10 @@ impl Pilots {
             .unwrap_or_default();
         let prompt = learning_prompt(&lesson.repo, lesson.number, &fresh, &signals);
         let (repo, learned) = (lesson.repo.clone(), Learned::of(lesson.number, &fresh));
+        let taught = Lesson {
+            comments: fresh.clone(),
+            ..lesson.clone()
+        };
         let title = format!("{label} · learn · #{}", lesson.number);
         let pilot = pilot_id.clone();
         let spawned = self.spawn_hidden_run(
@@ -191,6 +202,7 @@ impl Pilots {
                         repo,
                         before,
                         learned,
+                        lesson: taught,
                         view: view.clone(),
                         started: now_ms(),
                         dispatched: false,
@@ -256,6 +268,7 @@ impl Pilots {
             PendingSettle {
                 before: run.before.clone(),
                 learned: run.learned.clone(),
+                lesson: run.lesson.clone(),
                 retry_at: None,
             },
         );
@@ -266,47 +279,136 @@ impl Pilots {
         });
         self.reload_files(&run.pilot, cx);
     }
-    /// The Shell can't settle `repo`'s last run yet (automations aren't
-    /// open): the reviewer stays busy, and [`Self::resettle_parked`] asks
-    /// again.
-    /// `retry` is how long to wait first: none when automations weren't
-    /// open, [`SETTLE_RETRY_MS`] after a settle that failed.
+    /// The Shell couldn't settle `repo`'s last run, and took its lines
+    /// back: the reviewer stays busy, and [`Self::resettle_parked`] learns
+    /// it again once automations open (`until_open`), or after
+    /// [`SETTLE_RETRY_MS`] when a settle failed.
     pub(crate) fn park_learning(
         &mut self,
         repo: &str,
         before: String,
         learned: Learned,
-        retry: u64,
+        until_open: bool,
     ) {
+        let retry_at = Some(match until_open {
+            true => WHEN_OPEN,
+            false => now_ms().saturating_add(SETTLE_RETRY_MS),
+        });
+        if let Some(pending) = self.learn_queue.settles.get_mut(repo) {
+            pending.retry_at = retry_at;
+            return;
+        }
+        let lesson = Lesson {
+            repo: repo.to_owned(),
+            number: learned.number,
+            comments: Vec::new(),
+        };
         let pending = PendingSettle {
             before,
             learned,
-            retry_at: Some(now_ms().saturating_add(retry)),
+            lesson,
+            retry_at,
         };
         self.learn_queue.settles.insert(repo.to_owned(), pending);
     }
-    /// Asks the Shell again to settle each run it parked whose wait is up.
-    pub(crate) fn resettle_parked(&mut self, cx: &mut Context<Self>) {
+    /// Learns again each run the Shell couldn't settle whose wait is up,
+    /// once its lines are out of the topic: settling it again would find
+    /// nothing. Learning again snapshots the topic after that take-back,
+    /// which is the run's `before` with only the user's changes since. `opened`: automations just opened, so runs that
+    /// waited for them are due too. After [`SETTLE_TRIES`] the lesson is
+    /// dropped, with a History line.
+    pub(crate) fn resettle_parked(&mut self, opened: bool, cx: &mut Context<Self>) {
         let now = now_ms();
-        let mut due = Vec::new();
-        for (repo, pending) in &mut self.learn_queue.settles {
-            if pending.retry_at.is_some_and(|at| at <= now) {
-                pending.retry_at = None;
-                due.push(super::ReviewerChange::Learned {
-                    repo: repo.clone(),
-                    before: pending.before.clone(),
-                    learned: pending.learned.clone(),
-                });
+        let due: Vec<String> = self
+            .learn_queue
+            .settles
+            .iter()
+            .filter(|(_, p)| {
+                p.retry_at
+                    .is_some_and(|at| at <= now || (opened && at == WHEN_OPEN))
+            })
+            .map(|(repo, _)| repo.clone())
+            .collect();
+        for repo in due {
+            // Its lines come out first, whatever happens next: a take-back
+            // that fails keeps the run pending, with its own `before`, and
+            // its reviewer busy, so unvetted lines never become a snapshot.
+            let before = self
+                .learn_queue
+                .settles
+                .get(&repo)
+                .map(|p| p.before.clone());
+            if let Err(error) = before.map_or(Ok(()), |before| self.take_back(&repo, &before)) {
+                tracing::error!(%error, %repo, "a learning run's lines could not be taken back");
+                if let Some(pending) = self.learn_queue.settles.get_mut(&repo) {
+                    pending.retry_at = Some(now.saturating_add(SETTLE_RETRY_MS));
+                }
+                continue;
             }
+            let Some(pending) = self.learn_queue.settles.remove(&repo) else {
+                continue;
+            };
+            let key = format!("{repo}#{}", pending.learned.number);
+            let tries = self.learn_queue.tries.entry(key.clone()).or_insert(0);
+            *tries += 1;
+            if *tries >= SETTLE_TRIES {
+                self.learn_queue.tries.remove(&key);
+                tracing::error!(%repo, number = pending.learned.number, "a lesson could not be settled; dropped");
+                let number = pending.learned.number;
+                cx.emit(super::ReviewerChange::Dropped {
+                    repo: repo.clone(),
+                    what: format!("What #{number} taught, after {SETTLE_TRIES} tries to save it"),
+                });
+                self.start_held(&repo, cx);
+                continue;
+            }
+            self.relearn(pending.lesson, cx);
+            self.start_held(&repo, cx);
         }
-        for change in due {
-            cx.emit(change);
+    }
+    /// Takes a pending run's lines back out of `repo`'s review topic. With
+    /// no reviewer Pilot there is no topic to clean.
+    fn take_back(&self, repo: &str, before: &str) -> Result<(), String> {
+        use gespan_core::automations::review_learning::{ReviewerFiles, take_back_run};
+        let Some((root, pilot)) = self.reviewer_files(repo) else {
+            return Ok(());
+        };
+        take_back_run(
+            ReviewerFiles {
+                root: &root,
+                pilot: &pilot,
+            },
+            before,
+        )
+    }
+    /// Whether the user turned `repo`'s Learning switch off.
+    fn learning_off(&self, repo: &str) -> bool {
+        self.reviewers.get(repo).is_some_and(|r| !r.learns)
+    }
+    /// Learns `lesson`'s comments again: they were marked learned when its
+    /// run started, but what it learned was taken back. Not once Learning
+    /// is off.
+    fn relearn(&mut self, lesson: Lesson, cx: &mut Context<Self>) {
+        if self.learning_off(&lesson.repo) {
+            return;
         }
+        if let Some(pilot) = self.roster.reviewer(&lesson.repo).map(|p| p.id.clone()) {
+            if let Some(pilot) = self.roster.get_mut(&pilot) {
+                for comment in &lesson.comments {
+                    pilot.unlearn_comment(&lesson.key(comment));
+                }
+            }
+            self.save(cx);
+        }
+        self.learn(lesson, cx);
     }
     /// The Shell settled (or failed to settle) `repo`'s last learning run:
     /// the lessons held meanwhile start.
     pub(crate) fn learning_settled(&mut self, repo: &str, cx: &mut Context<Self>) {
-        self.learn_queue.settles.remove(repo);
+        if let Some(pending) = self.learn_queue.settles.remove(repo) {
+            let key = format!("{repo}#{}", pending.learned.number);
+            self.learn_queue.tries.remove(&key);
+        }
         self.start_held(repo, cx);
     }
     /// Starts what was held for `repo`, if its reviewer is free: the first
@@ -315,17 +417,49 @@ impl Pilots {
         if self.reviewer_busy(repo) {
             return;
         }
+        // Learning turned off since they were held: they go with it.
+        if self.learning_off(repo) {
+            self.learn_queue.held.remove(repo);
+            return;
+        }
         for lesson in self.learn_queue.held.remove(repo).unwrap_or_default() {
             self.learn(lesson, cx);
         }
     }
-    /// The review topic as it was before `repo`'s unsettled learning run,
-    /// while there is one: what a review should read, since the run's own
-    /// lines aren't vetted yet.
+    /// What a review of `repo` should read while a learning run is going
+    /// or unsettled: the topic now without that run's lines, so the user's
+    /// own forgets still hold. Unreadable, the snapshot from before the run
+    /// without the rules the user forgot since. `None`: no run, read the
+    /// topic as it is.
     pub(crate) fn vetted_rules(&self, repo: &str) -> Option<String> {
+        use gespan_core::automations::review_learning::{
+            SignalState, rule_key, undo_run, without_source,
+        };
         let pending = self.learn_queue.settles.get(repo).map(|p| &p.before);
         let running = self.learning.values().find(|run| run.repo == repo);
-        pending.or(running.map(|run| &run.before)).cloned()
+        let before = pending.or(running.map(|run| &run.before))?;
+        let topic = self.reviewer_files(repo).map(|(root, pilot)| {
+            gespan_core::pilot::memory::read(&root, &pilot, Some(REVIEW_TOPIC))
+        });
+        if let Some(Ok(file)) = topic {
+            return Some(undo_run(before, &file.text.unwrap_or_default()));
+        }
+        // Not knowing what the user forgot either: no rules, not stale ones.
+        let Some(reviewer) = self.reviewers.get(repo) else {
+            return Some(String::new());
+        };
+        let forgotten: Vec<String> = reviewer
+            .learning
+            .signals
+            .iter()
+            .filter(|s| matches!(s.state, SignalState::Forgotten | SignalState::Ignored))
+            .map(|s| rule_key(&s.text))
+            .collect();
+        let kept = before.lines().filter(|line| {
+            let key = rule_key(&without_source(&gespan_core::pilot::memory::fact(line)));
+            !forgotten.contains(&key)
+        });
+        Some(kept.map(|line| format!("{line}\n")).collect())
     }
     /// Whether `repo`'s reviewer is learning: a run starting, going, or
     /// waiting to be settled.
@@ -343,7 +477,7 @@ impl Pilots {
     pub(super) fn check_learning_timeouts(&mut self, cx: &mut Context<Self>) {
         // Runs whose settle failed are tried again on the same clock, and
         // lessons held behind a topic that couldn't be read start again.
-        self.resettle_parked(cx);
+        self.resettle_parked(false, cx);
         let held: Vec<String> = self.learn_queue.held.keys().cloned().collect();
         for repo in held {
             self.start_held(&repo, cx);
@@ -381,6 +515,8 @@ pub(super) struct LearnQueue {
     pub(super) held: HashMap<String, Vec<Lesson>>,
     /// Each repo whose last learning run the Shell has yet to settle.
     pub(super) settles: HashMap<String, PendingSettle>,
+    /// How many times each lesson (`repo#number`) failed to settle.
+    pub(super) tries: HashMap<String, u32>,
     /// Sessions of learning runs that ended: still refused anything else.
     pub(super) ended: HashSet<i64>,
 }
@@ -389,8 +525,9 @@ pub(super) struct LearnQueue {
 pub(super) struct PendingSettle {
     /// The review topic as the run started.
     pub(super) before: String,
-    /// Whose lesson it was.
+    /// Whose lesson it was, and its comments, to learn again on failure.
     pub(super) learned: Learned,
+    pub(super) lesson: Lesson,
     /// When to ask the Shell again, once it couldn't settle the run; `None`
     /// while a settle is asked for.
     pub(super) retry_at: Option<u64>,

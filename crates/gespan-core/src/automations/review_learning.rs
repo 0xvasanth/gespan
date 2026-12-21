@@ -104,10 +104,12 @@ pub enum LearningEvent {
     Paused,
     /// Learning turned back on.
     Resumed,
+    /// A lesson that could not be settled, after every try.
+    Dropped,
 }
 
 impl LearningEvent {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Created,
         Self::Added,
         Self::Stronger,
@@ -116,6 +118,7 @@ impl LearningEvent {
         Self::Ignored,
         Self::Paused,
         Self::Resumed,
+        Self::Dropped,
     ];
 
     /// The stored word.
@@ -129,6 +132,7 @@ impl LearningEvent {
             Self::Ignored => "ignored",
             Self::Paused => "paused",
             Self::Resumed => "resumed",
+            Self::Dropped => "dropped",
         }
     }
 
@@ -143,6 +147,7 @@ impl LearningEvent {
             Self::Ignored => "Ignored",
             Self::Paused => "Paused",
             Self::Resumed => "Resumed",
+            Self::Dropped => "Dropped",
         }
     }
 
@@ -330,13 +335,48 @@ impl Service {
     /// Saves what a learning run settled.
     pub fn save_settlement(&mut self, repo: &str, settled: &Settlement) -> Result<(), String> {
         let now = now_millis();
-        for signal in &settled.signals {
-            self.write_signal(repo, &signal.text, &signal.sources, signal.state, now)?;
-        }
-        for event in &settled.events {
-            self.log_learning(repo, event.kind, &event.what, &event.source, now)?;
-        }
-        Ok(())
+        let repo = repo.trim().to_lowercase();
+        let signals = settled
+            .signals
+            .iter()
+            .map(|s| {
+                let json = serde_json::to_string(&s.sources).map_err(|e| e.to_string())?;
+                let id = signal_id(&repo, &rule_key(&s.text));
+                Ok((id, s.text.clone(), json, s.state.word()))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let events: Vec<_> = settled
+            .events
+            .iter()
+            .map(|e| (e.kind.word(), e.what.clone(), e.source.clone()))
+            .collect();
+        // One transaction: all of a settlement's rows, or none.
+        self.db.transaction(|tx| {
+            Box::pin(async move {
+                for (id, text, json, state) in signals {
+                    ReviewSignalRow::upsert_by_id(id)
+                        .repo(repo.clone())
+                        .text(text)
+                        .sources_json(json)
+                        .state(state)
+                        .updated_at(now)
+                        .on_create(|row| row.created_at(now))
+                        .exec(&mut *tx)
+                        .await?;
+                }
+                for (kind, what, source) in events {
+                    ReviewLearningEventRow::create()
+                        .repo(repo.clone())
+                        .at(now)
+                        .kind(kind)
+                        .what(what)
+                        .source(source)
+                        .exec(&mut *tx)
+                        .await?;
+                }
+                Ok(())
+            })
+        })
     }
 
     /// Logs a History line for `repo`'s reviewer.
@@ -501,7 +541,7 @@ pub fn take_back_run(files: ReviewerFiles<'_>, before: &str) -> Result<(), Strin
 /// `now` without what a run added since `before`: its new lines go, and the
 /// rules it struck come back. What else changed meanwhile (a rule the user
 /// forgot) stays as it is.
-fn undo_run(before: &str, now: &str) -> String {
+pub fn undo_run(before: &str, now: &str) -> String {
     let had: Vec<&str> = before.lines().collect();
     now.lines()
         .filter_map(|line| {
@@ -514,14 +554,16 @@ fn undo_run(before: &str, now: &str) -> String {
         .collect()
 }
 
-/// Saves what settling decided, signals first, then edits the topic.
+/// Edits the topic as settling decided, then saves its signals and History
+/// in one transaction. A failed edit saves nothing; a failed save has the
+/// run taken back ([`revert_on_error`]), so no signal is ever a rule the
+/// topic doesn't have.
 fn apply_settlement(
     service: &mut Service,
     files: ReviewerFiles<'_>,
     repo: &str,
     settled: &Settlement,
 ) -> Result<(), String> {
-    service.save_settlement(repo, settled)?;
     if !settled.drop.is_empty() || !settled.restore.is_empty() {
         memory::edit(files.root, files.pilot, Some(REVIEW_TOPIC), |text| {
             Ok(text
@@ -538,7 +580,7 @@ fn apply_settlement(
                 .collect())
         })?;
     }
-    Ok(())
+    service.save_settlement(repo, settled)
 }
 
 /// Forgets the rule on topic line `line` of `repo`'s reviewer: it leaves the

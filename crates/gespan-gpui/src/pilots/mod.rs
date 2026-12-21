@@ -76,7 +76,7 @@ pub(crate) struct TabOpened(pub String);
 pub(crate) struct ShowDetails(pub String);
 /// A reviewer's Reviews tab asked to open the session of one of its runs.
 pub(crate) struct OpenRunSession(pub String);
-pub(crate) use code_review::{ReviewRunRow, ReviewerState, SETTLE_RETRY_MS};
+pub(crate) use code_review::{ReviewRunRow, ReviewerState};
 pub(crate) use reviewer_learning::ReviewerChange;
 /// The sidebar asked to turn Pilots off, as Settings › Appearance › Sidebar › Pilots does.
 pub(crate) struct HidePilots;

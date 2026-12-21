@@ -6,7 +6,9 @@ use crate::pilots::ReviewerChange;
 use crate::settings::ReviewTune;
 use gespan_core::{
     automations::{
-        review_learning::{Learned, ReviewerFiles, forget_rule, settle_learning, take_back_run},
+        review_learning::{
+            Learned, LearningEvent, ReviewerFiles, forget_rule, settle_learning, take_back_run,
+        },
         system::{self, ReviewSettings},
     },
     review_policy::ReviewResults,
@@ -44,13 +46,17 @@ fn reviewer_files(
 
 /// Takes an unsettled learning run's lines back out of its reviewer's topic.
 /// With no reviewer Pilot there is no topic, so nothing stands unvetted.
-fn take_back(files: Option<&(std::path::PathBuf, String)>, before: &str) {
+/// False when the lines are still there: the Pilots take them back before
+/// the run is learned again.
+fn take_back(files: Option<&(std::path::PathBuf, String)>, before: &str) -> bool {
     let Ok(files) = reviewer_files(files) else {
-        return;
+        return true;
     };
-    if let Err(error) = take_back_run(files, before) {
-        tracing::error!(%error, "a reviewer's unsettled rules could not be taken back");
-    }
+    take_back_run(files, before)
+        .inspect_err(
+            |error| tracing::error!(%error, "a reviewer's unsettled rules could not be taken back"),
+        )
+        .is_ok()
 }
 
 impl Shell {
@@ -62,7 +68,7 @@ impl Shell {
         };
         // Automations are open: learning runs parked before now settle.
         if let Some(pilots) = self.pilots.clone() {
-            pilots.update(cx, |pilots, cx| pilots.resettle_parked(cx));
+            pilots.update(cx, |pilots, cx| pilots.resettle_parked(true, cx));
         }
         let store = self.store.clone();
         let work = cx.background_executor().spawn(async move {
@@ -218,7 +224,8 @@ impl Shell {
             ReviewerChange::Learned { repo, .. }
             | ReviewerChange::Forget { repo, .. }
             | ReviewerChange::Ignore { repo, .. }
-            | ReviewerChange::Learning { repo, .. } => repo.clone(),
+            | ReviewerChange::Learning { repo, .. }
+            | ReviewerChange::Dropped { repo, .. } => repo.clone(),
         };
         let pending = match &change {
             ReviewerChange::Learned {
@@ -226,7 +233,8 @@ impl Shell {
             } => Some((before.clone(), learned.clone())),
             ReviewerChange::Forget { .. }
             | ReviewerChange::Ignore { .. }
-            | ReviewerChange::Learning { .. } => None,
+            | ReviewerChange::Learning { .. }
+            | ReviewerChange::Dropped { .. } => None,
         };
         let files = self
             .pilots
@@ -237,8 +245,10 @@ impl Shell {
             // stays unsettled, its reviewer busy, until automations open.
             tracing::warn!(%repo, "a reviewer change came before automations opened");
             if let Some((before, learned)) = pending {
-                take_back(files.as_ref(), &before);
-                self.park_learning(&repo, before, learned, 0, cx);
+                // Lines still there: retried on the clock, not left
+                // until automations open.
+                let until_open = take_back(files.as_ref(), &before);
+                self.park_learning(&repo, before, learned, until_open, cx);
             }
             return;
         };
@@ -256,7 +266,10 @@ impl Shell {
                         settle_learning(&mut service, files, repo, before, learned)
                     })
                     .map(drop)
-                    .inspect_err(|_| take_back(files.as_ref(), before));
+                    .inspect_err(|_| {
+                        // A failed take-back is retried before learning again.
+                        let _ = take_back(files.as_ref(), before);
+                    });
             }
             let mut service = service_lock(&service)?;
             let files = || reviewer_files(files.as_ref());
@@ -271,6 +284,10 @@ impl Shell {
                 ReviewerChange::Learning { repo, on } => {
                     service.set_code_review_learning(&repo, on)
                 }
+                ReviewerChange::Dropped { repo, what } => {
+                    let now = i64::try_from(gespan_core::time::now_ms()).unwrap_or(i64::MAX);
+                    service.log_learning(&repo, LearningEvent::Dropped, &what, "Gespan", now)
+                }
             }
         });
         cx.spawn(async move |this, cx| {
@@ -284,8 +301,7 @@ impl Shell {
                     // again.
                     (Err(error), Some((before, learned))) => {
                         tracing::warn!(%error, %repo, "a learning run could not be settled");
-                        let retry = crate::pilots::SETTLE_RETRY_MS;
-                        this.park_learning(&repo, before, learned, retry, cx);
+                        this.park_learning(&repo, before, learned, false, cx);
                     }
                     (Err(error), None) => {
                         tracing::warn!(%error, "a reviewer change failed");
@@ -298,18 +314,19 @@ impl Shell {
         .detach();
     }
 
-    /// Keeps `repo`'s learning run unsettled, to be tried again in `retry`.
+    /// Keeps `repo`'s learning run unsettled, to be learned again once
+    /// automations open (`until_open`) or after a wait.
     fn park_learning(
         &mut self,
         repo: &str,
         before: String,
         learned: Learned,
-        retry: u64,
+        until_open: bool,
         cx: &mut Context<Self>,
     ) {
         if let Some(pilots) = self.pilots.clone() {
             pilots.update(cx, |pilots, _| {
-                pilots.park_learning(repo, before, learned, retry)
+                pilots.park_learning(repo, before, learned, until_open)
             });
         }
     }

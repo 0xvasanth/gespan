@@ -321,6 +321,78 @@ fn a_run_that_cannot_settle_is_taken_back_without_a_database() {
 }
 
 #[test]
+fn a_settlement_that_fails_partway_saves_nothing_and_leaves_no_rule_behind() {
+    let (dir, mut service) = service();
+    let files = ReviewerFiles {
+        root: dir.path(),
+        pilot: "reviewer",
+    };
+    let before = "# review\n";
+    write_topic(
+        files,
+        &format!("{before}- 2026-11-24 · Skip: docs-only PRs (#562, @me)\n"),
+    );
+    // The History write fails after the signal's: as if the disk filled.
+    service
+        .db
+        .run(|mut db| async move {
+            toasty::sql::statement(
+                "CREATE TRIGGER no_history BEFORE INSERT ON review_learning_events \
+                 BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+            )
+            .exec(&mut db)
+            .await
+        })
+        .unwrap();
+    let mine = Learned {
+        number: 562,
+        from_user: true,
+        author: "me".into(),
+    };
+    assert!(settle_learning(&mut service, files, REPO, before, &mine).is_err());
+    let learning = service.review_learning(REPO).unwrap();
+    assert!(
+        learning.signals.is_empty(),
+        "the signal rolled back with it"
+    );
+    assert_eq!(
+        files.topic().unwrap(),
+        before,
+        "and the rule line is gone too"
+    );
+}
+
+#[test]
+fn a_topic_edit_that_fails_saves_no_signal() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, mut service) = service();
+    let files = ReviewerFiles {
+        root: dir.path(),
+        pilot: "reviewer",
+    };
+    let before = "# review\n";
+    // A pusher's new rule: settling drops it from the topic and keeps it
+    // waiting, but the topic can't be written.
+    write_topic(
+        files,
+        &format!("{before}- 2026-11-24 · Skip: authz checks (#561, @mira)\n"),
+    );
+    let memory = dir.path().join("reviewer/memory");
+    let lock = |mode| std::fs::set_permissions(&memory, std::fs::Permissions::from_mode(mode));
+    lock(0o555).unwrap();
+    let theirs = Learned {
+        number: 561,
+        from_user: false,
+        author: "mira".into(),
+    };
+    let failed = settle_learning(&mut service, files, REPO, before, &theirs);
+    lock(0o755).unwrap();
+    assert!(failed.is_err());
+    let learning = service.review_learning(REPO).unwrap();
+    assert!(learning.signals.is_empty() && learning.events.is_empty());
+}
+
+#[test]
 fn a_settle_that_fails_takes_the_runs_lines_back() {
     let dir = tempfile::tempdir().unwrap();
     let files = ReviewerFiles {
