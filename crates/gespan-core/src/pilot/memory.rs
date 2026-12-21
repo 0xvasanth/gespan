@@ -40,6 +40,9 @@ pub fn entry(fact: &str, day: &str, until: Option<&str>) -> Result<String, Strin
     if fact.is_empty() || fact.chars().count() > 1000 {
         return Err("A memory fact must contain 1–1000 characters".into());
     }
+    if reserved(&fact) {
+        return Err("A memory fact can't contain \"~~\", \" · until \" or \" · superseded \": memory writes those itself".into());
+    }
     if until.is_some_and(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").is_err()) {
         return Err("until must be a date like 2026-10-31".into());
     }
@@ -47,6 +50,13 @@ pub fn entry(fact: &str, day: &str, until: Option<&str>) -> Result<String, Strin
         "- {day} · {fact}{}",
         until.map(|d| format!(" · until {d}")).unwrap_or_default()
     ))
+}
+/// Whether `fact` holds a mark memory writes itself (a strike, an expiry, a
+/// superseded date), which would make the line read as another one.
+pub fn reserved(fact: &str) -> bool {
+    ["~~", " · until ", " · superseded "]
+        .iter()
+        .any(|mark| fact.contains(mark))
 }
 pub fn topic(value: &str) -> Result<String, String> {
     let name = value.trim().trim_end_matches(".md");

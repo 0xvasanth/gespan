@@ -85,20 +85,7 @@ pub(crate) struct SettingsContext {
     /// The repos Gespan reviews: their system code review automations.
     pub code_reviews: Vec<CodeReviewRow>,
 }
-/// One repo's system code review, as Settings › Git shows it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct CodeReviewRow {
-    /// `repo_key`, e.g. `github:acme/app`.
-    pub repo: String,
-    pub id: String,
-    pub cwd: String,
-    pub enabled: bool,
-    /// Its reviewer learns from comments: off once the switch turns it off,
-    /// on for a review the Review button made.
-    pub learns: bool,
-    /// The repo's reviewer Pilot, which learns from your corrections.
-    pub reviewer: Option<String>,
-}
+pub(crate) use pages::{CodeReviewRow, ReviewTune};
 /// Which sidebar entries the workspace shows. Notes, Board and Pilots are
 /// the `notes`, `board` and `pilots` preferences and travel with the
 /// preferences instead. The running card is always shown.
@@ -140,6 +127,16 @@ pub(crate) enum SettingsEvent {
     CodeReview {
         repo: String,
         folder: String,
+        on: bool,
+    },
+    /// Change one of a repo's code review settings.
+    TuneCodeReview {
+        repo: String,
+        tune: ReviewTune,
+    },
+    /// Turn a repo's reviewer learning on or off.
+    CodeReviewLearning {
+        repo: String,
         on: bool,
     },
     /// Open a system automation in Automations.
@@ -297,10 +294,10 @@ pub(crate) struct SettingsView {
     /// A slider position held until release, for sliders whose value is too
     /// disruptive to apply mid-drag (the interface scale zooms the window).
     slider_pending: Option<(SliderKind, u32)>,
-    select_open: Option<&'static str>,
+    select_open: Option<SharedString>,
     select_active: usize,
     select_focus: FocusHandle,
-    select_anchors: RefCell<HashMap<&'static str, AnchorSlot>>,
+    select_anchors: RefCell<HashMap<SharedString, AnchorSlot>>,
     search: Entity<Input>,
     search_query: String,
     search_active: usize,

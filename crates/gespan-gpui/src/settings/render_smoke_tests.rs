@@ -375,6 +375,15 @@ fn seed_code_review(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
         enabled: true,
         learns: true,
         reviewer: Some("reviewer-app".into()),
+        settings: Some(gespan_core::automations::system::ReviewSettings {
+            which: gespan_core::automations::review_setup::WhichPrs::Opened,
+            harness: "claude".into(),
+            model: "opus".into(),
+            results: gespan_core::review_policy::ReviewResults::Gespan,
+            enabled: true,
+        }),
+        runs_this_week: 14,
+        rules: 9,
     }];
 }
 

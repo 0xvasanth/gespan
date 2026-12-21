@@ -10,9 +10,9 @@ use gespan_core::pilot::memory;
 use gpui::TestAppContext;
 use serde_json::json;
 
-const REPO: &str = "github:acme/app";
+pub(super) const REPO: &str = "github:acme/app";
 
-fn reviewer(s: &tests::Setup, cx: &mut TestAppContext) -> String {
+pub(super) fn reviewer(s: &tests::Setup, cx: &mut TestAppContext) -> String {
     let project = s.project.clone();
     let id = cx.update(|cx| {
         s.manager
@@ -22,7 +22,9 @@ fn reviewer(s: &tests::Setup, cx: &mut TestAppContext) -> String {
     id
 }
 
-fn lesson(comments: &[(&str, &str, &str)]) -> Lesson {
+/// A lesson on #7: each comment is the user's when its author is `me`,
+/// else from someone who can push.
+pub(super) fn lesson(comments: &[(&str, &str, &str)]) -> Lesson {
     Lesson {
         repo: REPO.into(),
         number: 7,
@@ -34,8 +36,8 @@ fn lesson(comments: &[(&str, &str, &str)]) -> Lesson {
                     id: (*id).into(),
                     author: (*author).into(),
                     body: (*body).into(),
-                    mine: true,
-                    trusted: false,
+                    mine: *author == "me",
+                    trusted: *author != "me",
                 })
                 .unwrap()
             })
@@ -43,7 +45,38 @@ fn lesson(comments: &[(&str, &str, &str)]) -> Lesson {
     }
 }
 
-fn learning_sessions(s: &tests::Setup, cx: &mut TestAppContext) -> Vec<i64> {
+/// The Shell's read of the reviewed repo: these runs, nothing learned.
+pub(super) fn runs_only(
+    runs: Vec<super::code_review::ReviewRunRow>,
+) -> HashMap<String, ReviewerState> {
+    HashMap::from([(
+        REPO.to_string(),
+        ReviewerState {
+            runs,
+            ..Default::default()
+        },
+    )])
+}
+
+/// Ends every learning run the way a stuck one ends, past its time box,
+/// and settles it as the Shell would, which frees its reviewer.
+pub(super) fn time_out_learning(s: &tests::Setup, cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        s.manager.update(cx, |m, cx| {
+            let repos: Vec<String> = m.learning.values().map(|r| r.repo.clone()).collect();
+            for run in m.learning.values_mut() {
+                run.started = 0;
+            }
+            m.check_learning_timeouts(cx);
+            for repo in repos {
+                m.learning_settled(&repo, cx);
+            }
+        })
+    });
+    cx.run_until_parked();
+}
+
+pub(super) fn learning_sessions(s: &tests::Setup, cx: &mut TestAppContext) -> Vec<i64> {
     cx.update(|cx| {
         let mut ids: Vec<i64> = s.manager.read(cx).learning.keys().copied().collect();
         ids.sort();
@@ -208,6 +241,7 @@ fn a_comment_is_learned_from_once(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     learn(lesson(&[("c1", "me", "Too strict on naming.")]), cx);
+    time_out_learning(&s, cx);
     // Read again with a new comment beside it: only the new one is taught.
     learn(
         lesson(&[
@@ -216,6 +250,7 @@ fn a_comment_is_learned_from_once(cx: &mut TestAppContext) {
         ]),
         cx,
     );
+    time_out_learning(&s, cx);
     learn(lesson(&[("c2", "me", "Missed the SQL injection.")]), cx);
     let prompts: Vec<String> = cx.update(|cx| {
         s.manager
@@ -344,17 +379,24 @@ fn the_learned_tab_lists_live_rules_with_their_day() {
     let text = "- 2026-11-28 · Unwrap is fine in tests (#7, @me)\n\
                 - ~~2026-11-20 · Flag every unwrap~~ · superseded 2026-11-28\n\
                 - Write findings as questions (#9, @maint)\n\n";
+    let lines = gespan_core::automations::review_learning::rules(text);
+    let read: Vec<_> = lines
+        .iter()
+        .map(|r| (r.rule.as_str(), r.day.as_deref()))
+        .collect();
     assert_eq!(
-        super::code_review::learned_rule_lines(text),
-        vec![
-            (
-                "Unwrap is fine in tests (#7, @me)".to_string(),
-                Some("2026-11-28".to_string())
-            ),
-            ("Write findings as questions (#9, @maint)".to_string(), None),
+        read,
+        [
+            ("Unwrap is fine in tests (#7, @me)", Some("2026-11-28")),
+            ("Write findings as questions (#9, @maint)", None),
         ]
     );
-    assert!(super::code_review::learned_rule_lines("").is_empty());
+    // Each keeps its line as written, which Forget removes exactly.
+    assert_eq!(
+        lines[0].line,
+        "- 2026-11-28 · Unwrap is fine in tests (#7, @me)"
+    );
+    assert!(gespan_core::automations::review_learning::rules("").is_empty());
 }
 
 #[gpui::test]
@@ -380,7 +422,7 @@ fn a_reviewer_opens_on_what_it_learned(cx: &mut TestAppContext) {
             super::panels::shown_tab(pilot, super::panels::OverviewTab::Pipeline),
         )
     });
-    assert_eq!(tabs, ["Learned", "Reviews"]);
+    assert_eq!(tabs, ["Learned", "Waiting", "History", "Pull requests"]);
     assert!(shown == super::panels::OverviewTab::Learned);
     // The user's own Pilot keeps its tabs.
     let own = cx.update(|cx| {
@@ -393,7 +435,7 @@ fn a_reviewer_opens_on_what_it_learned(cx: &mut TestAppContext) {
         .text
         .unwrap_or_default();
     assert_eq!(
-        super::code_review::learned_rule_lines(&rules)[0].0,
+        gespan_core::automations::review_learning::rules(&rules)[0].rule,
         "Unwrap is fine in tests (#7, @me)"
     );
 }
@@ -415,7 +457,7 @@ fn the_reviews_tab_lists_the_pull_requests_its_repo_review_read(cx: &mut TestApp
     assert_eq!(row.session.as_deref(), Some("s-1"));
     cx.update(|cx| {
         s.manager.update(cx, |m, cx| {
-            m.set_review_runs(HashMap::from([(REPO.to_string(), vec![row.clone()])]), cx)
+            m.set_reviewers(runs_only(vec![row.clone()]), cx)
         })
     });
     let shown = cx.update(|cx| {
@@ -423,8 +465,8 @@ fn the_reviews_tab_lists_the_pull_requests_its_repo_review_read(cx: &mut TestApp
         let pilot = m.roster.get(&reviewer).unwrap();
         pilot
             .reviewed_repo()
-            .and_then(|repo| m.review_runs.get(repo))
-            .cloned()
+            .and_then(|repo| m.reviewers.get(repo))
+            .map(|r| r.runs.clone())
             .unwrap_or_default()
     });
     assert_eq!(shown, vec![row]);
@@ -454,9 +496,9 @@ fn a_review_opens_inside_its_reviewers_page(cx: &mut TestAppContext) {
         native: Some(s.session),
     };
     s.manager.update_in(visual, |m, window, cx| {
-        m.set_review_runs(HashMap::from([(REPO.to_string(), vec![row])]), cx);
+        m.set_reviewers(runs_only(vec![row]), cx);
         m.open(&reviewer, window, cx);
-        m.select_overview(OverviewTab::Reviews, cx);
+        m.select_overview(OverviewTab::PullRequests, cx);
     });
     visual.run_until_parked();
     visual.refresh().unwrap();
@@ -491,9 +533,9 @@ fn reviews_in_queue_sit_over_the_finished_ones(cx: &mut TestAppContext) {
         run("Fold bot PRs (#566)", "queued"),
     ];
     s.manager.update_in(visual, |m, window, cx| {
-        m.set_review_runs(HashMap::from([(REPO.to_string(), runs)]), cx);
+        m.set_reviewers(runs_only(runs), cx);
         m.open(&reviewer, window, cx);
-        m.select_overview(OverviewTab::Reviews, cx);
+        m.select_overview(OverviewTab::PullRequests, cx);
     });
     visual.run_until_parked();
     visual.refresh().unwrap();

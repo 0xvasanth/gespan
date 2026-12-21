@@ -43,6 +43,7 @@ impl Kind {
     /// model added here needs a migration (`toasty-migrate <kind> <name>`);
     /// the drift test fails until it has one.
     pub fn models(self) -> ModelSet {
+        use crate::automations::review_learning::{ReviewLearningEventRow, ReviewSignalRow};
         use crate::automations::{AutomationRow, AutomationRunRow, EventClaimRow, ReviewDraftRow};
         use crate::decisions::store::DecisionFlag;
         use crate::decisions::vector::DecisionVectorModel;
@@ -73,6 +74,8 @@ impl Kind {
                     AutomationRunRow,
                     EventClaimRow,
                     ReviewDraftRow,
+                    ReviewSignalRow,
+                    ReviewLearningEventRow,
                     FlowRow,
                     FlowRunRow,
                     FlowVisitRow,

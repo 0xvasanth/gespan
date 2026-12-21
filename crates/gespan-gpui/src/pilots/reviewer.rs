@@ -1,21 +1,24 @@
 //! A reviewer Pilot's panel tabs (V3 E3), in quiet cards: Learned lists its
-//! rules, each led by its kind, and Reviews splits its repo's runs into
-//! what is in queue and what finished.
+//! rules, each led by its kind, with its strength and Forget, and Pull
+//! requests splits its repo's runs into what is in queue and what finished.
+//! Waiting and History are in `reviewer_learning`.
 //!
 //! Rule kinds come from `RuleKind`, which the learning prompt names too. Run statuses are read as the
 //! Runs page reads them (`runs::live`, `runs::row::status_label`), so a new
 //! one is added there.
-use super::code_review::{ReviewRunRow, learned_rule_lines};
+use super::code_review::ReviewRunRow;
 use super::panels::Route;
+use super::reviewer_learning::{ReviewerChange, strength_meter};
 use super::*;
 use crate::glass::Tone;
 use crate::settings::quiet;
+use gespan_core::automations::review_learning::{LearnedRule, ReviewerFiles};
 use gespan_core::pilot::code_review::RuleKind;
 use gespan_core::time::now_ms;
 use gpui::{Div, Stateful};
 
 /// A rule kind's chip tone: an "Always" rule blocks, the rest guide.
-fn kind_tone(kind: RuleKind) -> Tone {
+pub(super) fn kind_tone(kind: RuleKind) -> Tone {
     match kind {
         RuleKind::Always => Tone::Bad,
         RuleKind::Check | RuleKind::Prefer | RuleKind::Skip | RuleKind::Tone => Tone::Muted,
@@ -37,7 +40,11 @@ pub(super) fn run_chip(status: &str) -> (&'static str, Tone) {
 
 /// A scrolling tab body: an intro line over its cards. Each card must not
 /// shrink (`flex_shrink_0`), or a long list clips instead of scrolling.
-fn tab_body(id: &'static str, intro: Option<&'static str>, cards: Vec<AnyElement>) -> AnyElement {
+pub(super) fn tab_body(
+    id: &'static str,
+    intro: Option<impl Into<SharedString>>,
+    cards: Vec<AnyElement>,
+) -> AnyElement {
     div()
         .debug_selector(move || id.into())
         .id(id)
@@ -52,25 +59,25 @@ fn tab_body(id: &'static str, intro: Option<&'static str>, cards: Vec<AnyElement
                 .text_size(px(12.))
                 .line_height(px(17.))
                 .text_color(quiet::muted())
-                .child(text)
+                .child(text.into())
         }))
         .children(cards)
         .into_any_element()
 }
 
 /// A muted line standing in for an empty card.
-fn empty(id: &'static str, text: &'static str) -> AnyElement {
+pub(super) fn empty(id: &'static str, text: impl Into<SharedString>) -> AnyElement {
     div()
         .debug_selector(move || id.into())
         .text_size(px(12.5))
         .line_height(px(18.))
         .text_color(content(0.72))
-        .child(text)
+        .child(text.into())
         .into_any_element()
 }
 
 /// A card head with a count after its title.
-fn counted_head(title: &'static str, count: usize) -> Div {
+pub(super) fn counted_head(title: &'static str, count: usize) -> Div {
     quiet::head(title).child(
         div()
             .text_size(px(11.))
@@ -80,7 +87,7 @@ fn counted_head(title: &'static str, count: usize) -> Div {
 }
 
 /// A rule or run row: a chip, its text and a muted line under it.
-fn line_row(
+pub(super) fn line_row(
     first: bool,
     chip: Option<(SharedString, Tone)>,
     text: String,
@@ -114,17 +121,24 @@ fn line_row(
 }
 
 impl Pilots {
-    /// The Learned tab: each live review rule, led by its kind.
-    pub(super) fn learned_rules(&self, pilot: &Pilot) -> AnyElement {
-        let text = gespan_core::pilot::memory::read(
-            &self.root,
-            &pilot.id,
-            Some(gespan_core::pilot::code_review::REVIEW_TOPIC),
-        )
-        .ok()
-        .and_then(|file| file.text)
-        .unwrap_or_default();
-        let rules = learned_rule_lines(&text);
+    /// The live rules in `pilot`'s review topic; none if it can't be read.
+    pub(super) fn learned(&self, pilot: &Pilot) -> Vec<LearnedRule> {
+        let files = ReviewerFiles {
+            root: &self.root,
+            pilot: &pilot.id,
+        };
+        files.rules().unwrap_or_else(|error| {
+            tracing::warn!(%error, pilot = %pilot.id, "a reviewer's rules could not be read");
+            Vec::new()
+        })
+    }
+
+    /// The Learned tab: each live review rule, led by its kind, with how
+    /// strongly it holds and Forget.
+    pub(super) fn learned_rules(&self, pilot: &Pilot, cx: &mut Context<Self>) -> AnyElement {
+        let rules = self.learned(pilot);
+        let repo = pilot.reviewed_repo().unwrap_or_default().to_owned();
+        let state = self.reviewer_state(pilot);
         let card = if rules.is_empty() {
             empty(
                 "pilot-learned-empty",
@@ -135,15 +149,29 @@ impl Pilots {
             quiet::card()
                 .flex_shrink_0()
                 .child(counted_head("Rules", count))
-                .children(rules.into_iter().enumerate().map(|(ix, (rule, day))| {
-                    let (kind, rest) = RuleKind::split(&rule);
+                .children(rules.into_iter().enumerate().map(|(ix, learned)| {
+                    let (kind, rest) = RuleKind::split(&learned.rule);
+                    let signals = state.map_or(1, |s| s.learning.signals_behind(&learned.rule));
+                    let (repo, line) = (repo.clone(), learned.line.clone());
                     line_row(
                         ix == 0,
                         kind.map(|kind| (kind.name().into(), kind_tone(kind))),
                         rest.to_owned(),
-                        day.map(|day| format!("Learned {day}")),
+                        learned.day.map(|day| format!("Learned {day}")),
                     )
                     .debug_selector(move || format!("pilot-learned-rule-{ix}"))
+                    .child(strength_meter(ix, signals))
+                    .child(
+                        quiet::button(("pilot-learned-forget", ix), "Forget", quiet::Weight::Ghost)
+                            .debug_selector(move || format!("pilot-learned-forget-{ix}"))
+                            .aria_label(format!("Forget: {}", learned.rule))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(ReviewerChange::Forget {
+                                    repo: repo.clone(),
+                                    line: line.clone(),
+                                })
+                            })),
+                    )
                 }))
                 .into_any_element()
         };
@@ -153,26 +181,28 @@ impl Pilots {
                 "Learned from your comments, and those of people who can push, on pull requests it reviewed. \
                  Every review reads these; only a learning run changes them, never a review.",
             ),
-            vec![card],
+            vec![self.learning_bar(pilot, cx), card],
         )
     }
 
-    /// The Reviews tab: its repo's runs, what is in queue over what
+    /// The Pull requests tab: its repo's runs, what is in queue over what
     /// finished, newest first; one opens its review session.
-    pub(super) fn reviews_list(&self, pilot: &Pilot, cx: &mut Context<Self>) -> AnyElement {
-        let runs = pilot
-            .reviewed_repo()
-            .and_then(|repo| self.review_runs.get(repo))
-            .cloned()
+    pub(super) fn pull_requests_list(&self, pilot: &Pilot, cx: &mut Context<Self>) -> AnyElement {
+        let runs = self
+            .reviewer_state(pilot)
+            .map(|r| r.runs.clone())
             .unwrap_or_default();
         if runs.is_empty() {
             return tab_body(
                 "pilot-reviews",
-                None,
-                vec![empty(
-                    "pilot-reviews-empty",
-                    "No reviews yet. Press Review on a pull request, or turn the repo's review on in Settings › Git.",
-                )],
+                None::<&str>,
+                vec![
+                    self.learning_bar(pilot, cx),
+                    empty(
+                        "pilot-reviews-empty",
+                        "No reviews yet. Press Review on a pull request, or turn the repo's review on in Settings › Git.",
+                    ),
+                ],
             );
         }
         let now = now_ms();
@@ -180,6 +210,7 @@ impl Pilots {
             .into_iter()
             .enumerate()
             .partition(|(_, run)| crate::runs::live(&run.status));
+        let bar = self.learning_bar(pilot, cx);
         let cards = [("In queue", queued), ("Finished", finished)]
             .into_iter()
             .filter(|(_, runs)| !runs.is_empty())
@@ -194,8 +225,12 @@ impl Pilots {
                     )
                     .into_any_element()
             })
-            .collect();
-        tab_body("pilot-reviews", None, cards)
+            .collect::<Vec<_>>();
+        tab_body(
+            "pilot-reviews",
+            None::<&str>,
+            std::iter::once(bar).chain(cards).collect(),
+        )
     }
 
     fn run_row(

@@ -677,8 +677,6 @@ impl SettingsView {
                     .gap_3()
                     .px_4()
                     .py(px(14.))
-                    .border_b_1()
-                    .border_color(content(0.05))
                     .child(
                         glass_secondary(
                             "notification-select-all",
@@ -834,9 +832,8 @@ impl SettingsView {
                 div()
                     .id(("notification-project", ix))
                     .debug_selector(move || format!("settings-notification-project-{ix}"))
-                    .when(shown > 1, |d| {
-                        d.border_t_1().border_color(crate::glass::hairline())
-                    })
+                    .relative()
+                    .when(shown > 1, |d| d.child(crate::settings::quiet::hairline()))
                     .child(
                         div()
                             .flex()
@@ -947,9 +944,9 @@ impl SettingsView {
                     .when(expanded, |d| {
                         d.child(
                             div()
-                                .border_t_1()
-                                .border_color(content(0.05))
+                                .relative()
                                 .px_4()
+                                .child(crate::settings::quiet::hairline())
                                 .children(category_rows),
                         )
                     })
@@ -986,11 +983,8 @@ impl SettingsView {
             input.set_placeholder(format!("Search {all} projects"), cx)
         });
         let toolbar = (!projects.is_empty()).then(|| {
-            let filter = crate::glass::segmented()
-                .id("inbox-show")
+            let filter = crate::settings::quiet::segmented("inbox-show", "Show")
                 .debug_selector(|| "settings-segmented-inbox-show".into())
-                .role(Role::RadioGroup)
-                .aria_label("Show")
                 .children(
                     [
                         ("all", "All", all),
@@ -998,16 +992,19 @@ impl SettingsView {
                         ("custom", "Custom", custom_count),
                     ]
                     .map(|(value, label, n)| {
-                        crate::glass::segment(
+                        crate::settings::quiet::option(
                             gpui::SharedString::from(format!("inbox-show-{value}")),
                             label,
                             show == value,
                         )
                         .debug_selector(move || format!("settings-inbox-show-{value}"))
-                        .role(Role::RadioButton)
                         .aria_label(format!("{label}, {n}"))
-                        .aria_selected(show == value)
-                        .child(crate::glass::count(n, false))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(crate::settings::quiet::muted())
+                                .child(n.to_string()),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.inbox_show = value;
                             cx.notify();

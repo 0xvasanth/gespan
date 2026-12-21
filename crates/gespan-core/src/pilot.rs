@@ -143,6 +143,11 @@ impl Pilot {
     pub fn has_learned(&self, key: &str) -> bool {
         self.learned_comments.iter().any(|k| k == key)
     }
+    /// Forgets that `key` was learned, so it is learned again: its run's
+    /// lessons were taken back before they could be settled.
+    pub fn unlearn_comment(&mut self, key: &str) {
+        self.learned_comments.retain(|k| k != key);
+    }
     /// Notes `key` as learned. False when it already was.
     pub fn learn_comment(&mut self, key: &str) -> bool {
         if self.learned_comments.iter().any(|k| k == key) {

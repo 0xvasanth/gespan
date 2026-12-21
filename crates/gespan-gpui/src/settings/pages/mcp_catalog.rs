@@ -340,8 +340,9 @@ impl SettingsView {
                 .gap_3()
                 .px_4()
                 .py(px(14.))
-                .border_t_1()
-                .border_color(crate::glass::hairline())
+                .relative()
+                // The card's first row sits under its head, with no line.
+                .when(ix > 0, |d| d.child(crate::settings::quiet::hairline()))
                 .child(
                     div()
                         .size(px(32.))
@@ -791,8 +792,6 @@ impl SettingsView {
             card_rows.push(
                 div()
                     .debug_selector(|| "settings-catalog-empty".into())
-                    .border_t_1()
-                    .border_color(crate::glass::hairline())
                     .child(crate::settings::widgets::empty(
                         "settings-catalog-empty-state",
                         "package",
