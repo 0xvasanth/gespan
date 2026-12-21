@@ -410,7 +410,7 @@ max_lines = 1742
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/git_tests.rs"
-max_lines = 1031
+max_lines = 1028
 
 [[rules]]
 path = "crates/gespan-gpui/src/inbox/replies.rs"

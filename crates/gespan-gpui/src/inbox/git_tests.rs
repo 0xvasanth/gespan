@@ -452,8 +452,8 @@ fn nothing_needs_you_shows_its_way_out_and_the_connected_hosts(cx: &mut TestAppC
     );
 }
 
-/// The bar under Files stays slim, with what is drafted and "Submit review".
-/// The panel it opens takes an optional summary and the verdict; only
+/// The bar under Files stays slim: what is drafted, Summary and the verdicts.
+/// The panel Summary opens takes an optional summary and the verdict; only
 /// requesting changes needs words.
 #[gpui::test]
 fn submit_review_opens_a_panel_with_an_optional_summary_and_the_verdict(cx: &mut TestAppContext) {
@@ -472,7 +472,7 @@ fn submit_review_opens_a_panel_with_an_optional_summary_and_the_verdict(cx: &mut
         .unwrap();
     visual.run_until_parked();
     visual.refresh().unwrap();
-    // Closed: no summary box, no tone, just the count and Submit review.
+    // Closed: no summary box, no tone, just the count, Summary and verdicts.
     assert!(shown(&mut visual, "git-review-bar"));
     assert!(shown(&mut visual, "git-review-drafted"));
     for gone in [
@@ -481,10 +481,7 @@ fn submit_review_opens_a_panel_with_an_optional_summary_and_the_verdict(cx: &mut
         "git-polish",
         "git-review-submit",
     ] {
-        assert!(
-            !shown(&mut visual, gone),
-            "{gone} shows before Submit review"
-        );
+        assert!(!shown(&mut visual, gone), "{gone} shows before Summary");
     }
     click(&mut visual, "git-review-open");
     assert!(shown(&mut visual, "git-review-panel"));

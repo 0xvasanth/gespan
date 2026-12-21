@@ -19,6 +19,8 @@ use super::{
 use crate::review_policy::ReviewResults;
 use serde::{Deserialize, Serialize};
 
+pub mod skip;
+
 /// What a system automation is for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -34,6 +36,11 @@ pub enum SystemRole {
         /// learns.
         #[serde(default = "learns_by_default", skip_serializing_if = "is_true")]
         learns: bool,
+        /// Whether it leaves drafts and bots' pull requests alone (see
+        /// [`skip`]). Reviews made before the setting came have none and
+        /// keep reviewing them; new ones start with it on.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skip_drafts_and_bots: bool,
     },
 }
 
@@ -244,32 +251,43 @@ impl Service {
             return Err(ID_TAKEN.into());
         }
         let learns = previous.as_ref().is_none_or(learns);
+        let skip_drafts_and_bots = previous.as_ref().is_none_or(skip::skips_drafts_and_bots);
         self.save(
             draft,
             Some(SystemRole::CodeReview {
                 repo: normalize(repo),
                 learns,
+                skip_drafts_and_bots,
             }),
         )
     }
 
     /// Turns learning on or off for `repo`'s code review.
     pub fn set_code_review_learning(&mut self, repo: &str, on: bool) -> Result<(), String> {
+        self.change_role(repo, |SystemRole::CodeReview { learns, .. }| *learns = on)
+            .map(|_| ())
+    }
+
+    /// Saves `repo`'s code review with its role changed by `change`. A repo
+    /// without a review is left alone.
+    pub(super) fn change_role(
+        &mut self,
+        repo: &str,
+        change: impl FnOnce(&mut SystemRole),
+    ) -> Result<Option<Automation>, String> {
         let id = review_id(repo);
         let Some(review) = self
             .db
             .run(|mut db| async move { super::get(&mut db, &id).await })?
         else {
-            return Ok(());
+            return Ok(None);
         };
-        let Some(SystemRole::CodeReview { repo, .. }) = review.system.clone() else {
+        let Some(mut role) = review.system.clone() else {
             return Err(ID_TAKEN.into());
         };
-        self.save(
-            AutomationUpsert::from_automation(&review),
-            Some(SystemRole::CodeReview { repo, learns: on }),
-        )
-        .map(|_| ())
+        change(&mut role);
+        self.save(AutomationUpsert::from_automation(&review), Some(role))
+            .map(Some)
     }
 
     /// Removes `repo`'s code review, if it has one.
@@ -330,9 +348,14 @@ fn sources(triggers: &[AutomationTrigger]) -> Vec<(String, Vec<String>)> {
 pub(super) fn kept_role(previous: Option<&Automation>, enabled: bool) -> Option<SystemRole> {
     let previous = previous?;
     match previous.system.clone()? {
-        SystemRole::CodeReview { repo, learns } => Some(SystemRole::CodeReview {
+        SystemRole::CodeReview {
+            repo,
+            learns,
+            skip_drafts_and_bots,
+        } => Some(SystemRole::CodeReview {
             repo,
             learns: learns || (enabled && !previous.enabled),
+            skip_drafts_and_bots,
         }),
     }
 }
@@ -433,6 +456,7 @@ mod tests {
             Some(SystemRole::CodeReview {
                 repo: "github:acme/app".into(),
                 learns: true,
+                skip_drafts_and_bots: true,
             })
         );
         assert_eq!(saved.name, REVIEW_NAME);
@@ -820,7 +844,8 @@ mod tests {
             off.system,
             Some(SystemRole::CodeReview {
                 repo: "github:acme/app".into(),
-                learns: false
+                learns: false,
+                skip_drafts_and_bots: true
             })
         );
 
@@ -903,7 +928,8 @@ mod tests {
             role,
             SystemRole::CodeReview {
                 repo: "github:acme/app".into(),
-                learns: true
+                learns: true,
+                skip_drafts_and_bots: false
             }
         );
         // And a learning review is saved the same way as before.
