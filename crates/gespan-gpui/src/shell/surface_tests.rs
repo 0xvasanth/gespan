@@ -627,6 +627,7 @@ fn escape_steps_back_inside_the_board_and_never_leaves_it(cx: &mut TestAppContex
     assert!(on_board(visual), "Escape on the focused board stays on it");
 }
 
+mod code_review_settings;
 mod inbox_settings;
 
 /// With the shell's real key bindings, which the Board's own fixture lacks:

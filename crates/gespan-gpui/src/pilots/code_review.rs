@@ -7,8 +7,9 @@
 //! is given the rules this Pilot learned in its prompt and holds no Pilot
 //! capability: any app call from it is refused here.
 use super::*;
+use gespan_core::automations::review_learning::{Learned, Learning};
 use gespan_core::pilot::bridge::Call;
-use gespan_core::pilot::code_review::{Lesson, learning_prompt};
+use gespan_core::pilot::code_review::{Lesson, REVIEW_TOPIC, learning_prompt};
 use gespan_core::time::now_ms;
 
 /// The only app actions a learning run may call. No `memory.remove`: a rule
@@ -23,11 +24,20 @@ pub(super) const LEARNING_ACTIONS: [&str; 4] = [
 /// The actions above that change memory: only ever in the review topic.
 const LEARNING_WRITES: [&str; 2] = ["memory.add", "memory.replace"];
 pub(super) const LEARNING_ONLY: &str = "A learning run can only read this reviewer's memory and add or replace rules in its \"review\" topic";
+/// How long a learning run whose settle failed waits to be settled again.
+pub(crate) const SETTLE_RETRY_MS: u64 = 60_000;
+pub(super) const LEARNING_ENDED: &str =
+    "This learning run has ended: it can read the reviewer's memory, nothing more";
 pub(crate) const REVIEW_CANT_WRITE: &str = "A code review can't use the reviewer's app actions or change its memory; say what should become a rule in your review instead";
 
 /// One hidden run teaching a reviewer from a pull request's comments.
 pub(crate) struct LearningRun {
     pub(super) pilot: String,
+    /// The repo it learns for, its topic when it started, and what taught
+    /// it: Gespan settles what it learned when it ends.
+    pub(super) repo: String,
+    pub(super) before: String,
+    pub(super) learned: Learned,
     pub(super) view: Entity<Conversation>,
     pub(super) started: u64,
     dispatched: bool,
@@ -73,10 +83,17 @@ impl Pilots {
         if self.code_reviews.contains(&call.session) {
             return Some(REVIEW_CANT_WRITE);
         }
+        let action = call.action.as_str();
+        // A learning run that ended may only read: a late call, or its
+        // session continued, would write after the topic it settles
+        // against was read.
+        if self.learn_queue.ended.contains(&call.session) {
+            let reads = LEARNING_ACTIONS.contains(&action) && !LEARNING_WRITES.contains(&action);
+            return (!reads).then_some(LEARNING_ENDED);
+        }
         if !self.learning.contains_key(&call.session) {
             return None;
         }
-        let action = call.action.as_str();
         let topic = call.input.get("topic").and_then(|topic| topic.as_str());
         let allowed = LEARNING_ACTIONS.contains(&action)
             && (!LEARNING_WRITES.contains(&action)
@@ -94,21 +111,68 @@ impl Pilots {
         let Some(pilot) = self.roster.get(&pilot_id) else {
             return;
         };
-        let fresh: Vec<_> = lesson
+        // One learning run per reviewer at a time, settled before the next
+        // starts: each settles against the topic as it started, so two at
+        // once would take each other's lines. A lesson that comes meanwhile
+        // is held, and starts when the reviewer is free.
+        if self.reviewer_busy(&lesson.repo) {
+            self.learn_queue
+                .held
+                .entry(lesson.repo.clone())
+                .or_default()
+                .push(lesson);
+            return;
+        }
+        // Settling diffs against this: without it, every rule would look
+        // new. Unreadable, the lesson waits for the next free moment.
+        let before =
+            match gespan_core::pilot::memory::read(&self.root, &pilot_id, Some(REVIEW_TOPIC)) {
+                Ok(file) => file.text.unwrap_or_default(),
+                Err(error) => {
+                    tracing::warn!(%error, "a reviewer's rules could not be read to learn");
+                    self.learn_queue
+                        .held
+                        .entry(lesson.repo.clone())
+                        .or_default()
+                        .push(lesson);
+                    return;
+                }
+            };
+        let mut fresh: Vec<_> = lesson
             .comments
             .iter()
             .filter(|comment| {
                 let key = lesson.key(comment);
-                !pilot.has_learned(&key) && !self.learning_pending.contains(&key)
+                !pilot.has_learned(&key) && !self.learn_queue.pending.contains(&key)
             })
             .cloned()
             .collect();
+        // The user's comments and pushers' are learned in separate runs, so
+        // the user's word never carries a pusher's lesson: pushers' wait.
+        if fresh.iter().any(|c| c.mine()) && fresh.iter().any(|c| !c.mine()) {
+            let theirs = Lesson {
+                comments: fresh.iter().filter(|c| !c.mine()).cloned().collect(),
+                ..lesson.clone()
+            };
+            self.learn_queue
+                .held
+                .entry(lesson.repo.clone())
+                .or_default()
+                .push(theirs);
+            fresh.retain(|c| c.mine());
+        }
         if fresh.is_empty() {
             return;
         }
         let keys: Vec<String> = fresh.iter().map(|comment| lesson.key(comment)).collect();
-        self.learning_pending.extend(keys.iter().cloned());
-        let prompt = learning_prompt(&lesson.repo, lesson.number, &fresh);
+        self.learn_queue.pending.extend(keys.iter().cloned());
+        let signals = self
+            .reviewers
+            .get(&lesson.repo)
+            .map(|r| r.learning.signals.clone())
+            .unwrap_or_default();
+        let prompt = learning_prompt(&lesson.repo, lesson.number, &fresh, &signals);
+        let (repo, learned) = (lesson.repo.clone(), Learned::of(lesson.number, &fresh));
         let title = format!("{label} · learn · #{}", lesson.number);
         let pilot = pilot_id.clone();
         let spawned = self.spawn_hidden_run(
@@ -124,6 +188,9 @@ impl Pilots {
                     session,
                     LearningRun {
                         pilot,
+                        repo,
+                        before,
+                        learned,
                         view: view.clone(),
                         started: now_ms(),
                         dispatched: false,
@@ -133,12 +200,12 @@ impl Pilots {
             },
             cx,
         );
-        let learner = pilot_id.clone();
+        let (learner, release) = (pilot_id.clone(), lesson.repo.clone());
         cx.spawn(async move |this, cx| {
             let result = spawned.await;
             let _ = this.update(cx, |this, cx| {
                 for key in &keys {
-                    this.learning_pending.remove(key);
+                    this.learn_queue.pending.remove(key);
                 }
                 match result {
                     Err(error) => {
@@ -161,6 +228,9 @@ impl Pilots {
                         this.learning.remove(&session);
                     }
                 }
+                // Free unless its run is going or settling (it may have
+                // timed out before it dispatched): what was held starts.
+                this.start_held(&release, cx);
             });
         })
         .detach();
@@ -174,11 +244,88 @@ impl Pilots {
             return;
         }
         if let Some(run) = self.learning.remove(&session) {
-            self.reload_files(&run.pilot, cx);
+            self.end_learning(session, run, cx);
         }
+    }
+    /// A learning run is over: the Shell settles what it wrote, and the
+    /// reviewer stays busy until it says so ([`Self::learning_settled`]).
+    fn end_learning(&mut self, session: i64, run: LearningRun, cx: &mut Context<Self>) {
+        self.learn_queue.ended.insert(session);
+        self.learn_queue.settling.insert(run.repo.clone());
+        self.learn_queue
+            .unsettled
+            .insert(run.repo.clone(), (run.before.clone(), run.learned.clone()));
+        cx.emit(super::ReviewerChange::Learned {
+            repo: run.repo,
+            before: run.before,
+            learned: run.learned,
+        });
+        self.reload_files(&run.pilot, cx);
+    }
+    /// The Shell can't settle `repo`'s last run yet (automations aren't
+    /// open): the reviewer stays busy, and [`Self::resettle_parked`] asks
+    /// again.
+    /// `retry` is how long to wait first: none when automations weren't
+    /// open, [`SETTLE_RETRY_MS`] after a settle that failed.
+    pub(crate) fn park_learning(&mut self, repo: &str, retry: u64) {
+        let at = now_ms().saturating_add(retry);
+        self.learn_queue.parked.insert(repo.to_owned(), at);
+    }
+    /// Asks the Shell again to settle each run it parked whose wait is up.
+    pub(crate) fn resettle_parked(&mut self, cx: &mut Context<Self>) {
+        let now = now_ms();
+        let due: Vec<String> = self
+            .learn_queue
+            .parked
+            .iter()
+            .filter(|(_, at)| **at <= now)
+            .map(|(repo, _)| repo.clone())
+            .collect();
+        for repo in due {
+            self.learn_queue.parked.remove(&repo);
+            if let Some((before, learned)) = self.learn_queue.unsettled.get(&repo).cloned() {
+                cx.emit(super::ReviewerChange::Learned {
+                    repo,
+                    before,
+                    learned,
+                });
+            }
+        }
+    }
+    /// The Shell settled (or failed to settle) `repo`'s last learning run:
+    /// the lessons held meanwhile start.
+    pub(crate) fn learning_settled(&mut self, repo: &str, cx: &mut Context<Self>) {
+        self.learn_queue.settling.remove(repo);
+        self.learn_queue.unsettled.remove(repo);
+        self.start_held(repo, cx);
+    }
+    /// Starts what was held for `repo`, if its reviewer is free: the first
+    /// lesson starts a run, and the rest are held again behind it.
+    fn start_held(&mut self, repo: &str, cx: &mut Context<Self>) {
+        if self.reviewer_busy(repo) {
+            return;
+        }
+        for lesson in self.learn_queue.held.remove(repo).unwrap_or_default() {
+            self.learn(lesson, cx);
+        }
+    }
+    /// Whether `repo`'s reviewer is learning: a run starting, going, or
+    /// waiting to be settled.
+    pub(crate) fn reviewer_busy(&self, repo: &str) -> bool {
+        let keys = format!("{repo}#");
+        self.learning.values().any(|run| run.repo == repo)
+            || self.learn_queue.settling.contains(repo)
+            || self.learn_queue.parked.contains_key(repo)
+            || self
+                .learn_queue
+                .pending
+                .iter()
+                .any(|key| key.starts_with(&keys))
     }
     /// Learning runs still going after a habit's time box are stopped.
     pub(super) fn check_learning_timeouts(&mut self, cx: &mut Context<Self>) {
+        // Runs whose settle failed are tried again on the same clock.
+        self.resettle_parked(cx);
         let now = now_ms();
         let late: Vec<i64> = self
             .learning
@@ -189,25 +336,37 @@ impl Pilots {
         for id in late {
             if let Some(run) = self.learning.remove(&id) {
                 run.view.update(cx, |v, cx| v.pilot_stop(cx));
+                // What it wrote before it was stopped is settled like any
+                // other run's, so nothing skips the wait or History.
+                if run.dispatched {
+                    self.end_learning(id, run, cx);
+                } else {
+                    self.learn_queue.ended.insert(id);
+                }
             }
         }
     }
 }
 
-/// The rules in a review topic's text: each live `- <day> · <rule>` entry,
-/// leaving out struck-through (replaced) ones.
-pub(super) fn learned_rule_lines(text: &str) -> Vec<(String, Option<String>)> {
-    text.lines()
-        .filter_map(|line| line.trim().strip_prefix("- "))
-        .filter(|entry| !entry.starts_with("~~"))
-        .map(|entry| match entry.split_once(" · ") {
-            Some((day, rule)) if day.len() == 10 && day.as_bytes()[4] == b'-' => {
-                (rule.trim().to_string(), Some(day.to_string()))
-            }
-            _ => (entry.trim().to_string(), None),
-        })
-        .filter(|(rule, _)| !rule.is_empty())
-        .collect()
+/// Who may learn next. Kept for as long as the app runs.
+#[derive(Default)]
+pub(super) struct LearnQueue {
+    /// Comments a learning run is starting for: marked learned only once it
+    /// dispatches, so a run that fails to start is tried again.
+    pub(super) pending: HashSet<String>,
+    /// Lessons that came while their reviewer was learning, by repo. The
+    /// inbox reads a comment once, so a lesson dropped here would be lost.
+    pub(super) held: HashMap<String, Vec<Lesson>>,
+    /// Repos whose last learning run the Shell has yet to settle.
+    pub(super) settling: HashSet<String>,
+    /// What each of those runs needs settled: the topic as it started, and
+    /// whose lesson it was.
+    pub(super) unsettled: HashMap<String, (String, Learned)>,
+    /// Of those, the ones the Shell couldn't settle yet, and when to ask
+    /// again.
+    pub(super) parked: HashMap<String, u64>,
+    /// Sessions of learning runs that ended: still refused anything else.
+    pub(super) ended: HashSet<i64>,
 }
 
 /// One run of a repo's code review, for its reviewer's Reviews tab.
@@ -241,16 +400,45 @@ impl ReviewRunRow {
     }
 }
 
+/// What the Shell read of one reviewed repo, for its reviewer's tabs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ReviewerState {
+    /// Its review runs, newest first.
+    pub runs: Vec<ReviewRunRow>,
+    /// Its signals, rule strengths and History.
+    pub learning: Learning,
+    /// Whether it learns: the review automation's own switch, which
+    /// Settings › Git › Code review shows too.
+    pub learns: bool,
+}
+
 impl Pilots {
-    /// What the Shell read of each reviewed repo's runs.
-    pub(crate) fn set_review_runs(
+    /// What the Shell read of each reviewed repo.
+    pub(crate) fn set_reviewers(
         &mut self,
-        runs: HashMap<String, Vec<ReviewRunRow>>,
+        reviewers: HashMap<String, ReviewerState>,
         cx: &mut Context<Self>,
     ) {
-        if self.review_runs != runs {
-            self.review_runs = runs;
+        if self.reviewers != reviewers {
+            self.reviewers = reviewers;
             cx.notify();
         }
+    }
+    /// For Settings' reviewer card: `repo`'s review runs since `since` (ms)
+    /// and the rules its reviewer learned.
+    pub(crate) fn reviewer_counts(&self, repo: &str, since: i64) -> (usize, usize) {
+        let runs = self
+            .reviewers
+            .get(repo)
+            .map_or(0, |r| r.runs.iter().filter(|run| run.at >= since).count());
+        let rules = self
+            .roster
+            .reviewer(repo)
+            .map_or(0, |pilot| self.learned(pilot).len());
+        (runs, rules)
+    }
+    /// What the Shell last read of the repo `pilot` reviews.
+    pub(super) fn reviewer_state(&self, pilot: &Pilot) -> Option<&ReviewerState> {
+        self.reviewers.get(pilot.reviewed_repo()?)
     }
 }

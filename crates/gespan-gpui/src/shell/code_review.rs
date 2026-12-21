@@ -2,8 +2,13 @@
 //! code review on or off, and keeping the list Settings shows.
 use super::automation_runs::service_lock;
 use super::*;
+use crate::pilots::ReviewerChange;
+use crate::settings::ReviewTune;
 use gespan_core::{
-    automations::system::{self, ReviewSettings},
+    automations::{
+        review_learning::{ReviewerFiles, forget_rule, settle_learning},
+        system::{self, ReviewSettings},
+    },
     review_policy::ReviewResults,
 };
 
@@ -14,13 +19,18 @@ impl Shell {
             self.initialize_automations(cx);
             return;
         };
+        // Automations are open: learning runs parked before now settle.
+        if let Some(pilots) = self.pilots.clone() {
+            pilots.update(cx, |pilots, cx| pilots.resettle_parked(cx));
+        }
         let store = self.store.clone();
         let work = cx.background_executor().spawn(async move {
             let mut service = service_lock(&service)?;
             let reviews = service.code_reviews()?;
             let store = locked(&store).ok();
-            // Each repo's runs, newest first, for its reviewer's Reviews tab.
-            let mut runs = std::collections::HashMap::new();
+            // Each repo's runs, newest first, and what its reviewer learned,
+            // for its reviewer's tabs.
+            let mut reviewers = std::collections::HashMap::new();
             for review in &reviews {
                 if let Some(repo) = system::reviewed_repo(review) {
                     let mut rows: Vec<crate::pilots::ReviewRunRow> = service
@@ -36,18 +46,31 @@ impl Shell {
                         })
                         .collect();
                     rows.sort_by_key(|row| std::cmp::Reverse(row.at));
-                    runs.insert(repo.to_string(), rows);
+                    // Learning that can't be read leaves the tabs empty
+                    // rather than hiding the runs.
+                    let learning = service
+                        .review_learning(repo)
+                        .map_err(
+                            |error| tracing::warn!(%error, "a reviewer's learning is unreadable"),
+                        )
+                        .unwrap_or_default();
+                    let state = crate::pilots::ReviewerState {
+                        runs: rows,
+                        learning,
+                        learns: system::learns(review),
+                    };
+                    reviewers.insert(repo.to_string(), state);
                 }
             }
-            Ok::<_, String>((reviews, runs))
+            Ok::<_, String>((reviews, reviewers))
         });
         cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| match result {
-                Ok((reviews, runs)) => {
+                Ok((reviews, reviewers)) => {
                     this.automation_state.code_reviews = reviews;
                     if let Some(pilots) = this.pilots.clone() {
-                        pilots.update(cx, |pilots, cx| pilots.set_review_runs(runs, cx));
+                        pilots.update(cx, |pilots, cx| pilots.set_reviewers(reviewers, cx));
                     }
                     this.sync_settings(cx);
                 }
@@ -136,4 +159,157 @@ impl Shell {
         })
         .detach();
     }
+
+    /// Saves each change the Pilots make to what a reviewer learned.
+    pub(super) fn reviewer_changes(
+        pilots: &Entity<crate::pilots::Pilots>,
+        cx: &mut Context<Self>,
+    ) -> Subscription {
+        cx.subscribe(pilots, |this, _, change: &ReviewerChange, cx| {
+            this.reviewer_change(change.clone(), cx)
+        })
+    }
+
+    /// Saves a change to what a reviewer learned, from its Pilot page or a
+    /// learning run's end, then reads its repo's state again.
+    pub(super) fn reviewer_change(&mut self, change: ReviewerChange, cx: &mut Context<Self>) {
+        let repo = match &change {
+            ReviewerChange::Learned { repo, .. }
+            | ReviewerChange::Forget { repo, .. }
+            | ReviewerChange::Ignore { repo, .. }
+            | ReviewerChange::Learning { repo, .. } => repo.clone(),
+        };
+        let settles = matches!(change, ReviewerChange::Learned { .. });
+        let Some(service) = self.automation_state.service.clone() else {
+            // Fail closed: a run's lines stay unsettled, and its reviewer
+            // busy, until automations open and it is settled.
+            tracing::warn!(%repo, "a reviewer change came before automations opened");
+            if let Some(pilots) = self.pilots.clone().filter(|_| settles) {
+                pilots.update(cx, |pilots, _| pilots.park_learning(&repo, 0));
+            }
+            return;
+        };
+        let files = self
+            .pilots
+            .as_ref()
+            .and_then(|pilots| pilots.read(cx).reviewer_files(&repo));
+        let work = cx.background_executor().spawn(async move {
+            let mut service = service_lock(&service)?;
+            let files = files
+                .as_ref()
+                .map(|(root, pilot)| ReviewerFiles { root, pilot });
+            let files = || files.ok_or("This repo has no reviewer Pilot yet.".to_string());
+            match change {
+                ReviewerChange::Learned {
+                    repo,
+                    before,
+                    learned,
+                } => settle_learning(&mut service, files()?, &repo, &before, &learned).map(drop),
+                ReviewerChange::Forget { repo, line } => {
+                    forget_rule(&mut service, files()?, &repo, &line)
+                }
+                ReviewerChange::Ignore { repo, signal } => {
+                    service.ignore_review_signal(&repo, &signal).map(drop)
+                }
+                ReviewerChange::Learning { repo, on } => {
+                    service.set_code_review_learning(&repo, on)
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |this, cx| {
+                match (result, settles) {
+                    (Ok(()), true) => this.learning_settled(&repo, cx),
+                    (Ok(()), false) => {}
+                    // Fail closed: the run's lines were taken back out, and
+                    // it stays unsettled, its reviewer busy, to be tried
+                    // again.
+                    (Err(error), true) => {
+                        tracing::warn!(%error, %repo, "a learning run could not be settled");
+                        if let Some(pilots) = this.pilots.clone() {
+                            pilots.update(cx, |pilots, _| {
+                                pilots.park_learning(&repo, crate::pilots::SETTLE_RETRY_MS)
+                            });
+                        }
+                    }
+                    (Err(error), false) => {
+                        tracing::warn!(%error, "a reviewer change failed");
+                        this.inbox_menu_failed(error, cx);
+                    }
+                }
+                this.refresh_code_reviews(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Frees `repo`'s reviewer to learn again once its last run settled.
+    fn learning_settled(&mut self, repo: &str, cx: &mut Context<Self>) {
+        if let Some(pilots) = self.pilots.clone() {
+            pilots.update(cx, |pilots, cx| pilots.learning_settled(repo, cx));
+        }
+    }
+
+    /// Each system code review as Settings › Git shows it.
+    pub(super) fn code_review_rows(&self, cx: &App) -> Vec<crate::settings::CodeReviewRow> {
+        let week_ago = i64::try_from(gespan_core::time::now_ms())
+            .unwrap_or(i64::MAX)
+            .saturating_sub(WEEK_MS);
+        self.automation_state
+            .code_reviews
+            .iter()
+            .filter_map(|automation| {
+                let repo = system::reviewed_repo(automation)?;
+                let pilots = self.pilots.as_ref().map(|pilots| pilots.read(cx));
+                let (runs_this_week, rules) = pilots
+                    .as_ref()
+                    .map_or((0, 0), |p| p.reviewer_counts(repo, week_ago));
+                Some(crate::settings::CodeReviewRow {
+                    repo: repo.to_string(),
+                    id: automation.id.clone(),
+                    cwd: automation.cwd.clone(),
+                    enabled: automation.enabled,
+                    learns: system::learns(automation),
+                    reviewer: pilots.and_then(|p| p.reviewer_id(repo)),
+                    settings: system::settings_of(automation),
+                    runs_this_week,
+                    rules,
+                })
+            })
+            .collect()
+    }
+
+    /// Saves a change Settings made to `repo`'s code review, on the review
+    /// automation itself, so Automations shows it too.
+    pub(super) fn tune_code_review(
+        &mut self,
+        repo: String,
+        tune: ReviewTune,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(service) = self.automation_state.service.clone() else {
+            return;
+        };
+        let work = cx.background_executor().spawn(async move {
+            service_lock(&service)?
+                .tune_code_review(&repo, |settings| tune.apply(settings))
+                .map(drop)
+        });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(error) = result {
+                    tracing::warn!(%error, "a code review setting failed to save");
+                    this.inbox_menu_failed(error, cx);
+                }
+                this.refresh_code_reviews(cx);
+                this.refresh_run_views(cx);
+            });
+        })
+        .detach();
+    }
 }
+
+/// A week, for the reviewer card's run count.
+const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;

@@ -29,6 +29,7 @@ mod panel_stack;
 mod panels;
 mod quit;
 mod reviewer;
+mod reviewer_learning;
 mod roadmap;
 #[cfg(test)]
 mod schedule_tests;
@@ -75,7 +76,8 @@ pub(crate) struct TabOpened(pub String);
 pub(crate) struct ShowDetails(pub String);
 /// A reviewer's Reviews tab asked to open the session of one of its runs.
 pub(crate) struct OpenRunSession(pub String);
-pub(crate) use code_review::ReviewRunRow;
+pub(crate) use code_review::{ReviewRunRow, ReviewerState, SETTLE_RETRY_MS};
+pub(crate) use reviewer_learning::ReviewerChange;
 /// The sidebar asked to turn Pilots off, as Settings › Appearance › Sidebar › Pilots does.
 pub(crate) struct HidePilots;
 pub(crate) use notifications::{NotificationChanged, NotificationFinished};
@@ -202,12 +204,12 @@ pub(crate) struct Pilots {
     pub(crate) code_reviews: HashSet<i64>,
     /// Hidden runs teaching a reviewer from trusted comments, by session.
     learning: HashMap<i64, code_review::LearningRun>,
-    /// Comments a learning run is starting for: marked learned only once it
-    /// dispatches, so a run that fails to start is tried again.
-    learning_pending: HashSet<String>,
-    /// Each reviewed repo's review runs, newest first, as the Shell last
-    /// read them, for its reviewer's Reviews tab.
-    review_runs: HashMap<String, Vec<code_review::ReviewRunRow>>,
+    /// Learning runs starting, lessons held until a reviewer is free, and
+    /// sessions of runs that ended (see `code_review::LearnQueue`).
+    learn_queue: code_review::LearnQueue,
+    /// What the Shell last read of each reviewed repo (runs, learning), for
+    /// its reviewer's tabs.
+    reviewers: HashMap<String, ReviewerState>,
     /// Prompts hidden runs were given; tests never send them.
     #[cfg(test)]
     pub(crate) hidden_prompts: Vec<(i64, String)>,
@@ -454,8 +456,8 @@ impl Pilots {
             flow_watch: Default::default(),
             code_reviews: HashSet::new(),
             learning: HashMap::new(),
-            learning_pending: HashSet::new(),
-            review_runs: HashMap::new(),
+            learn_queue: Default::default(),
+            reviewers: HashMap::new(),
             #[cfg(test)]
             hidden_prompts: Vec::new(),
             #[cfg(test)]
@@ -1044,7 +1046,6 @@ impl Pilots {
             self.save(cx);
             self.configure_chat(id, cx);
         }
-
         if let Some(view) = self
             .chats
             .get(id)
@@ -1856,7 +1857,6 @@ pub(crate) fn rail_shown(ranks: &[u8]) -> usize {
 }
 /// The Pilots the sidebar lists before "All N →".
 pub(crate) const RAIL_PILOTS: usize = 3;
-
 /// An idle Pilot's age on its row: "9m", "2h", "1d".
 impl Pilots {
     /// A rail row's status word: "needs you", "working", else how long ago

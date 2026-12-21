@@ -23,6 +23,7 @@ mod worktrees;
 pub(super) use appearance::appearance_summary;
 pub(super) use appearance::parse_hex;
 pub(crate) use appearance::{ACCENTS, swatch};
+pub(crate) use code_review::{CodeReviewRow, ReviewTune};
 pub(super) use connections::ConnectionsState;
 pub(super) use diagnostics::DiagnosticsState;
 #[cfg(test)]

@@ -1,14 +1,19 @@
 //! Settings › Git › Code review (V3 E1): a table of repos, each with the
-//! one project folder that reviews it and its switch, then a reviewer card
-//! for each project whose review exists: its system automation and its
-//! system Pilot. Turning a repo on makes its review; the rest of its
-//! settings live in Automations.
+//! one project folder that reviews it, when it reviews and its switch, then
+//! a reviewer card for each project whose review exists
+//! (`code_reviewer`). Turning a repo on makes its review; its settings are
+//! the review automation's, which Automations shows too.
+mod reviewer;
+
 use crate::{
-    settings::{CodeReviewRow, SettingsEvent, SettingsView, quiet},
+    settings::{SettingsEvent, SettingsView, quiet},
     theme::*,
 };
+use gespan_core::automations::system::which_choices;
 use gespan_core::code_review::RepoFolder;
 use gpui::{AnyElement, Context, Div, Entity, Role, SharedString, div, prelude::*, px};
+use reviewer::{CardRow, when_words};
+pub(crate) use reviewer::{CodeReviewRow, ReviewTune};
 
 /// The table's columns after the repo: the folder, then what reviews do.
 const FOLDER_SHARE: f32 = 1.2;
@@ -198,7 +203,24 @@ impl SettingsView {
                 Some(quiet::path(path.clone()).truncate()),
             )
             .into_any_element(),
-            Place::NeedsProject => quiet::line("No project yet").into_any_element(),
+            Place::NeedsProject => div()
+                .child(quiet::line("No project yet"))
+                .child(
+                    quiet::button(
+                        ("settings-review-open-folder", ix),
+                        "Clone or open a folder…",
+                        quiet::Weight::Ghost,
+                    )
+                    .debug_selector(move || format!("settings-review-open-folder-{ix}"))
+                    .aria_label(format!("Open a folder that clones {name}"))
+                    .mt(px(2.))
+                    .on_click(|_, window, cx| {
+                        // The app's own Open project flow: once a folder
+                        // whose remote points here opens, the row has it.
+                        window.dispatch_action(Box::new(crate::shell::OpenProject), cx)
+                    }),
+                )
+                .into_any_element(),
             Place::Choose(n) => {
                 quiet::label(format!("{n} folders point here"), None).into_any_element()
             }
@@ -247,7 +269,7 @@ impl SettingsView {
                 self.narrow(),
                 quiet::label(name.to_owned(), Some(host.into())),
                 div().child(folder).children(chips),
-                quiet::wrap(status(&place, review)),
+                self.reviews_cell(ix, &repo.repo, &place, review, cx),
             ))
             .child(div().w(px(30.)).flex_none().children(switch))
             .into_any_element()
@@ -281,8 +303,53 @@ impl SettingsView {
         .into_any_element()
     }
 
-    /// "Reviewer for <project>": the review's system automation and its
-    /// system Pilot, each with Open.
+    /// The Reviews column: when a running review starts, as a picker of
+    /// the choices its host offers, else what reviews do.
+    fn reviews_cell(
+        &self,
+        ix: usize,
+        repo: &str,
+        place: &Place,
+        review: Option<&CodeReviewRow>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let which = review
+            .filter(|r| r.enabled && matches!(place, Place::Folder(f) if same_folder(&r.cwd, f)))
+            .and_then(|r| r.settings.as_ref())
+            .map(|s| s.which);
+        let Some(which) = which else {
+            return quiet::wrap(status(place, review)).into_any_element();
+        };
+        let choices = which_choices(repo);
+        let options = choices
+            .iter()
+            .map(|&choice| {
+                let (id, label) = when_words(choice);
+                (id.to_string(), SharedString::from(label), None)
+            })
+            .collect();
+        let current = when_words(which).0;
+        let repo = repo.to_owned();
+        self.select(
+            format!("review-when-{ix}"),
+            "Reviews",
+            current,
+            options,
+            Some(STATUS_WIDTH),
+            cx,
+            move |_, value, cx| {
+                if let Some(&which) = choices.iter().find(|&&w| when_words(w).0 == value) {
+                    cx.emit(SettingsEvent::TuneCodeReview {
+                        repo: repo.clone(),
+                        tune: ReviewTune::When(which),
+                    })
+                }
+            },
+        )
+    }
+
+    /// "Reviewer for <project>": the review's system automation and system
+    /// Pilot, then its settings, one [`CardRow`] each.
     fn reviewer_card(
         &self,
         ix: usize,
@@ -294,75 +361,21 @@ impl SettingsView {
         // Named for where the review runs: a pick made while it was off
         // saves the pick but leaves the review in its folder.
         let project = folder_name(&review.cwd);
-        let automation = review.id.clone();
         let mut card = quiet::card()
             .debug_selector(move || format!("settings-reviewer-{ix}"))
             // Named by its repo too: two projects can share a folder name.
             .child(
                 quiet::head(format!("Reviewer for {project}")).child(quiet::path(name.to_owned())),
-            )
-            .child(system_row(
-                true,
-                "Review pull requests",
-                if review.enabled {
-                    "Automation · reviews read-only when its trigger in Automations fires"
-                } else {
-                    "Automation · paused"
-                },
-                quiet::button(("settings-review-open", ix), "Open", quiet::Weight::Ghost)
-                    .debug_selector(move || format!("settings-review-open-{ix}"))
-                    .aria_label(format!("Open the code review of {name} in Automations"))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(SettingsEvent::OpenAutomation(automation.clone()))
-                    })),
-            ));
-        if let Some(pilot) = review.reviewer.clone() {
-            card = card.child(system_row(
-                false,
-                format!("Reviewer · {project}"),
-                if review.learns {
-                    "Pilot · learns from your reviews and maintainers' comments"
-                } else {
-                    "Pilot · learning paused with the review; keeps what it learned"
-                },
-                quiet::button(("settings-review-pilot", ix), "Open", quiet::Weight::Ghost)
-                    .debug_selector(move || format!("settings-review-pilot-{ix}"))
-                    .aria_label(format!("Open the reviewer Pilot of {name}"))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(SettingsEvent::OpenPilot(pilot.clone()))
-                    })),
-            ));
+            );
+        let mut first = true;
+        for row in CardRow::ALL {
+            if let Some(row) = self.reviewer_row(row, first, ix, review, cx) {
+                card = card.child(row);
+                first = false;
+            }
         }
         card.into_any_element()
     }
-}
-
-/// A row for something Gespan made and keeps (`SYSTEM`), with its action.
-fn system_row(
-    first: bool,
-    title: impl Into<SharedString>,
-    description: &'static str,
-    action: impl IntoElement,
-) -> Div {
-    quiet::row(first)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(quiet::label(title, None).flex_initial())
-                        .child(quiet::chip("SYSTEM", crate::glass::Tone::Muted)),
-                )
-                .child(quiet::wrap(description)),
-        )
-        .child(action)
 }
 
 #[cfg(test)]
@@ -385,6 +398,9 @@ mod tests {
             enabled,
             learns,
             reviewer: None,
+            settings: None,
+            runs_this_week: 0,
+            rules: 0,
         }
     }
 

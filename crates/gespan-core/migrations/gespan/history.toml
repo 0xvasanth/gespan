@@ -44,3 +44,8 @@ snapshot_name = "0007_snapshot.toml"
 id = 2439978460348053177
 name = "0008_toasty_0_12_key_types.sql"
 snapshot_name = "0008_snapshot.toml"
+
+[[migrations]]
+id = 2128769180751990180
+name = "0009_review_learning.sql"
+snapshot_name = "0009_snapshot.toml"

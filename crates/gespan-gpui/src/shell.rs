@@ -591,7 +591,6 @@ impl TabShift {
 }
 /// Below this a chat column stops being comfortable to read.
 const MIN_CHAT_WIDTH: f32 = 420.;
-
 struct SessionPreview {
     id: i64,
     data: Option<gespan_core::store::SessionPreviewData>,
@@ -1389,6 +1388,7 @@ impl Shell {
                     .detach();
                 },
             ));
+            this.observations.push(Self::reviewer_changes(&pilots, cx));
             this.observations.push(cx.subscribe(
                 &pilots,
                 |_, _, _: &crate::pilots::HidePilots, cx| {

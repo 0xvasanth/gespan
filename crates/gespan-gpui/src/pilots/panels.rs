@@ -20,8 +20,12 @@ pub(super) enum OverviewTab {
     Activity,
     /// A reviewer Pilot's learned review rules, with where each came from.
     Learned,
-    /// The pull requests a reviewer Pilot's repo review has reviewed.
-    Reviews,
+    /// Its signals not yet a rule.
+    Waiting,
+    /// Its learning log, labelled "History" (not runs: see `History`).
+    ReviewHistory,
+    /// The pull requests its review read.
+    PullRequests,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum SettingsSection {
@@ -57,18 +61,11 @@ pub(super) const OVERVIEW_TABS: [(OverviewTab, &str); 4] = [
     (OverviewTab::Docs, "Docs"),
     (OverviewTab::Schedule, "Schedule"),
 ];
-/// A reviewer Pilot's tabs: what it learned, and the runs it made.
-pub(super) const REVIEWER_TABS: [(OverviewTab, &str); 2] = [
-    (OverviewTab::Learned, "Learned"),
-    (OverviewTab::Reviews, "Reviews"),
-];
 /// The tabs `pilot` shows, and the tab actually shown for `tab`.
 pub(super) fn tabs_for(pilot: &Pilot) -> &'static [(OverviewTab, &'static str)] {
-    if pilot.is_system() {
-        &REVIEWER_TABS
-    } else {
-        &OVERVIEW_TABS
-    }
+    use super::reviewer_learning::REVIEWER_TABS;
+    // A system Pilot is a reviewer: its own tabs.
+    [&OVERVIEW_TABS[..], &REVIEWER_TABS[..]][usize::from(pilot.is_system())]
 }
 pub(super) fn shown_tab(pilot: &Pilot, tab: OverviewTab) -> OverviewTab {
     match tab {
@@ -535,6 +532,7 @@ impl Pilots {
             .overflow_hidden()
             .children(tabs_for(pilot).iter().copied().map(|(t, label)| {
                 tab(label, selected_tab == t && !setup)
+                    .children(self.reviewer_tab_count(pilot, t))
                     .on_click(cx.listener(move |this, _, _, cx| this.select_overview(t, cx)))
             }))
             .child(tab(SETTINGS_TAB, setup).on_click(settings))
@@ -567,8 +565,10 @@ impl Pilots {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let body = match shown_tab(pilot, self.overview_tab) {
-            OverviewTab::Learned => self.learned_rules(pilot),
-            OverviewTab::Reviews => self.reviews_list(pilot, cx),
+            OverviewTab::Learned => self.learned_rules(pilot, cx),
+            OverviewTab::Waiting => self.waiting_list(pilot, cx),
+            OverviewTab::ReviewHistory => self.lessons_list(pilot, cx),
+            OverviewTab::PullRequests => self.pull_requests_list(pilot, cx),
             OverviewTab::History => self.history_list(pilot, cx),
             OverviewTab::Schedule => self.habits_list(pilot, cx),
             OverviewTab::Docs => self.document_list(pilot, cx),

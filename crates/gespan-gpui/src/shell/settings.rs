@@ -64,26 +64,7 @@ impl Shell {
                 catalogs.insert(session.summary.provider.clone(), models);
             }
         }
-        let code_reviews = self
-            .automation_state
-            .code_reviews
-            .iter()
-            .filter_map(|automation| {
-                gespan_core::automations::system::reviewed_repo(automation).map(|repo| {
-                    crate::settings::CodeReviewRow {
-                        repo: repo.to_string(),
-                        id: automation.id.clone(),
-                        cwd: automation.cwd.clone(),
-                        enabled: automation.enabled,
-                        learns: gespan_core::automations::system::learns(automation),
-                        reviewer: self
-                            .pilots
-                            .as_ref()
-                            .and_then(|pilots| pilots.read(cx).reviewer_id(repo)),
-                    }
-                })
-            })
-            .collect();
+        let code_reviews = self.code_review_rows(cx);
         SettingsContext {
             code_reviews,
             remote: Some(self.remote.clone()),
@@ -162,6 +143,16 @@ impl Shell {
                 SettingsEvent::CodeReview { repo, folder, on } => {
                     this.set_code_review(repo.clone(), folder.clone(), *on, cx)
                 }
+                SettingsEvent::TuneCodeReview { repo, tune } => {
+                    this.tune_code_review(repo.clone(), tune.clone(), cx)
+                }
+                SettingsEvent::CodeReviewLearning { repo, on } => this.reviewer_change(
+                    crate::pilots::ReviewerChange::Learning {
+                        repo: repo.clone(),
+                        on: *on,
+                    },
+                    cx,
+                ),
                 SettingsEvent::OpenPilot(id) => {
                     this.close_settings(window, cx);
                     if let Some(pilots) = this.pilots.clone() {

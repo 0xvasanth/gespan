@@ -11,6 +11,7 @@
 //! Stored like any automation: the role lives in the definition JSON, so no
 //! table changes.
 
+use super::review_learning::LearningEvent;
 use super::{
     review_setup::{review_draft, ReviewSetupInput, WhichPrs},
     Automation, AutomationTrigger, AutomationUpsert, Service, GITHUB_REVIEW_COMMAND_EVENT,
@@ -244,13 +245,29 @@ impl Service {
             return Err(ID_TAKEN.into());
         }
         let learns = previous.as_ref().is_none_or(learns);
-        self.save(
+        let saved = self.save(
             draft,
             Some(SystemRole::CodeReview {
                 repo: normalize(repo),
                 learns,
             }),
-        )
+        )?;
+        // History is a record of the change, not part of it: a failed
+        // write is logged, and the saved review still reports success.
+        let logged = match previous {
+            None => self.log_learning(
+                repo,
+                LearningEvent::Created,
+                "Reviewer made when reviews were turned on",
+                "Settings › Git",
+                super::now_millis(),
+            ),
+            Some(_) => Ok(()),
+        };
+        if let Err(error) = logged {
+            tracing::warn!(%error, "the reviewer's History missed its start");
+        }
+        Ok(saved)
     }
 
     /// Turns learning on or off for `repo`'s code review.
@@ -262,14 +279,28 @@ impl Service {
         else {
             return Ok(());
         };
-        let Some(SystemRole::CodeReview { repo, .. }) = review.system.clone() else {
+        let Some(SystemRole::CodeReview { repo, learns: was }) = review.system.clone() else {
             return Err(ID_TAKEN.into());
         };
         self.save(
             AutomationUpsert::from_automation(&review),
-            Some(SystemRole::CodeReview { repo, learns: on }),
-        )
-        .map(|_| ())
+            Some(SystemRole::CodeReview {
+                repo: repo.clone(),
+                learns: on,
+            }),
+        )?;
+        if was == on {
+            return Ok(());
+        }
+        let (event, what) = if on {
+            (LearningEvent::Resumed, "Learning turned on")
+        } else {
+            (LearningEvent::Paused, "Learning turned off")
+        };
+        if let Err(error) = self.log_learning(&repo, event, what, "you", super::now_millis()) {
+            tracing::warn!(%error, "the reviewer's History missed a learning switch");
+        }
+        Ok(())
     }
 
     /// Removes `repo`'s code review, if it has one.

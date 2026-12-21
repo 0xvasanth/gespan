@@ -339,12 +339,10 @@ impl SettingsView {
     pub(super) fn glass(&self) -> bool {
         self.section.glass()
     }
-
     /// The width a slider's thumb takes from its track's travel.
     pub(super) fn slider_thumb(&self) -> f32 {
         if self.glass() { 16. } else { 12. }
     }
-
     pub(super) fn flashing(&self, id: Option<&str>) -> bool {
         id.is_some() && self.revealed.as_deref() == id
     }
@@ -986,7 +984,7 @@ impl SettingsView {
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn select(
         &self,
-        id: &'static str,
+        id: impl Into<SharedString>,
         label: &'static str,
         value: &str,
         options: Vec<(String, SharedString, Option<AnyElement>)>,
@@ -994,11 +992,13 @@ impl SettingsView {
         cx: &mut Context<Self>,
         change: impl Fn(&mut Self, String, &mut Context<Self>) + Clone + 'static,
     ) -> AnyElement {
-        let open = self.select_open == Some(id);
+        let id: SharedString = id.into();
+        let (selector, toggle) = (id.clone(), id.clone());
+        let open = self.select_open.as_ref() == Some(&id);
         let slot: AnchorSlot = self
             .select_anchors
             .borrow_mut()
-            .entry(id)
+            .entry(id.clone())
             .or_default()
             .clone();
         let selected = options.iter().position(|(v, _, _)| v == value);
@@ -1021,7 +1021,7 @@ impl SettingsView {
             .child(
                 div()
                     .id(SharedString::from(format!("select-{id}")))
-                    .debug_selector(move || format!("settings-select-{id}"))
+                    .debug_selector(move || format!("settings-select-{selector}"))
                     .role(Role::ComboBox)
                     .aria_label(format!("{label}: {trigger_label}"))
                     .aria_expanded(open)
@@ -1085,10 +1085,10 @@ impl SettingsView {
                             }),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.select_open == Some(id) {
+                        if this.select_open.as_ref() == Some(&toggle) {
                             this.select_open = None;
                         } else {
-                            this.select_open = Some(id);
+                            this.select_open = Some(toggle.clone());
                             this.select_active = selected.unwrap_or(0);
                             window.focus(&this.select_focus, cx);
                         }
@@ -1103,10 +1103,10 @@ impl SettingsView {
                     .map(|(ix, (option, text, icon_el))| {
                         let is_selected = Some(ix) == selected;
                         let highlighted = ix == active;
-                        let change = change.clone();
+                        let (change, option_id) = (change.clone(), id.clone());
                         div()
                             .id(SharedString::from(format!("select-{id}-{ix}")))
-                            .debug_selector(move || format!("settings-option-{id}-{ix}"))
+                            .debug_selector(move || format!("settings-option-{option_id}-{ix}"))
                             .role(Role::ListBoxOption)
                             .aria_label(text.clone())
                             .aria_selected(is_selected)
