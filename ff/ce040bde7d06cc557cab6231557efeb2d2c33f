@@ -1,0 +1,63 @@
+crates/gespan-core/src/pilot.rs
+  s_739607b109c187::t_f4bbc350fa0a8b 209,281-298,386
+crates/gespan-gpui/src/automations.rs
+  s_33dec2f9a6ffd1::t_914c5625ff5c1c 1,44
+crates/gespan-gpui/src/automations/editor.rs
+  s_33dec2f9a6ffd1::t_51de09d6ffc361 218,222,225-229,379
+crates/gespan-gpui/src/automations/layout_tests.rs
+  s_739607b109c187::t_8518ae44b78bdb 1760
+crates/gespan-gpui/src/automations/system_settings.rs
+  s_33dec2f9a6ffd1::t_f21e016d16d73b 1,7-9,15-97,105-144,147-149,263-422,594
+  s_33dec2f9a6ffd1::t_3d6b3243ba3729 2-6,10-14,98-104,145-146,150-262,423-593
+loq.toml
+  s_33dec2f9a6ffd1::t_86d47411dcbc94 289
+  s_33dec2f9a6ffd1::t_aa099678d72bd9 413
+crates/gespan-gpui/src/automations/system_settings/review_loop.rs
+  s_33dec2f9a6ffd1::t_20f60eb488f16e 1-40,44-175,177-230
+  s_33dec2f9a6ffd1::t_7b35de8d197c13 41-43,176
+crates/gespan-core/src/automations/system/skip.rs
+  s_33dec2f9a6ffd1::t_6bcc7eba6b5a26 1-262
+  s_33dec2f9a6ffd1::t_198e65bd895e7f 263-267
+crates/gespan-core/src/automations.rs
+  s_33dec2f9a6ffd1::t_efeb0bf8a3306e 4,2288-2289
+crates/gespan-core/src/automations/system.rs
+  s_33dec2f9a6ffd1::t_0f4e8d77b70967 22-23,39-43,254,260,267-277,283,285,288-290,351-355,358,459,847-848,931-932
+crates/gespan-core/src/pilot/code_review.rs
+  s_33dec2f9a6ffd1::t_b954bbf3449a1b 526
+crates/gespan-gpui/src/inbox/git_tests.rs
+  s_33dec2f9a6ffd1::t_c5af36a983ddcc 455-456,475,484
+crates/gespan-gpui/src/inbox/review_bar.rs
+  s_33dec2f9a6ffd1::t_c77a4affcf1210 137,322-336,354-355,396,541-548,556,726-826,853-855
+crates/gespan-gpui/src/inbox/review_bar/tests.rs
+  s_33dec2f9a6ffd1::t_7b501950216604 1-233
+crates/gespan-gpui/src/runs/row.rs
+  s_33dec2f9a6ffd1::t_33bed1a6211ad2 97-106,418-464
+crates/gespan-gpui/src/shell/page_head.rs
+  s_33dec2f9a6ffd1::t_64ed6783d2040b 41-46,70
+crates/gespan-gpui/src/shell/pages/tests.rs
+  s_33dec2f9a6ffd1::t_3be499e783cbb1 470-508
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ffce040bde7d06cc557cab6231557efeb2d2c33f",
+  "prompts": {},
+  "sessions": {
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    },
+    "s_739607b109c187": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c41ec72a-af75-4b30-9637-21194ffe8b19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
