@@ -1,0 +1,106 @@
+crates/gespan-gpui/src/pilots/panels.rs
+  s_33dec2f9a6ffd1::t_bda110d5428d66 23-28,66-68,535,568-571
+crates/gespan-gpui/src/settings/notification_preferences.rs
+  s_33dec2f9a6ffd1::t_7195f4e8bcfc55 835-836,947,949,986,995,1002-1007
+crates/gespan-gpui/src/settings/pages/code_review.rs
+  s_33dec2f9a6ffd1::t_e8d033c5ae44f4 2-7,9,12,15-16,206-223,272,306-352,369-375,401-403
+crates/gespan-gpui/src/pilots/mod.rs
+  s_1bcc683081d4e9::t_8348e483dadd3b 207-209,459
+  s_33dec2f9a6ffd1::t_f18a9c15950f47 32,79-80,210-212,460
+crates/gespan-gpui/src/settings/render_smoke_tests.rs
+  s_33dec2f9a6ffd1::t_d6c98240fa3d9b 378-386
+crates/gespan-core/src/automations/review_learning/rules.rs
+  s_33dec2f9a6ffd1::t_03ef80f0038700 1-76
+crates/gespan-gpui/src/shell/surface_tests.rs
+  s_33dec2f9a6ffd1::t_f2add723813f6e 630
+crates/gespan-gpui/src/settings/pages/code_review/reviewer.rs
+  s_33dec2f9a6ffd1::t_60eb1199b2a6b3 1-472
+crates/gespan-core/src/automations.rs
+  s_33dec2f9a6ffd1::t_a8594694bce962 4,11,13
+crates/gespan-gpui/src/pilots/code_review.rs
+  s_1bcc683081d4e9::t_8348e483dadd3b 144,166,201,206
+  s_1bcc683081d4e9::t_a5f9a43b061b5b 91,261-309
+  s_33dec2f9a6ffd1::t_4e4918f24e1ad7 10,12,27-28,34-38,112-139,148-161,167-173,189-191,256-260,322-328,334-351,385-396,398-399,401,404-405,409-425
+  s_33dec2f9a6ffd1::t_a46115106ac55c 85-87,245,248-252
+  s_1bcc683081d4e9::t_586b6404e49ee1 88-90
+  s_33dec2f9a6ffd1::t_aa94ead66de861 84,229-231,253-255
+crates/gespan-gpui/src/settings/pages/mod.rs
+  s_33dec2f9a6ffd1::t_3ff217fe2258d4 26
+crates/gespan-gpui/src/pilots/code_review_tests.rs
+  s_33dec2f9a6ffd1::t_eb8e9c7c751b69 13,15,25-27,39-40,48-79,244,253,382-386,388-391,394-399,425,438,460,468-469,499,501,536,538
+crates/gespan-core/src/automations/review_tuning.rs
+  s_33dec2f9a6ffd1::t_c8dbd124fbba36 1-119
+  s_33dec2f9a6ffd1::t_107448b9060a8b 120-163
+crates/gespan-core/src/automations/review_learning/settle.rs
+  s_33dec2f9a6ffd1::t_d9de82077d4d9a 1-85,87-146,148-366,368-376,378-389,391-406,408-420,422-433,435-488
+  s_33dec2f9a6ffd1::t_a61bd40ffec814 86,147,367,377,390,407,421,434,489-671
+crates/gespan-core/src/automations/system.rs
+  s_33dec2f9a6ffd1::t_9f17e77ed7718e 14,248,254-270,282,287-303
+crates/gespan-core/src/pilot/code_review.rs
+  s_33dec2f9a6ffd1::t_89a9d6ecd6448e 11-13,34-35,57,66-68,243-281,294,296,436,454-499,543,571
+crates/gespan-gpui/src/shell.rs
+  s_33dec2f9a6ffd1::t_18d5000fdfbee7 1391
+crates/gespan-gpui/src/settings/pages/mcp_catalog.rs
+  s_33dec2f9a6ffd1::t_93d550e8b8cb00 343-345
+crates/gespan-core/migrations/gespan/history.toml
+  s_33dec2f9a6ffd1::t_33946dee55d0a3 47-51
+crates/gespan-gpui/src/pilots/reviewer_learning.rs
+  s_33dec2f9a6ffd1::t_a603f35453edf2 18,25,103-104,108-109,126,139-154,162,591-773
+  s_33dec2f9a6ffd1::t_48369798c8e211 1-17,19-24,26-102,105-107,110-125,127-138,155-161,163-590
+crates/gespan-core/src/orm/kind.rs
+  s_33dec2f9a6ffd1::t_acea912fa60e6d 46,77-78
+crates/gespan-gpui/src/settings/widgets.rs
+  s_33dec2f9a6ffd1::t_965775e4e790c2 987,995-997,1001,1024,1088,1091,1106,1109
+crates/gespan-gpui/src/settings/mod.rs
+  s_33dec2f9a6ffd1::t_da21442a51ca1f 88,132-141,297,300
+crates/gespan-gpui/src/shell/code_review.rs
+  s_33dec2f9a6ffd1::t_565640699cf7a1 5-6,8-11,22-25,31-33,49-62,65,70,73,162-301,303-305
+crates/gespan-gpui/src/shell/surface_tests/code_review_settings.rs
+  s_33dec2f9a6ffd1::t_75be0aa62c76ea 36-37,117-118,123-145
+  s_33dec2f9a6ffd1::t_cedbd8b8700787 1-34,39-116,119-122,146-268
+  s_33dec2f9a6ffd1::t_43d9436fa59eed 35,38
+loq.toml
+  s_33dec2f9a6ffd1::t_99f0f2860c874e 509,513,593
+crates/gespan-core/src/automations/review_learning/tests.rs
+  s_33dec2f9a6ffd1::t_fa67f9fa535747 199-221,244,263,276,284
+  s_33dec2f9a6ffd1::t_6ade4ca27004e0 1-198,223,225-229,234,236-239,241-242,247,249,252,259-261,265,267-271,273-274,283
+  s_33dec2f9a6ffd1::t_ea6b5bfa334acf 222,224,230-233,235,240,243,245-246,248,250-251,253-258,262
+  s_33dec2f9a6ffd1::t_a83343b5c6e54b 264,266,272,275,277-282
+crates/gespan-core/src/automations/review_learning.rs
+  s_33dec2f9a6ffd1::t_867d337d5e3d73 528-533
+  s_33dec2f9a6ffd1::t_7401d0986a8a1b 519-527
+  s_33dec2f9a6ffd1::t_fdf24040aa9a62 1-518
+crates/gespan-gpui/src/pilots/reviewer.rs
+  s_33dec2f9a6ffd1::t_74f59fd2398cbf 2-4,9,11,15,21,43-47,69,80,90,124-141,152-155,160,163-174,184,188,190-193,199-205,213,228-233
+  s_33dec2f9a6ffd1::t_bc898980d3d304 62,75,198
+crates/gespan-gpui/src/shell/settings.rs
+  s_33dec2f9a6ffd1::t_1c7f73cf4368cd 67,146-155
+crates/gespan-core/migrations/gespan/snapshots/0009_snapshot.toml
+  s_33dec2f9a6ffd1::t_cb17d7c2e4beff 1-2672
+crates/gespan-core/migrations/gespan/migrations/0009_review_learning.sql
+  s_33dec2f9a6ffd1::t_48c0fc124648ce 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b8c12af45a762a8deda998d5aec0f16fcfdee906",
+  "prompts": {},
+  "sessions": {
+    "s_1bcc683081d4e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0c8bf419-4d47-4626-8050-bbc05a1848bc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    },
+    "s_33dec2f9a6ffd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f3c8eaf-6015-452b-acaa-5cea1769c620",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "vasanth <itsparser@gmail.com>"
+    }
+  }
+}
