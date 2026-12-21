@@ -2,6 +2,7 @@
 //! new page cannot forget the step that saves its work; Escape goes to a
 //! page while it holds focus. The shell treats them all alike through
 //! `PageHandle`. A page emits events; it never updates the shell.
+use crate::ui::side_card::SideList;
 use crate::{
     automations::Automations, board::BoardView, flows::FlowsView, home::Home, inbox::Inbox,
     my_tasks::MyTasks, notes::Notes,
@@ -85,7 +86,10 @@ impl Page for Automations {
     /// Its pickers, menus and editor close one at a time, and it closes
     /// itself once nothing else is open.
     fn holds_focus(&self, window: &Window, cx: &App) -> bool {
-        Automations::holds_focus(self, window, cx)
+        SideList::side_holds_focus(self, window, cx)
+    }
+    fn side_card(&self) -> Option<AnyView> {
+        SideList::side_card(self)
     }
 }
 
@@ -100,10 +104,10 @@ impl Page for Inbox {
     /// change of page, already tells it whether it is on screen.
     fn hidden(&mut self, _cx: &mut Context<Self>) {}
     fn holds_focus(&self, window: &Window, cx: &App) -> bool {
-        Inbox::holds_focus(self, window, cx)
+        SideList::side_holds_focus(self, window, cx)
     }
     fn side_card(&self) -> Option<AnyView> {
-        Inbox::side_card(self)
+        SideList::side_card(self)
     }
 }
 

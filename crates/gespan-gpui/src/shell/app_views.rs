@@ -489,6 +489,7 @@ impl Shell {
                     }
                 },
             ));
+            crate::ui::side_card::SideCard::attach(&view, cx);
             self.automations = Some(view);
         }
         if let Some(view) = &self.automations {
@@ -582,8 +583,7 @@ impl Shell {
         }
     }
 
-    /// Opens "All runs" keeping the project and status it last showed; one
-    /// automation's filter belongs to "See all runs" and is dropped.
+    /// Opens "All runs" with its last project and status, not one automation's filter.
     pub(super) fn show_runs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let filter = self
             .automations

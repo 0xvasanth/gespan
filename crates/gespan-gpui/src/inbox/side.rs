@@ -15,6 +15,9 @@ impl SideList for Inbox {
     fn set_side_card(&mut self, card: AnyView) {
         self.side_card = Some(card);
     }
+    fn side_card(&self) -> Option<AnyView> {
+        self.side_card.clone()
+    }
     fn side_focus(&self, cx: &App) -> (FocusHandle, FocusHandle) {
         (self.focus.clone(), self.search.focus_handle(cx))
     }
@@ -61,12 +64,6 @@ impl Inbox {
         cx.stop_propagation();
         cx.notify();
     }
-    /// Escape belongs to the page while focus is in it or in its list's
-    /// card, whose search field sits outside the page.
-    pub(crate) fn holds_focus(&self, window: &Window, cx: &App) -> bool {
-        self.focus.contains_focused(window, cx)
-            || self.search.focus_handle(cx).contains_focused(window, cx)
-    }
     /// Dragging the list's edge: the page and the list's card both follow
     /// the pointer, since the drag starts in one and may end over the other.
     pub(super) fn resize_listeners<E: InteractiveElement>(
@@ -103,9 +100,6 @@ impl Inbox {
     #[cfg(test)]
     pub(crate) fn search_focus_for_test(&self, cx: &App) -> FocusHandle {
         self.search.focus_handle(cx)
-    }
-    pub(crate) fn side_card(&self) -> Option<AnyView> {
-        self.side_card.clone()
     }
     /// The list when no side card draws it.
     pub(super) fn inline_list(

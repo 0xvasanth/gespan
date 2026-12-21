@@ -4,7 +4,7 @@
 use super::detail_head::{TabAction, review_pill};
 use super::git_tests::{asked, click, open, pr, shown, store, visual};
 use super::*;
-use crate::ui::side_card::SideCard;
+use crate::ui::side_card::{SideCard, SideList};
 use gespan_core::inbox::Review;
 use gpui::{
     AnyView, Bounds, IntoElement, ParentElement, Render, Styled, TestAppContext, VisualTestContext,
@@ -239,7 +239,7 @@ fn escape_in_the_lists_search_closes_the_filters_and_keeps_the_page(cx: &mut Tes
         let search = page.read(cx).search_focus_for_test(cx);
         window.focus(&search, cx);
     });
-    let held = visual.update(|window, cx| page.read(cx).holds_focus(window, cx));
+    let held = visual.update(|window, cx| page.read(cx).side_holds_focus(window, cx));
     assert!(
         held,
         "the search field outside the page still holds its focus"
@@ -250,7 +250,7 @@ fn escape_in_the_lists_search_closes_the_filters_and_keeps_the_page(cx: &mut Tes
     // Filters opened with a click in the card: the press focused the page.
     click(&mut visual, "git-filters");
     assert!(page.read_with(&visual, |inbox, _| inbox.filters_open));
-    let held = visual.update(|window, cx| page.read(cx).holds_focus(window, cx));
+    let held = visual.update(|window, cx| page.read(cx).side_holds_focus(window, cx));
     assert!(held, "a press in the list's card focuses the page");
     visual.simulate_keystrokes("escape");
     visual.run_until_parked();
