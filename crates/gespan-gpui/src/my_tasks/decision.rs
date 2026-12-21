@@ -168,11 +168,14 @@ impl MyTasks {
                     cx,
                     move |this, cx| {
                         let new = this.edited(cx);
-                        cx.emit(Event::DecisionReview {
-                            key: key.clone(),
-                            id,
-                            review: Review::ReplaceFromFlag { flag, new },
-                        })
+                        this.send_answer(
+                            Event::DecisionReview {
+                                key: key.clone(),
+                                id,
+                                review: Review::ReplaceFromFlag { flag, new },
+                            },
+                            cx,
+                        )
                     },
                 ));
                 buttons.push(Self::review_button(
@@ -199,12 +202,15 @@ impl MyTasks {
                     "Dismiss",
                     Button::Ghost,
                     cx,
-                    move |_, cx| {
-                        cx.emit(Event::DecisionReview {
-                            key: key.clone(),
-                            id,
-                            review: Review::DismissFlag { flag },
-                        })
+                    move |this, cx| {
+                        this.send_answer(
+                            Event::DecisionReview {
+                                key: key.clone(),
+                                id,
+                                review: Review::DismissFlag { flag },
+                            },
+                            cx,
+                        )
                     },
                 ));
             }
@@ -230,16 +236,19 @@ impl MyTasks {
                         (Some(_), Some(began)) => began.clone(),
                         _ => shown.clone(),
                     };
-                    cx.emit(Event::DecisionReview {
-                        key: key.clone(),
-                        id,
-                        review: Review::Approve {
-                            shown,
-                            edit,
-                            pinned: this.decision_pinned,
-                            replaces: this.decision_replaces.clone(),
+                    this.send_answer(
+                        Event::DecisionReview {
+                            key: key.clone(),
+                            id,
+                            review: Review::Approve {
+                                shown,
+                                edit,
+                                pinned: this.decision_pinned,
+                                replaces: this.decision_replaces.clone(),
+                            },
                         },
-                    })
+                        cx,
+                    )
                 },
             ));
         }
@@ -284,14 +293,17 @@ impl MyTasks {
             "Reject",
             Button::Ghost,
             cx,
-            move |_, cx| {
-                cx.emit(Event::DecisionReview {
-                    key: key.clone(),
-                    id,
-                    review: Review::Reject {
-                        shown: shown.clone(),
+            move |this, cx| {
+                this.send_answer(
+                    Event::DecisionReview {
+                        key: key.clone(),
+                        id,
+                        review: Review::Reject {
+                            shown: shown.clone(),
+                        },
                     },
-                })
+                    cx,
+                )
             },
         ));
     }

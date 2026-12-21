@@ -398,6 +398,13 @@ impl MyTasks {
             .map(|(_, color)| *color)
     }
 
+    /// Ends the card's arming wait, as if the user had read it; for tests
+    /// that are not about the wait.
+    #[cfg(test)]
+    pub(crate) fn tasks_seen(&mut self) {
+        self.selected.settle();
+    }
+
     /// Every task waiting now, for Home and tests.
     pub(crate) fn tasks(&self) -> &[TaskItem] {
         &self.tasks
@@ -439,11 +446,16 @@ impl MyTasks {
             .collect()
     }
 
+    /// The user picked `key` from the list. Picking the task already on the
+    /// card keeps its note and edit, but still counts as the user having
+    /// seen it: its answers no longer wait.
     pub(crate) fn select(&mut self, key: &str, cx: &mut Context<Self>) {
-        if self.tasks.iter().any(|t| t.key == key)
-            && self.selected.key().map(String::as_str) != Some(key)
-        {
-            self.selected.choose(Some(key.into()));
+        if !self.tasks.iter().any(|t| t.key == key) {
+            return;
+        }
+        let moved = self.selected.key().map(String::as_str) != Some(key);
+        self.selected.choose(Some(key.into()));
+        if moved {
             self.selection_changed(cx);
             cx.notify();
         }
@@ -484,7 +496,11 @@ impl MyTasks {
             .unwrap_or(0) as isize;
         let len = shown.len() as isize;
         let key = shown[(at + by).rem_euclid(len) as usize].key.clone();
-        self.select(&key, cx);
+        // With one task shown, J and K wrap back onto the card: nothing
+        // moved, so the user has seen nothing new and its wait stands.
+        if self.selected.key() != Some(&key) {
+            self.select(&key, cx);
+        }
     }
 }
 

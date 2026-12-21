@@ -5,7 +5,7 @@ use gpui::{TestAppContext, VisualTestContext, WindowHandle, px, size};
 
 const MINUTE: u64 = 60_000;
 /// The clock the page is given; tasks are dated back from it.
-const NOW: u64 = 1_000 * MINUTE;
+pub(super) const NOW: u64 = 1_000 * MINUTE;
 
 pub(super) fn task(key: &str, kind: Kind, project: &str, waited_min: u64) -> TaskItem {
     TaskItem {
@@ -44,6 +44,8 @@ pub(super) fn show(
     window
         .update(visual, |view, _, cx| view.set_tasks(tasks, NOW, cx))
         .unwrap();
+    // As a user who has read them: answers are not held back.
+    visual.executor().advance_clock(ARMING);
     visual.run_until_parked();
     visual.refresh().unwrap();
 }

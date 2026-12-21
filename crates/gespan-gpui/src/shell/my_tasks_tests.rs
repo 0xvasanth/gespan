@@ -393,7 +393,7 @@ fn waiting_page(
                 view.set_approvals_for_test(approvals);
             });
             shell.open_my_tasks(window, cx);
-            shell.refresh_my_tasks(cx);
+            shell.refresh_my_tasks_seen(cx);
         })
         .unwrap();
     visual.run_until_parked();
@@ -429,7 +429,7 @@ fn allow_once_decides_that_exact_request_and_moves_to_the_next(cx: &mut TestAppC
     assert_eq!(sent.id, "a1");
     assert!(matches!(sent.decision, gespan_core::agent::Decision::Allow));
     window
-        .update(visual, |shell, _, cx| shell.refresh_my_tasks(cx))
+        .update(visual, |shell, _, cx| shell.refresh_my_tasks_seen(cx))
         .unwrap();
     assert_eq!(
         selected_key(window, visual),
@@ -697,8 +697,6 @@ fn enter_on_the_page_allows_the_selected_request_once(cx: &mut TestAppContext) {
             view.focus_handle(cx).focus(window, cx)
         })
         .unwrap();
-    // Once the request has been on screen long enough to be read.
-    visual.executor().advance_clock(crate::my_tasks::ARMING);
     visual.simulate_keystrokes("enter");
     let sent = controls.try_recv().expect("Enter answered");
     assert_eq!(sent.id, "a1");

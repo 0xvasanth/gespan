@@ -649,3 +649,47 @@ fn each_project_row_carries_its_own_pull_request_and_run_figures(cx: &mut TestAp
         "no runs, no figure"
     );
 }
+
+/// Tasks' rows share the rail's project colours: each snapshot carries the
+/// colours as they are now, so a recolour or a newly opened project shows
+/// on the next refresh.
+#[gpui::test]
+fn task_rows_follow_a_recolour_and_a_newly_opened_project(cx: &mut TestAppContext) {
+    use gespan_core::project_appearance::ProjectAppearance;
+    let window = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    let recolour = |visual: &mut VisualTestContext, path: &str, color: u32| {
+        window
+            .update(visual, |shell, _, cx| {
+                if !shell.workspace.projects.iter().any(|p| p == path) {
+                    shell.workspace.projects.push(path.into());
+                }
+                let saved = ProjectAppearance {
+                    color: Some(color),
+                    ..Default::default()
+                };
+                shell
+                    .workspace
+                    .project_appearance
+                    .insert(path.into(), saved);
+                shell.set_my_tasks(Vec::new(), cx);
+            })
+            .unwrap();
+    };
+    let color = |visual: &mut VisualTestContext, project: &str| {
+        window
+            .read_with(visual, |shell, cx| {
+                let view = shell.my_tasks.as_ref().expect("the Tasks page");
+                view.read(cx).project_color(project)
+            })
+            .unwrap()
+    };
+    let worktree = "/work/colours/.worktrees/fix";
+    recolour(visual, "/work/colours", 0x123456);
+    assert_eq!(color(visual, worktree), Some(0x123456));
+    assert_eq!(color(visual, "/work/fresh"), None, "not open yet");
+    recolour(visual, "/work/colours", 0x654321);
+    recolour(visual, "/work/fresh", 0x0f0f0f);
+    assert_eq!(color(visual, worktree), Some(0x654321), "the new colour");
+    assert_eq!(color(visual, "/work/fresh"), Some(0x0f0f0f));
+}

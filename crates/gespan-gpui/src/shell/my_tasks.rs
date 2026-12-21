@@ -57,6 +57,17 @@ impl Shell {
         }
     }
 
+    /// [`Self::refresh_my_tasks`], as a user who has read the tasks: the
+    /// card's [`crate::my_tasks::ARMING`] wait is over, so tests that are not
+    /// about it can answer at once.
+    #[cfg(test)]
+    pub(crate) fn refresh_my_tasks_seen(&mut self, cx: &mut Context<Self>) {
+        self.refresh_my_tasks(cx);
+        if let Some(view) = &self.my_tasks {
+            view.update(cx, |view, _| view.tasks_seen());
+        }
+    }
+
     /// Rebuilds the list from what is waiting now. Each task keeps the time
     /// Gespan first saw it, so its wait grows across refreshes. A task seen
     /// for the first time is kept in the database; one that stopped waiting

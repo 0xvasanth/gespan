@@ -989,7 +989,7 @@ fn a_waiting_approval_is_approved_from_my_tasks_with_the_note(cx: &mut TestAppCo
     window
         .update(visual, |shell, window, cx| {
             shell.open_my_tasks(window, cx);
-            shell.refresh_my_tasks(cx);
+            shell.refresh_my_tasks_seen(cx);
         })
         .unwrap();
     visual.run_until_parked();
