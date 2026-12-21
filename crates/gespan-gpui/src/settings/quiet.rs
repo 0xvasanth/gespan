@@ -138,8 +138,24 @@ pub(crate) fn hairline() -> Div {
         .bg(wash(0.055))
 }
 
+/// A 1px ring drawn inside a card, as a highlight: the card has no border,
+/// so a border would shift its rows.
+pub(crate) fn ring(color: Hsla) -> Vec<gpui::BoxShadow> {
+    vec![
+        gpui::BoxShadow::new(px(0.), px(0.), color)
+            .spread_radius(px(1.))
+            .inset(),
+    ]
+}
+
 /// A row's name (`.sa-t`) over its description (`.sa-d`).
 pub(crate) fn label(title: impl Into<SharedString>, description: Option<SharedString>) -> Div {
+    label_with(title, description.map(wrap))
+}
+
+/// A row's name over any element under it, such as a [`path`] or a
+/// truncated [`line`].
+pub(crate) fn label_with(title: impl Into<SharedString>, under: Option<impl IntoElement>) -> Div {
     div()
         .flex_1()
         .min_w_0()
@@ -152,16 +168,68 @@ pub(crate) fn label(title: impl Into<SharedString>, description: Option<SharedSt
                 .text_color(content(0.92))
                 .child(title.into()),
         )
-        .when_some(description, |d, text| {
-            d.child(
-                div()
-                    .mt(px(2.))
-                    .text_size(px(12.))
-                    .line_height(px(18.))
-                    .text_color(muted())
-                    .child(text),
-            )
+        .when_some(under, |d, under| d.child(div().mt(px(2.)).child(under)))
+}
+
+/// A muted description (`.sa-d`) that wraps: a long one grows its row
+/// instead of ending in "…".
+pub(crate) fn wrap(text: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(12.))
+        .line_height(px(18.))
+        .text_color(muted())
+        .child(text.into())
+}
+
+/// A muted one-line description (`.sa-d`), cut short when it runs long.
+pub(crate) fn line(text: impl Into<SharedString>) -> Div {
+    div()
+        .truncate()
+        .text_size(px(12.))
+        .line_height(px(18.))
+        .text_color(muted())
+        .child(text.into())
+}
+
+/// A 30×18 switch with a 14px knob that casts a small shadow (`.toggle`).
+/// The caller adds its id's selector and the click.
+pub(crate) fn switch(
+    id: impl Into<ElementId>,
+    aria: impl Into<SharedString>,
+    on: bool,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(aria.into())
+        .aria_toggled(if on {
+            gpui::Toggled::True
+        } else {
+            gpui::Toggled::False
         })
+        .relative()
+        .flex_shrink_0()
+        .rounded_full()
+        .h(px(18.))
+        .w(px(30.))
+        .bg(if on {
+            crate::theme::accent_color()
+        } else {
+            content(0.16)
+        })
+        .child(
+            div()
+                .absolute()
+                .top(px(2.))
+                .left(px(if on { 14. } else { 2. }))
+                .size(px(14.))
+                .rounded_full()
+                .bg(gpui::rgb(0xffffff))
+                .shadow(vec![
+                    gpui::BoxShadow::new(px(0.), px(1.), gpui::black().opacity(0.4))
+                        .blur_radius(px(3.)),
+                ]),
+        )
 }
 
 /// A picker (`.sa-pick`): the value and a caret.

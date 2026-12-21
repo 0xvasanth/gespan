@@ -21,10 +21,14 @@ mod preferences;
 pub(crate) mod render_smoke_tests;
 mod skill_document;
 pub(crate) use palettes::{PALETTES, palette};
+mod nav;
 pub(crate) mod quiet;
+#[cfg(test)]
+mod quiet_tests;
 pub(crate) mod widgets;
 pub(crate) use keymap::apply as apply_keybindings;
 pub(crate) use model::Section;
+pub(crate) use nav::nav;
 pub(crate) use pages::{ACCENTS, binding_label, command_shortcut, swatch};
 pub(crate) use preferences::{
     BACKDROPS, ModelChoice, Preferences, UI_SCALE_PERCENTS, apply_last_controls_to, backdrop_colors,
@@ -920,7 +924,7 @@ impl SettingsView {
         if self.search_in_nav != Some(in_nav) {
             self.search_in_nav = Some(in_nav);
             self.search.update(cx, |i, cx| {
-                i.set_font_size(if in_nav { 14. } else { 12. });
+                i.set_font_size(if in_nav { 12.5 } else { 12. });
                 cx.notify();
             });
         }
@@ -936,21 +940,27 @@ impl SettingsView {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(content(0.1))
                     .px_2()
-                    // In the nav it lines up with its rows; the
-                    // border takes one pixel of their inset.
+                    // In the nav (`.sn3-find`): a 30px well with a hairline
+                    // ring, its glyph lined up with the rows'.
                     .map(|d| {
                         if in_nav {
-                            d.w_full().h(px(30.)).pl(px(7.))
+                            d.w_full()
+                                .h(px(30.))
+                                .px(px(10.))
+                                .rounded(px(9.))
+                                .bg(content(0.05))
+                                .shadow(quiet::ring(content(0.07)))
                         } else {
-                            d.w(px(192.)).h(px(28.))
+                            d.w(px(192.))
+                                .h(px(28.))
+                                .rounded_md()
+                                .border_1()
+                                .border_color(content(0.1))
                         }
                     })
                     .child(
-                        icon("search-01", if in_nav { 16. } else { 14. })
+                        icon("search-01", 14.)
                             .flex_shrink_0()
                             .text_color(content(0.45)),
                     )
@@ -960,14 +970,8 @@ impl SettingsView {
                             div()
                                 .debug_selector(|| "settings-search-shortcut".into())
                                 .flex_shrink_0()
-                                .px(px(5.))
-                                .py(px(1.))
-                                .rounded(px(4.))
-                                .border_1()
-                                .border_color(crate::glass::edge())
-                                .font_family(crate::fonts::monospace())
-                                .text_size(px(10.5))
-                                .text_color(content(0.55))
+                                .text_size(px(11.))
+                                .text_color(content(0.42))
                                 .child(if cfg!(target_os = "macos") {
                                     "⌘F"
                                 } else {
@@ -1126,164 +1130,6 @@ impl SettingsView {
     }
 }
 
-/// SettingsNav: the rail body while Settings is open. Back and the search
-/// head it; the pages scroll beneath.
-pub(crate) fn nav(
-    section: Section,
-    search: AnyElement,
-    select: impl Fn(Section, &mut Window, &mut App) + Clone + 'static,
-    back: impl Fn(&mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let row = |id: SharedString,
-               label: &'static str,
-               path: &'static str,
-               tint: Option<(u32, u32)>,
-               active: bool| {
-        // Each page's glyph in its own tint; the rest a quiet grey.
-        let glyph: gpui::Hsla = match tint {
-            Some((dark, light)) => gpui::rgb(if is_light() { light } else { dark }).into(),
-            None => content(0.62),
-        };
-        div()
-            .id(id.clone())
-            .debug_selector(move || id.to_string())
-            .role(Role::Button)
-            .aria_label(label)
-            .aria_selected(active)
-            .w_full()
-            .h(px(30.))
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .rounded(px(8.))
-            .px(px(10.))
-            .cursor_pointer()
-            .map(|d| {
-                if active {
-                    d.bg(content(0.11)).text_color(content(1.)).shadow(vec![
-                        gpui::BoxShadow::new(px(0.), px(1.), white(0.08)).inset(),
-                    ])
-                } else {
-                    d.text_color(content(0.8))
-                        .hover(|s| s.bg(crate::glass::hover_fill()).text_color(content(1.)))
-                }
-            })
-            .child(
-                gpui::svg()
-                    .path(path)
-                    .size(px(16.))
-                    .flex_shrink_0()
-                    .text_color(glyph),
-            )
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .truncate()
-                    .text_size(px(13.))
-                    .line_height(px(17.))
-                    .child(label),
-            )
-    };
-    div()
-        .id("settings-nav")
-        .debug_selector(|| "settings-nav".into())
-        .role(Role::Navigation)
-        .aria_label("Settings")
-        .size_full()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .flex_shrink_0()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap_1()
-                .px_2()
-                .pt_2()
-                .pb_2()
-                .child(
-                    div()
-                        .id("settings-nav-back")
-                        .debug_selector(|| "settings-nav-back".into())
-                        .role(Role::Button)
-                        .aria_label("Back to app")
-                        .flex()
-                        .items_center()
-                        // The nav rows' inset, icon column and gap, so the
-                        // chevron and label line up with theirs.
-                        .gap_2()
-                        .h(px(30.))
-                        .px_2()
-                        .rounded_full()
-                        .text_color(content(0.7))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(content(0.08)).text_color(content(1.)))
-                        .child(
-                            div()
-                                .size(px(16.))
-                                .flex_shrink_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(icon("chevron-left", 14.).text_color(content(0.7))),
-                        )
-                        .child(
-                            div()
-                                .pr_1()
-                                .text_size(px(13.))
-                                .line_height(px(16.))
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .child("Back to app"),
-                        )
-                        .on_click(move |_, window, cx| back(window, cx)),
-                )
-                .child(search),
-        )
-        .child(
-            div()
-                .id("settings-nav-scroll")
-                .min_h_0()
-                .flex_1()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .px(px(10.))
-                .pb_3()
-                .children(model::GROUPS.iter().map(|(group, sections)| {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_px()
-                        .child(
-                            div()
-                                .px(px(10.))
-                                .pt(px(14.))
-                                .pb(px(6.))
-                                .text_size(px(11.))
-                                .line_height(px(14.))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(content(0.55))
-                                .child(*group),
-                        )
-                        .children(sections.iter().map(|&item| {
-                            let select = select.clone();
-                            row(
-                                format!("settings-nav-{}", item.id()).into(),
-                                item.label(),
-                                item.icon(),
-                                item.tint(),
-                                item == section,
-                            )
-                            .on_click(move |_, window, cx| select(item, window, cx))
-                        }))
-                }))
-                .into_any_element(),
-        )
-        .into_any_element()
-}
-
 impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.pending_scroll {
@@ -1307,13 +1153,7 @@ impl Render for SettingsView {
             .inbox
             .clone()
             .and_then(|inbox| inbox.update(cx, |inbox, cx| inbox.settings_dialog(window, cx)));
-        let narrow = self
-            .scroll
-            .bounds()
-            .size
-            .width
-            .as_f32()
-            .finite_and(|w| w > 0. && w < 560.);
+        let narrow = self.narrow();
         div()
             .id("settings-view")
             .debug_selector(|| "settings-view".into())
@@ -1373,13 +1213,18 @@ impl Render for SettingsView {
                                             // list, not a column of settings.
                                             d.gap(px(14.)).px(px(28.)).pt(px(24.)).pb(px(40.))
                                         } else if narrow {
-                                            d.max_w(px(860.)).gap(px(22.)).px_5().pt_6().pb(px(40.))
+                                            d.max_w(px(quiet::PAGE_WIDTH))
+                                                .gap(px(24.))
+                                                .px_5()
+                                                .pt_6()
+                                                .pb(px(48.))
                                         } else {
-                                            d.max_w(px(860.))
-                                                .gap(px(22.))
+                                            // `.sa-page`: 736 wide, 32 above, 48 below.
+                                            d.max_w(px(quiet::PAGE_WIDTH + 64.))
+                                                .gap(px(24.))
                                                 .px_8()
-                                                .pt(px(28.))
-                                                .pb(px(40.))
+                                                .pt(px(32.))
+                                                .pb(px(48.))
                                         }
                                     })
                                     .child(
@@ -1425,14 +1270,5 @@ impl Render for SettingsView {
             .children(self.management_overlay(window, cx))
             .children(self.notification_overlay(cx))
             .children(inbox_dialog)
-    }
-}
-
-trait FiniteAnd {
-    fn finite_and(self, f: impl FnOnce(f32) -> bool) -> bool;
-}
-impl FiniteAnd for f32 {
-    fn finite_and(self, f: impl FnOnce(f32) -> bool) -> bool {
-        self.is_finite() && f(self)
     }
 }

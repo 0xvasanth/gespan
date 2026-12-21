@@ -12,7 +12,7 @@ pub(super) fn render(_: &mut SetupCard, _: &mut Window, cx: &mut Context<SetupCa
     let skip = ui::skip_link("setup-skip-setup")
         .debug_selector(|| "setup-skip-setup".into())
         .on_click(cx.listener(|card, _, _, cx| card.skip_setup(cx)));
-    let note = ui::t3("You can change all of this later in Settings.")
+    let note = ui::t3(ui::welcome_note())
         .id("setup-welcome-note")
         .into_any_element();
     let start = ui::primary("setup-continue", "Get started", true)
@@ -130,5 +130,15 @@ mod tests {
         // Both actions are on screen, so the absence above is not an empty card.
         assert!(has(&opened, "setup-continue", cx));
         assert!(has(&opened, "setup-skip-setup", cx));
+    }
+
+    #[test]
+    fn the_welcome_note_counts_the_steps_that_follow() {
+        // "Step 1 of 4" follows Get started: the note says four.
+        assert_eq!(super::super::ui::STEPS, 4);
+        assert_eq!(
+            super::super::ui::welcome_note(),
+            "Four short steps. Change any of it later in Settings."
+        );
     }
 }

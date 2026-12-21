@@ -62,6 +62,14 @@ pages! {
     ];
     browser => Browser, seed_nothing, [];
     chat => Chat, seed_nothing, [];
+    code_review => Inbox, seed_code_review, [
+        "settings-review-row-0",
+        "settings-review-row-1",
+        "settings-review-folder-1-0",
+        "settings-reviewer-0",
+        "settings-review-open-0",
+        "settings-review-pilot-0",
+    ];
     connections => Devices, seed_connections, [];
     diagnostics => Diagnostics, seed_diagnostics, [];
     dictation => Dictation, seed_nothing, [];
@@ -334,6 +342,40 @@ fn seed_inbox(view: &mut SettingsView, _: &mut Context<SettingsView>) {
         },
         true,
     )];
+}
+
+/// Two repos: one reviewing in its folder (with its reviewer), one with
+/// two clones to choose from.
+fn seed_code_review(view: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    use gespan_core::inbox::ProjectRepo;
+    let store = gespan_core::store::Store::open(std::path::Path::new(":memory:")).unwrap();
+    let store = std::sync::Arc::new(std::sync::Mutex::new(store));
+    let inbox = cx.new(|cx| {
+        let mut inbox = crate::inbox::Inbox::offline_with(store, "/work/app".into(), vec![], cx);
+        let repo = |name: &str, path: &str| ProjectRepo {
+            provider: "github".into(),
+            repo: name.into(),
+            project_path: path.into(),
+        };
+        inbox.seed_repos(
+            vec![
+                repo("acme/app", "/work/app"),
+                repo("acme/two", "/work/two-a"),
+                repo("acme/two", "/work/two-b"),
+            ],
+            cx,
+        );
+        inbox
+    });
+    view.ctx.inbox = Some(inbox);
+    view.ctx.code_reviews = vec![CodeReviewRow {
+        repo: "github:acme/app".into(),
+        id: "review-1".into(),
+        cwd: "/work/app".into(),
+        enabled: true,
+        learns: true,
+        reviewer: Some("reviewer-app".into()),
+    }];
 }
 
 fn seed_keybindings(view: &mut SettingsView, _: &mut Context<SettingsView>) {

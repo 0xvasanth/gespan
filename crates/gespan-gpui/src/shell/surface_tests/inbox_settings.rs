@@ -143,6 +143,12 @@ fn a_switch_flipped_before_automations_open_still_turns_review_on(cx: &mut TestA
     );
 }
 
+/// Settings › Git › Code review's row for the `ix`th repo.
+fn review_row(visual: &mut gpui::VisualTestContext, ix: usize) -> gpui::Bounds<gpui::Pixels> {
+    let selector: &'static str = format!("settings-review-row-{ix}").leak();
+    visual.debug_bounds(selector).expect("a row per repo")
+}
+
 #[gpui::test]
 fn code_review_is_turned_on_per_repo_in_one_folder(cx: &mut TestAppContext) {
     use gespan_core::inbox::ProjectRepo;
@@ -171,7 +177,11 @@ fn code_review_is_turned_on_per_repo_in_one_folder(cx: &mut TestAppContext) {
         .unwrap();
     visual.run_until_parked();
     visual.refresh().unwrap();
-    // Rows in repo order: app (one folder), two (two clones), web (none).
+    // Rows in repo order: app (one folder), two (two clones), web (none),
+    // as one table: each row in turn, no reviewer card before a review.
+    assert_eq!(review_row(visual, 1).top(), review_row(visual, 0).bottom());
+    assert_eq!(review_row(visual, 2).top(), review_row(visual, 1).bottom());
+    assert!(visual.debug_bounds("settings-reviewer-0").is_none());
     assert!(visual.debug_bounds("settings-review-0").is_some());
     assert!(
         visual.debug_bounds("settings-review-1").is_none(),
@@ -189,7 +199,13 @@ fn code_review_is_turned_on_per_repo_in_one_folder(cx: &mut TestAppContext) {
         reviews(window, visual),
         [("github:acme/app".to_string(), true, "/work/app".to_string())]
     );
-    assert!(visual.debug_bounds("settings-review-open-0").is_some());
+    // Its reviewer card, under the table, opens the review automation.
+    let card = visual
+        .debug_bounds("settings-reviewer-0")
+        .expect("a reviewer card");
+    assert!(card.top() > review_row(visual, 2).bottom());
+    let open = visual.debug_bounds("settings-review-open-0").unwrap();
+    assert!(card.contains(&open.center()));
     // Its reviewer Pilot is one click away, to see what it learned.
     assert!(
         visual.debug_bounds("settings-review-pilot-0").is_some(),
@@ -198,7 +214,12 @@ fn code_review_is_turned_on_per_repo_in_one_folder(cx: &mut TestAppContext) {
 
     // Picking a clone lets two be turned on, in the picked folder.
     click(visual, "settings-review-folder-1-1".into());
-    assert!(visual.debug_bounds("settings-review-1").is_some());
+    // Its switch sits in the same column as app's.
+    let switch = |visual: &mut gpui::VisualTestContext, s| visual.debug_bounds(s).unwrap().left();
+    assert_eq!(
+        switch(visual, "settings-review-0"),
+        switch(visual, "settings-review-1")
+    );
     click(visual, "settings-review-1".into());
     let made = reviews(window, visual);
     assert!(
@@ -418,4 +439,105 @@ fn the_picker_filters_by_chip_and_closes_on_escape(cx: &mut TestAppContext) {
     visual.run_until_parked();
     visual.refresh().unwrap();
     assert!(visual.debug_bounds("settings-services-picker").is_none());
+}
+
+#[gpui::test]
+fn the_reviewer_cards_open_buttons_reach_the_pilot_and_the_automation(cx: &mut TestAppContext) {
+    let (window, mut visual) = inbox_page(cx);
+    let visual = &mut visual;
+    window
+        .update(visual, |shell, _, cx| {
+            shell.inbox.as_ref().unwrap().update(cx, |inbox, cx| {
+                inbox.seed_repos(
+                    vec![gespan_core::inbox::ProjectRepo {
+                        provider: "github".into(),
+                        repo: "acme/app".into(),
+                        project_path: "/work/app".into(),
+                    }],
+                    cx,
+                )
+            });
+            shell.sync_settings(cx);
+        })
+        .unwrap();
+    visual.run_until_parked();
+    click(visual, "settings-review-0".into());
+    let state = |window: WindowHandle<Shell>, visual: &mut VisualTestContext| {
+        window
+            .update(visual, |shell, _, cx| {
+                let pilots = shell.pilot_manager().read(cx);
+                let reviewer = pilots
+                    .roster
+                    .pilots
+                    .iter()
+                    .find_map(|p| p.reviewed_repo().is_some().then(|| p.id.clone()));
+                (
+                    shell.settings.is_some(),
+                    shell.automations.is_some(),
+                    pilots.active.clone(),
+                    reviewer,
+                )
+            })
+            .unwrap()
+    };
+    let (_, automations, _, reviewer) = state(window, visual);
+    assert!(!automations, "the Automations page isn't open yet");
+    // The Pilot row's Open shows the reviewer Pilot, not Automations.
+    click(visual, "settings-review-pilot-0".into());
+    let (settings, automations, active, _) = state(window, visual);
+    assert!(!settings && !automations);
+    assert_eq!(active, reviewer, "the reviewer Pilot is shown");
+    // Back in Settings, the automation row's Open shows Automations.
+    window
+        .update(visual, |shell, w, cx| {
+            shell.open_settings(Section::Inbox, w, cx)
+        })
+        .unwrap();
+    visual.run_until_parked();
+    click(visual, "settings-review-open-0".into());
+    let (settings, automations, _, _) = state(window, visual);
+    assert!(!settings && automations, "Automations is shown");
+}
+
+#[gpui::test]
+fn a_narrow_code_review_table_stacks_each_row_and_still_turns_on(cx: &mut TestAppContext) {
+    let (window, mut visual) = inbox_page(cx);
+    let visual = &mut visual;
+    window
+        .update(visual, |shell, _, cx| {
+            shell.inbox.as_ref().unwrap().update(cx, |inbox, cx| {
+                inbox.seed_repos(
+                    vec![gespan_core::inbox::ProjectRepo {
+                        provider: "github".into(),
+                        repo: "acme/app".into(),
+                        project_path: "/work/app".into(),
+                    }],
+                    cx,
+                )
+            });
+            shell.sync_settings(cx);
+        })
+        .unwrap();
+    visual.run_until_parked();
+    visual.refresh().unwrap();
+    let wide = review_row(visual, 0);
+    assert!(visual.debug_bounds("settings-review-head").is_some());
+    // A pane too narrow for the columns: no header, and the repo, folder
+    // and status stack, so the row grows instead of cutting names short.
+    visual.simulate_resize(gpui::size(px(600.), px(2200.)));
+    visual.run_until_parked();
+    visual.refresh().unwrap();
+    visual.run_until_parked();
+    visual.refresh().unwrap();
+    assert!(visual.debug_bounds("settings-review-head").is_none());
+    let narrow = review_row(visual, 0);
+    assert!(narrow.size.height > wide.size.height, "{wide:?} {narrow:?}");
+    // The switch still sits in the row and turns the review on.
+    let switch = visual.debug_bounds("settings-review-0").unwrap();
+    assert!(narrow.contains(&switch.center()));
+    click(visual, "settings-review-0".into());
+    assert_eq!(
+        reviews(window, visual),
+        [("github:acme/app".to_string(), true, "/work/app".to_string())]
+    );
 }

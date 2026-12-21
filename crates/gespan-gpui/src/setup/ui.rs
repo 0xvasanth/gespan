@@ -153,11 +153,24 @@ pub(crate) fn header(lead: impl IntoElement, skip: Option<Stateful<Div>>) -> Div
 }
 
 /// How many numbered cards setup has; Welcome is not one.
-const STEPS: usize = 4;
+pub(super) const STEPS: usize = 4;
 
 /// "Step N of 4".
 pub(crate) fn step_label(step: usize) -> String {
     format!("Step {step} of {STEPS}")
+}
+
+/// The welcome card's note: how many steps follow, in words.
+pub(super) fn welcome_note() -> String {
+    let count = match STEPS {
+        1 => "One short step",
+        2 => "Two short steps",
+        3 => "Three short steps",
+        4 => "Four short steps",
+        5 => "Five short steps",
+        _ => "A few short steps",
+    };
+    format!("{count}. Change any of it later in Settings.")
 }
 
 /// "Step N of 4" and four 26×3 bars, the first `step` in the accent.

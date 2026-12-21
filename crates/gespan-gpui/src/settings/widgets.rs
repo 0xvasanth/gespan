@@ -1,6 +1,6 @@
 //! The Settings building blocks: PageHeader, Group, Row, Toggle,
 //! Segmented, Slider, Select and SecondaryButton, at their Tailwind metrics.
-use super::{SettingsView, SliderKind};
+use super::{SettingsView, SliderKind, quiet};
 use crate::{
     popover::{Align, Anchor, AnchorSlot, Side, popover},
     theme::*,
@@ -49,28 +49,9 @@ pub(super) fn page_header(title: &'static str, description: &'static str) -> Div
         )
 }
 
-/// The glass PageHeader: a larger title over one muted line.
+/// The quiet PageHeader (`.sa-h`): a 22px title over one muted line.
 pub(super) fn glass_page_header(title: &'static str, description: &'static str) -> Div {
-    div()
-        .debug_selector(|| "settings-page-header".into())
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .child(
-            div()
-                .text_size(px(26.))
-                .line_height(px(30.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(content(1.))
-                .child(title),
-        )
-        .child(
-            div()
-                .text_size(px(13.))
-                .line_height(px(20.))
-                .text_color(content(0.62))
-                .child(description),
-        )
+    quiet::title(title, description).debug_selector(|| "settings-page-header".into())
 }
 
 /// The hue track: the colour wheel unrolled, so each position shows the hue
@@ -433,9 +414,10 @@ impl SettingsView {
             .into_any_element()
     }
 
-    /// The glass Group: a title over a glass card whose rows part on
-    /// hairlines. The page's column spaces groups apart.
-    /// `toolbar` sits between the title and the card: a search, a filter.
+    /// The quiet Group (`.sa-one`): one card whose 44px header holds the
+    /// title, its line and any action; the rows part on inset hairlines.
+    /// `toolbar` (a search, a filter) sits in the card under the header. A
+    /// group with no rows is only the header, with its cards after it.
     pub(super) fn glass_group(
         &self,
         id: Option<&'static str>,
@@ -446,56 +428,57 @@ impl SettingsView {
         children: Vec<AnyElement>,
     ) -> AnyElement {
         let flash = self.flashing(id);
+        let head = div()
+            .min_h(px(quiet::HEAD_HEIGHT))
+            .px(px(16.))
+            .pt(px(12.))
+            .pb(px(4.))
+            .flex()
+            .items_start()
+            .gap(px(12.))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(content(0.64))
+                            .child(title),
+                    )
+                    .when_some(description, |d, text| {
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .line_height(px(18.))
+                                .text_color(quiet::muted())
+                                .child(text),
+                        )
+                    }),
+            )
+            .children(action.map(|action| div().flex_shrink_0().child(action)));
+        let header_only = children.is_empty();
+        // One inset in or out of a card: a toolbar keeps its place.
+        let toolbar = toolbar.map(|bar| div().px(px(16.)).pb(px(8.)).child(bar));
         div()
             .relative()
             .flex()
             .flex_col()
-            .gap(px(8.))
             .when_some(id, |d, id| d.child(self.reveal_probe(id)))
-            .child(
-                div()
-                    .flex()
-                    .items_end()
-                    .gap(px(12.))
-                    .px(px(4.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .line_height(px(16.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(content(1.))
-                                    .child(title),
-                            )
-                            .when_some(description, |d, text| {
-                                d.child(
-                                    div()
-                                        .mt(px(2.))
-                                        .text_size(px(12.))
-                                        .line_height(px(18.))
-                                        .text_color(content(0.62))
-                                        .child(text),
-                                )
-                            }),
+            .map(|d| {
+                if header_only {
+                    d.child(head).children(toolbar)
+                } else {
+                    d.child(
+                        quiet::card()
+                            .when(flash, |d| d.shadow(quiet::ring(accent(0.6))))
+                            .child(head)
+                            .children(toolbar)
+                            .children(children),
                     )
-                    .when_some(action, |d, action| {
-                        d.child(div().flex_shrink_0().child(action))
-                    }),
-            )
-            .children(toolbar)
-            // A group can be only a header, with its cards after it.
-            .when(!children.is_empty(), |d| {
-                d.child(
-                    crate::glass::card()
-                        .overflow_hidden()
-                        .flex()
-                        .flex_col()
-                        .when(flash, |d| d.border_color(accent(0.6)))
-                        .children(children),
-                )
+                }
             })
             .into_any_element()
     }
@@ -522,7 +505,7 @@ impl SettingsView {
             .mt(px(if glass { 2. } else { 4. }))
             .text_size(px(12.))
             .line_height(px(if glass { 18. } else { RELAXED_12 }))
-            .text_color(content(if glass { 0.62 } else { 0.45 }))
+            .text_color(if glass { quiet::muted() } else { content(0.45) })
             .child(self.text.text(text))
             .into_any_element()
     }
@@ -540,8 +523,7 @@ impl SettingsView {
     ) -> AnyElement {
         let flash = self.flashing(id);
         let glass = self.glass();
-        let narrow =
-            self.scroll.bounds().size.width > px(0.) && self.scroll.bounds().size.width < px(560.);
+        let narrow = self.narrow();
         let toggle_only = id.is_some_and(|id| {
             matches!(
                 id,
@@ -588,20 +570,21 @@ impl SettingsView {
             .map(|d| {
                 if stacked {
                     d.flex_col().gap_3()
-                } else if glass {
-                    d.gap(px(20.))
                 } else {
                     d.gap_6()
                 }
             })
             .px_4()
-            .py(px(14.))
-            .when(!first, |d| {
-                d.border_t_1().border_color(if glass {
-                    crate::glass::hairline()
+            .map(|d| {
+                // A quiet row stands at least 56px and parts on an inset hairline.
+                if glass {
+                    d.min_h(px(quiet::ROW_MIN_HEIGHT))
+                        .py(px(12.))
+                        .when(!first, |d| d.child(quiet::hairline()))
                 } else {
-                    content(0.05)
-                })
+                    d.py(px(14.))
+                        .when(!first, |d| d.border_t_1().border_color(content(0.05)))
+                }
             })
             .when(flash, |d| d.bg(accent(0.1)))
             .when_some(id, |d, id| d.child(self.reveal_probe(id)))
@@ -612,7 +595,7 @@ impl SettingsView {
                     .child(
                         div()
                             .text_size(px(13.))
-                            .line_height(px(if glass { 16. } else { 19.5 }))
+                            .line_height(px(if glass { 18. } else { 19.5 }))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(content(1.))
                             .child(label),
@@ -658,7 +641,15 @@ impl SettingsView {
             .into_any_element()
     }
 
-    /// Toggle: a 36×20 switch with a 16px knob.
+    /// The page is drawn under 560px wide: rows stack their controls under
+    /// their label.
+    pub(super) fn narrow(&self) -> bool {
+        let width = self.scroll.bounds().size.width;
+        width > px(0.) && width < px(560.)
+    }
+
+    /// Toggle: the quiet 30×18 switch, or the plain 36×20 one with a
+    /// 16px knob.
     pub(super) fn toggle(
         &self,
         id: &'static str,
@@ -668,54 +659,38 @@ impl SettingsView {
         cx: &mut Context<Self>,
         change: impl Fn(&mut Self, bool, &mut Context<Self>) + 'static,
     ) -> AnyElement {
-        div()
-            .id(SharedString::from(format!("toggle-{id}")))
-            .debug_selector(move || format!("settings-toggle-{id}"))
-            .role(Role::Switch)
-            .aria_label(label.into())
-            .aria_toggled(if on {
-                gpui::Toggled::True
-            } else {
-                gpui::Toggled::False
-            })
-            .relative()
-            .flex_shrink_0()
-            .rounded_full()
-            .when(disabled, |d| d.opacity(0.4))
-            .map(|d| {
-                if self.glass() {
-                    // 30×18 with a 14px knob that casts a small shadow.
-                    d.h(px(18.))
-                        .w(px(30.))
-                        .bg(if on { accent_color() } else { content(0.16) })
-                        .child(
-                            div()
-                                .absolute()
-                                .top(px(2.))
-                                .left(px(if on { 14. } else { 2. }))
-                                .size(px(14.))
-                                .rounded_full()
-                                .bg(rgb(0xffffff))
-                                .shadow(vec![
-                                    gpui::BoxShadow::new(px(0.), px(1.), black(0.4))
-                                        .blur_radius(px(3.)),
-                                ]),
-                        )
+        let id_key = SharedString::from(format!("toggle-{id}"));
+        let switch = if self.glass() {
+            quiet::switch(id_key, label, on)
+        } else {
+            div()
+                .id(id_key)
+                .role(Role::Switch)
+                .aria_label(label.into())
+                .aria_toggled(if on {
+                    gpui::Toggled::True
                 } else {
-                    d.h(px(20.))
-                        .w(px(36.))
-                        .bg(if on { accent_color() } else { content(0.2) })
-                        .child(
-                            div()
-                                .absolute()
-                                .top(px(2.))
-                                .left(px(if on { 18. } else { 2. }))
-                                .size(px(16.))
-                                .rounded_full()
-                                .bg(rgb(0xffffff)),
-                        )
-                }
-            })
+                    gpui::Toggled::False
+                })
+                .relative()
+                .flex_shrink_0()
+                .rounded_full()
+                .h(px(20.))
+                .w(px(36.))
+                .bg(if on { accent_color() } else { content(0.2) })
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(2.))
+                        .left(px(if on { 18. } else { 2. }))
+                        .size(px(16.))
+                        .rounded_full()
+                        .bg(rgb(0xffffff)),
+                )
+        };
+        switch
+            .debug_selector(move || format!("settings-toggle-{id}"))
+            .when(disabled, |d| d.opacity(0.4))
             .when(!disabled, |d| {
                 d.cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| change(this, !on, cx)))
@@ -734,24 +709,14 @@ impl SettingsView {
         change: impl Fn(&mut Self, &'static str, &mut Context<Self>) + Clone + 'static,
     ) -> AnyElement {
         if self.glass() {
-            return crate::glass::segmented()
-                .id(SharedString::from(format!("segmented-{id}")))
+            return quiet::segmented(SharedString::from(format!("segmented-{id}")), label)
                 .debug_selector(move || format!("settings-segmented-{id}"))
-                .role(Role::RadioGroup)
-                .aria_label(label)
                 .children(options.iter().map(|&(option, text)| {
-                    let selected = value == option;
                     let change = change.clone();
-                    crate::glass::segment(
-                        SharedString::from(format!("segmented-{id}-{option}")),
-                        text.to_owned(),
-                        selected,
-                    )
-                    .debug_selector(move || format!("settings-{id}-{option}"))
-                    .role(Role::RadioButton)
-                    .aria_label(text.to_owned())
-                    .aria_selected(selected)
-                    .on_click(cx.listener(move |this, _, _, cx| change(this, option, cx)))
+                    let option_id = SharedString::from(format!("segmented-{id}-{option}"));
+                    quiet::option(option_id, text.to_owned(), value == option)
+                        .debug_selector(move || format!("settings-{id}-{option}"))
+                        .on_click(cx.listener(move |this, _, _, cx| change(this, option, cx)))
                 }))
                 .into_any_element();
         }
@@ -1069,11 +1034,13 @@ impl SettingsView {
                     .border_1()
                     .map(|d| {
                         if self.glass() {
-                            d.h(px(30.))
-                                .px(px(10.))
+                            // `.sa-pick`: 28px on a faint wash with a hairline ring.
+                            d.h(px(quiet::CONTROL_HEIGHT))
+                                .pl(px(10.))
+                                .pr(px(8.))
                                 .rounded(px(8.))
-                                .border_color(crate::glass::edge())
-                                .bg(crate::glass::fill_strong())
+                                .border_color(content(0.06))
+                                .bg(content(0.05))
                         } else {
                             d.rounded_md()
                                 .border_color(content(0.1))
