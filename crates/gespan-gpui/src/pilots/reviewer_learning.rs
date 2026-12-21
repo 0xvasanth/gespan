@@ -731,6 +731,9 @@ mod tests {
             })
         });
         cx.run_until_parked();
+        // A review started during the run reads the topic from before it.
+        let running = cx.update(|cx| s.manager.read(cx).vetted_rules(REPO));
+        assert!(running.is_some(), "a live run's lines aren't vetted yet");
         // As if automations weren't open yet: the run ends, the Shell parks it.
         let busy = cx.update(|cx| {
             s.manager.update(cx, |m, cx| {
@@ -738,18 +741,49 @@ mod tests {
                     run.started = 0;
                 }
                 m.check_learning_timeouts(cx);
-                m.park_learning(REPO, 0);
                 m.reviewer_busy(REPO)
             })
         });
         assert!(busy, "fail closed: busy while unsettled");
+        let Some(ReviewerChange::Learned {
+            before, learned, ..
+        }) = seen.borrow().last().cloned()
+        else {
+            panic!("the ended run asked to be settled");
+        };
+        let vetted = cx.update(|cx| s.manager.read(cx).vetted_rules(REPO));
+        assert_eq!(
+            vetted.as_deref(),
+            Some(before.as_str()),
+            "reviews read what was vetted"
+        );
+        assert_eq!(running, vetted, "the same text, running or pending");
+        // Not asked again until the Shell parks it.
         let asked = seen.borrow().len();
         cx.update(|cx| s.manager.update(cx, |m, cx| m.resettle_parked(cx)));
+        assert_eq!(seen.borrow().len(), asked);
+        cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                m.park_learning(REPO, before, learned, 0);
+                m.resettle_parked(cx);
+                // Asked once: the retry is cleared until it fails again.
+                m.resettle_parked(cx);
+            })
+        });
         assert_eq!(seen.borrow().len(), asked + 1, "asked to settle again");
         assert!(matches!(
             seen.borrow().last(),
             Some(ReviewerChange::Learned { repo, .. }) if repo == REPO
         ));
+        // Settled: nothing pending is left behind.
+        let (busy, vetted) = cx.update(|cx| {
+            s.manager.update(cx, |m, cx| {
+                m.learning_settled(REPO, cx);
+                (m.reviewer_busy(REPO), m.vetted_rules(REPO))
+            })
+        });
+        assert!(!busy);
+        assert_eq!(vetted, None);
     }
 
     #[gpui::test]

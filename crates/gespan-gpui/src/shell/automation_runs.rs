@@ -607,7 +607,7 @@ impl Shell {
                 .clone()
                 .unwrap_or_else(|| automation.prompt.clone());
             let prompt = match &reviewer {
-                Some((root, id)) => with_review_rules(prompt, root, id),
+                Some(reviewer) => super::code_review::with_review_rules(prompt, reviewer),
                 None => prompt,
             };
             let prompt = match settings.review.as_ref() {
@@ -782,12 +782,13 @@ impl Shell {
         &mut self,
         automation: &automations::Automation,
         cx: &mut Context<Self>,
-    ) -> Option<(std::path::PathBuf, String)> {
+    ) -> Option<super::code_review::Reviewer> {
         let repo = automations::system::reviewed_repo(automation)?;
         let pilots = self.pilots.clone()?;
         pilots.update(cx, |pilots, cx| {
             pilots.ensure_reviewer(repo, &automation.cwd, cx);
-            pilots.reviewer_files(repo)
+            let (root, id) = pilots.reviewer_files(repo)?;
+            Some((root, id, pilots.vetted_rules(repo)))
         })
     }
 
@@ -1188,20 +1189,6 @@ fn launch_access(
     } else {
         gespan_core::agent::AccessMode::from_id(&automation.runtime_mode)
     }
-}
-
-/// `prompt` with the reviewer's learned rules after it. Rules that can't be
-/// read leave the review to run without them.
-fn with_review_rules(prompt: String, root: &std::path::Path, pilot_id: &str) -> String {
-    use gespan_core::pilot::{code_review, memory};
-    let rules = memory::read(root, pilot_id, Some(code_review::REVIEW_TOPIC))
-        .map_err(|error| tracing::warn!(%error, "a reviewer's rules could not be read"))
-        .ok()
-        .and_then(|file| file.text);
-    format!(
-        "{prompt}\n\n{}",
-        code_review::review_rules(rules.as_deref())
-    )
 }
 
 /// The prompt a review run is given: any prefetched pull request first, the

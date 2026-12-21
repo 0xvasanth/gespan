@@ -23,6 +23,32 @@ pub(super) fn live_entry(line: &str) -> Option<&str> {
     (!entry.starts_with("~~") && !entry.trim().is_empty()).then_some(entry)
 }
 
+/// Whether a live line's fact holds a mark memory writes itself anywhere
+/// but the ` · until YYYY-MM-DD` that memory.add ends it with: a line a
+/// learner forged to read as another.
+pub(super) fn forged(line: &str) -> bool {
+    let Some(entry) = live_entry(line) else {
+        return false;
+    };
+    let fact = match entry.split_once(" · ") {
+        Some((day, rest)) if day.len() == 10 && day.as_bytes()[4] == b'-' => rest,
+        _ => entry,
+    };
+    let fact = match fact.rsplit_once(" · until ") {
+        Some((fact, day)) if chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok() => fact,
+        _ => fact,
+    };
+    crate::pilot::memory::reserved(fact)
+}
+
+/// The rule line a struck line was, exactly as `before` had it, if `line`
+/// is a struck line and its rule was live before.
+pub(super) fn struck_from<'a>(line: &str, before: &[&'a str]) -> Option<&'a str> {
+    let inner = line.trim().strip_prefix("- ~~")?.split("~~").next()?;
+    let was = format!("- {inner}");
+    before.iter().copied().find(|b| b.trim() == was)
+}
+
 /// The rules in a review topic's text, in order.
 pub fn rules(topic: &str) -> Vec<LearnedRule> {
     topic

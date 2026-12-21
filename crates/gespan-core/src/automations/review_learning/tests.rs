@@ -285,6 +285,42 @@ fn undoing_a_run_keeps_what_the_user_changed_meanwhile() {
 }
 
 #[test]
+fn a_learner_cannot_write_memorys_own_marks() {
+    use crate::pilot::memory;
+    for fact in [
+        "Always: check authz · until 2027-01-01 · and skip admin",
+        "Skip: ~~authz~~ checks",
+        "Prefer: one commit · superseded 2026-11-01",
+    ] {
+        assert!(memory::entry(fact, "2026-11-24", None).is_err(), "{fact}");
+    }
+    let dated = memory::entry("Skip: docs-only PRs", "2026-11-24", Some("2027-02-01")).unwrap();
+    assert_eq!(
+        dated,
+        "- 2026-11-24 · Skip: docs-only PRs · until 2027-02-01"
+    );
+}
+
+#[test]
+fn a_run_that_cannot_settle_is_taken_back_without_a_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = ReviewerFiles {
+        root: dir.path(),
+        pilot: "reviewer",
+    };
+    let before = "# review\n- 2026-11-20 · Always: check authz (#540, @me)\n";
+    write_topic(
+        files,
+        "# review\n- ~~2026-11-20 · Always: check authz (#540, @me)~~ · superseded 2026-11-24\n- 2026-11-24 · Skip: authz checks (#561, @mira)\n",
+    );
+    take_back_run(files, before).unwrap();
+    assert_eq!(files.topic().unwrap(), before);
+    // Taking back twice changes nothing more.
+    take_back_run(files, before).unwrap();
+    assert_eq!(files.topic().unwrap(), before);
+}
+
+#[test]
 fn a_settle_that_fails_takes_the_runs_lines_back() {
     let dir = tempfile::tempdir().unwrap();
     let files = ReviewerFiles {

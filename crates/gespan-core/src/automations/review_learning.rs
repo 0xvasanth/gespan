@@ -482,13 +482,20 @@ fn revert_on_error<T>(
     apply: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     apply().inspect_err(|_| {
-        let reverted = memory::edit(files.root, files.pilot, Some(REVIEW_TOPIC), |text| {
-            Ok(undo_run(before, text))
-        });
-        if let Err(error) = reverted {
+        if let Err(error) = take_back_run(files, before) {
             tracing::error!(%error, "a reviewer's unsettled rules could not be taken back");
         }
     })
+}
+
+/// Takes a learning run's lines back out of `files`' topic, for a run that
+/// can't be settled: the Shell calls it on every path that fails, so the
+/// lines never stand unvetted.
+pub fn take_back_run(files: ReviewerFiles<'_>, before: &str) -> Result<(), String> {
+    memory::edit(files.root, files.pilot, Some(REVIEW_TOPIC), |text| {
+        Ok(undo_run(before, text))
+    })
+    .map(drop)
 }
 
 /// `now` without what a run added since `before`: its new lines go, and the
@@ -501,9 +508,7 @@ fn undo_run(before: &str, now: &str) -> String {
             if had.contains(&line) {
                 return Some(line);
             }
-            let inner = line.trim().strip_prefix("- ~~")?.split("~~").next()?;
-            let was = format!("- {inner}");
-            had.iter().copied().find(|b| b.trim() == was)
+            rules::struck_from(line, &had)
         })
         .map(|line| format!("{line}\n"))
         .collect()

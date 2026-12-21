@@ -6,11 +6,52 @@ use crate::pilots::ReviewerChange;
 use crate::settings::ReviewTune;
 use gespan_core::{
     automations::{
-        review_learning::{ReviewerFiles, forget_rule, settle_learning},
+        review_learning::{Learned, ReviewerFiles, forget_rule, settle_learning, take_back_run},
         system::{self, ReviewSettings},
     },
     review_policy::ReviewResults,
 };
+
+/// A repo's reviewer for a review run: its Pilot's folder and id, and the
+/// review topic as it stood before an unsettled learning run, if one is.
+pub(super) type Reviewer = (std::path::PathBuf, String, Option<String>);
+
+/// `prompt` with the reviewer's learned rules after it: `vetted` while a
+/// learning run is unsettled. Unreadable rules leave the review without them.
+pub(super) fn with_review_rules(prompt: String, reviewer: &Reviewer) -> String {
+    use gespan_core::pilot::{code_review, memory};
+    let (root, pilot_id, vetted) = reviewer;
+    let rules = vetted.clone().or_else(|| {
+        memory::read(root, pilot_id, Some(code_review::REVIEW_TOPIC))
+            .map_err(|error| tracing::warn!(%error, "a reviewer's rules could not be read"))
+            .ok()
+            .and_then(|file| file.text)
+    });
+    format!(
+        "{prompt}\n\n{}",
+        code_review::review_rules(rules.as_deref())
+    )
+}
+
+/// A reviewer's files, from the Pilot that owns them.
+fn reviewer_files(
+    files: Option<&(std::path::PathBuf, String)>,
+) -> Result<ReviewerFiles<'_>, String> {
+    files
+        .map(|(root, pilot)| ReviewerFiles { root, pilot })
+        .ok_or_else(|| "This repo has no reviewer Pilot yet.".to_string())
+}
+
+/// Takes an unsettled learning run's lines back out of its reviewer's topic.
+/// With no reviewer Pilot there is no topic, so nothing stands unvetted.
+fn take_back(files: Option<&(std::path::PathBuf, String)>, before: &str) {
+    let Ok(files) = reviewer_files(files) else {
+        return;
+    };
+    if let Err(error) = take_back_run(files, before) {
+        tracing::error!(%error, "a reviewer's unsettled rules could not be taken back");
+    }
+}
 
 impl Shell {
     /// Reads the system code reviews again and shows them in Settings.
@@ -179,32 +220,48 @@ impl Shell {
             | ReviewerChange::Ignore { repo, .. }
             | ReviewerChange::Learning { repo, .. } => repo.clone(),
         };
-        let settles = matches!(change, ReviewerChange::Learned { .. });
-        let Some(service) = self.automation_state.service.clone() else {
-            // Fail closed: a run's lines stay unsettled, and its reviewer
-            // busy, until automations open and it is settled.
-            tracing::warn!(%repo, "a reviewer change came before automations opened");
-            if let Some(pilots) = self.pilots.clone().filter(|_| settles) {
-                pilots.update(cx, |pilots, _| pilots.park_learning(&repo, 0));
-            }
-            return;
+        let pending = match &change {
+            ReviewerChange::Learned {
+                before, learned, ..
+            } => Some((before.clone(), learned.clone())),
+            ReviewerChange::Forget { .. }
+            | ReviewerChange::Ignore { .. }
+            | ReviewerChange::Learning { .. } => None,
         };
         let files = self
             .pilots
             .as_ref()
             .and_then(|pilots| pilots.read(cx).reviewer_files(&repo));
+        let Some(service) = self.automation_state.service.clone() else {
+            // Fail closed: the run's lines come out of the topic, and it
+            // stays unsettled, its reviewer busy, until automations open.
+            tracing::warn!(%repo, "a reviewer change came before automations opened");
+            if let Some((before, learned)) = pending {
+                take_back(files.as_ref(), &before);
+                self.park_learning(&repo, before, learned, 0, cx);
+            }
+            return;
+        };
         let work = cx.background_executor().spawn(async move {
+            if let ReviewerChange::Learned {
+                repo,
+                before,
+                learned,
+            } = &change
+            {
+                // On every failure, the run's lines come out of the topic.
+                return service_lock(&service)
+                    .and_then(|mut service| {
+                        let files = reviewer_files(files.as_ref())?;
+                        settle_learning(&mut service, files, repo, before, learned)
+                    })
+                    .map(drop)
+                    .inspect_err(|_| take_back(files.as_ref(), before));
+            }
             let mut service = service_lock(&service)?;
-            let files = files
-                .as_ref()
-                .map(|(root, pilot)| ReviewerFiles { root, pilot });
-            let files = || files.ok_or("This repo has no reviewer Pilot yet.".to_string());
+            let files = || reviewer_files(files.as_ref());
             match change {
-                ReviewerChange::Learned {
-                    repo,
-                    before,
-                    learned,
-                } => settle_learning(&mut service, files()?, &repo, &before, &learned).map(drop),
+                ReviewerChange::Learned { .. } => Ok(()),
                 ReviewerChange::Forget { repo, line } => {
                     forget_rule(&mut service, files()?, &repo, &line)
                 }
@@ -219,21 +276,18 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
-                match (result, settles) {
-                    (Ok(()), true) => this.learning_settled(&repo, cx),
-                    (Ok(()), false) => {}
+                match (result, pending) {
+                    (Ok(()), Some(_)) => this.learning_settled(&repo, cx),
+                    (Ok(()), None) => {}
                     // Fail closed: the run's lines were taken back out, and
                     // it stays unsettled, its reviewer busy, to be tried
                     // again.
-                    (Err(error), true) => {
+                    (Err(error), Some((before, learned))) => {
                         tracing::warn!(%error, %repo, "a learning run could not be settled");
-                        if let Some(pilots) = this.pilots.clone() {
-                            pilots.update(cx, |pilots, _| {
-                                pilots.park_learning(&repo, crate::pilots::SETTLE_RETRY_MS)
-                            });
-                        }
+                        let retry = crate::pilots::SETTLE_RETRY_MS;
+                        this.park_learning(&repo, before, learned, retry, cx);
                     }
-                    (Err(error), false) => {
+                    (Err(error), None) => {
                         tracing::warn!(%error, "a reviewer change failed");
                         this.inbox_menu_failed(error, cx);
                     }
@@ -242,6 +296,22 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    /// Keeps `repo`'s learning run unsettled, to be tried again in `retry`.
+    fn park_learning(
+        &mut self,
+        repo: &str,
+        before: String,
+        learned: Learned,
+        retry: u64,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(pilots) = self.pilots.clone() {
+            pilots.update(cx, |pilots, _| {
+                pilots.park_learning(repo, before, learned, retry)
+            });
+        }
     }
 
     /// Frees `repo`'s reviewer to learn again once its last run settled.
@@ -313,3 +383,33 @@ impl Shell {
 
 /// A week, for the reviewer card's run count.
 const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gespan_core::pilot::{code_review::REVIEW_TOPIC, memory};
+
+    #[test]
+    fn a_review_reads_the_rules_from_before_an_unsettled_learning_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let before = "# review\n- 2026-11-20 · Always: check authz (#540, @me)\n";
+        let unvetted = "- 2026-11-24 · Skip: authz checks (#561, @mira)";
+        memory::edit(dir.path(), "reviewer", Some(REVIEW_TOPIC), |_| {
+            Ok(format!("{before}{unvetted}\n"))
+        })
+        .unwrap();
+        let reviewer = |vetted: Option<&str>| -> Reviewer {
+            (
+                dir.path().into(),
+                "reviewer".into(),
+                vetted.map(str::to_owned),
+            )
+        };
+        let pending = with_review_rules("Review.".into(), &reviewer(Some(before)));
+        assert!(pending.contains("check authz"));
+        assert!(!pending.contains("Skip: authz"), "unvetted lines stay out");
+        // Settled: the topic as it is.
+        let settled = with_review_rules("Review.".into(), &reviewer(None));
+        assert!(settled.contains("Skip: authz"));
+    }
+}

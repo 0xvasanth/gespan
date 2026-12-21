@@ -251,10 +251,14 @@ impl Pilots {
     /// reviewer stays busy until it says so ([`Self::learning_settled`]).
     fn end_learning(&mut self, session: i64, run: LearningRun, cx: &mut Context<Self>) {
         self.learn_queue.ended.insert(session);
-        self.learn_queue.settling.insert(run.repo.clone());
-        self.learn_queue
-            .unsettled
-            .insert(run.repo.clone(), (run.before.clone(), run.learned.clone()));
+        self.learn_queue.settles.insert(
+            run.repo.clone(),
+            PendingSettle {
+                before: run.before.clone(),
+                learned: run.learned.clone(),
+                retry_at: None,
+            },
+        );
         cx.emit(super::ReviewerChange::Learned {
             repo: run.repo,
             before: run.before,
@@ -267,36 +271,42 @@ impl Pilots {
     /// again.
     /// `retry` is how long to wait first: none when automations weren't
     /// open, [`SETTLE_RETRY_MS`] after a settle that failed.
-    pub(crate) fn park_learning(&mut self, repo: &str, retry: u64) {
-        let at = now_ms().saturating_add(retry);
-        self.learn_queue.parked.insert(repo.to_owned(), at);
+    pub(crate) fn park_learning(
+        &mut self,
+        repo: &str,
+        before: String,
+        learned: Learned,
+        retry: u64,
+    ) {
+        let pending = PendingSettle {
+            before,
+            learned,
+            retry_at: Some(now_ms().saturating_add(retry)),
+        };
+        self.learn_queue.settles.insert(repo.to_owned(), pending);
     }
     /// Asks the Shell again to settle each run it parked whose wait is up.
     pub(crate) fn resettle_parked(&mut self, cx: &mut Context<Self>) {
         let now = now_ms();
-        let due: Vec<String> = self
-            .learn_queue
-            .parked
-            .iter()
-            .filter(|(_, at)| **at <= now)
-            .map(|(repo, _)| repo.clone())
-            .collect();
-        for repo in due {
-            self.learn_queue.parked.remove(&repo);
-            if let Some((before, learned)) = self.learn_queue.unsettled.get(&repo).cloned() {
-                cx.emit(super::ReviewerChange::Learned {
-                    repo,
-                    before,
-                    learned,
+        let mut due = Vec::new();
+        for (repo, pending) in &mut self.learn_queue.settles {
+            if pending.retry_at.is_some_and(|at| at <= now) {
+                pending.retry_at = None;
+                due.push(super::ReviewerChange::Learned {
+                    repo: repo.clone(),
+                    before: pending.before.clone(),
+                    learned: pending.learned.clone(),
                 });
             }
+        }
+        for change in due {
+            cx.emit(change);
         }
     }
     /// The Shell settled (or failed to settle) `repo`'s last learning run:
     /// the lessons held meanwhile start.
     pub(crate) fn learning_settled(&mut self, repo: &str, cx: &mut Context<Self>) {
-        self.learn_queue.settling.remove(repo);
-        self.learn_queue.unsettled.remove(repo);
+        self.learn_queue.settles.remove(repo);
         self.start_held(repo, cx);
     }
     /// Starts what was held for `repo`, if its reviewer is free: the first
@@ -309,13 +319,20 @@ impl Pilots {
             self.learn(lesson, cx);
         }
     }
+    /// The review topic as it was before `repo`'s unsettled learning run,
+    /// while there is one: what a review should read, since the run's own
+    /// lines aren't vetted yet.
+    pub(crate) fn vetted_rules(&self, repo: &str) -> Option<String> {
+        let pending = self.learn_queue.settles.get(repo).map(|p| &p.before);
+        let running = self.learning.values().find(|run| run.repo == repo);
+        pending.or(running.map(|run| &run.before)).cloned()
+    }
     /// Whether `repo`'s reviewer is learning: a run starting, going, or
     /// waiting to be settled.
     pub(crate) fn reviewer_busy(&self, repo: &str) -> bool {
         let keys = format!("{repo}#");
         self.learning.values().any(|run| run.repo == repo)
-            || self.learn_queue.settling.contains(repo)
-            || self.learn_queue.parked.contains_key(repo)
+            || self.learn_queue.settles.contains_key(repo)
             || self
                 .learn_queue
                 .pending
@@ -324,8 +341,13 @@ impl Pilots {
     }
     /// Learning runs still going after a habit's time box are stopped.
     pub(super) fn check_learning_timeouts(&mut self, cx: &mut Context<Self>) {
-        // Runs whose settle failed are tried again on the same clock.
+        // Runs whose settle failed are tried again on the same clock, and
+        // lessons held behind a topic that couldn't be read start again.
         self.resettle_parked(cx);
+        let held: Vec<String> = self.learn_queue.held.keys().cloned().collect();
+        for repo in held {
+            self.start_held(&repo, cx);
+        }
         let now = now_ms();
         let late: Vec<i64> = self
             .learning
@@ -357,16 +379,21 @@ pub(super) struct LearnQueue {
     /// Lessons that came while their reviewer was learning, by repo. The
     /// inbox reads a comment once, so a lesson dropped here would be lost.
     pub(super) held: HashMap<String, Vec<Lesson>>,
-    /// Repos whose last learning run the Shell has yet to settle.
-    pub(super) settling: HashSet<String>,
-    /// What each of those runs needs settled: the topic as it started, and
-    /// whose lesson it was.
-    pub(super) unsettled: HashMap<String, (String, Learned)>,
-    /// Of those, the ones the Shell couldn't settle yet, and when to ask
-    /// again.
-    pub(super) parked: HashMap<String, u64>,
+    /// Each repo whose last learning run the Shell has yet to settle.
+    pub(super) settles: HashMap<String, PendingSettle>,
     /// Sessions of learning runs that ended: still refused anything else.
     pub(super) ended: HashSet<i64>,
+}
+
+/// A learning run waiting to be settled.
+pub(super) struct PendingSettle {
+    /// The review topic as the run started.
+    pub(super) before: String,
+    /// Whose lesson it was.
+    pub(super) learned: Learned,
+    /// When to ask the Shell again, once it couldn't settle the run; `None`
+    /// while a settle is asked for.
+    pub(super) retry_at: Option<u64>,
 }
 
 /// One run of a repo's code review, for its reviewer's Reviews tab.
