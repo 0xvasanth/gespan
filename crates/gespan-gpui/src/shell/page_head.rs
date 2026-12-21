@@ -38,8 +38,12 @@ impl Shell {
     }
 
     /// Room the header leaves at its start for the window's navigation,
-    /// which floats over its corner while the sidebar is closed.
-    fn page_head_lead(&self) -> f32 {
+    /// which floats over its corner while the sidebar is closed. A page's
+    /// list card holds that corner instead (`page_side_frame`), so then none.
+    pub(super) fn page_head_lead(&self, cx: &App) -> f32 {
+        if self.page_side_card(cx).is_some() {
+            return 0.;
+        }
         if self.workspace.boxy_layout() {
             return self.strip_lead();
         }
@@ -63,7 +67,7 @@ impl Shell {
 
     /// The header across the top of the content panel.
     pub(super) fn page_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let lead = self.page_head_lead();
+        let lead = self.page_head_lead(cx);
         let here = self.here(cx);
         let row = div()
             .id("page-head")

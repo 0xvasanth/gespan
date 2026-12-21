@@ -1,8 +1,7 @@
 //! Persisted automations, scheduling, event deduplication, and run history.
-use std::collections::HashMap;
-
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 use crate::orm::{self, Kind};
 use chrono::{Datelike, Local, TimeZone, Timelike};
@@ -2286,7 +2285,8 @@ pub fn claim_inbox_events_retry(
                         .iter()
                         .any(|repo| repo.eq_ignore_ascii_case(item.repo.trim()))
             });
-            let Some(trigger) = trigger else {
+            let Some(trigger) = trigger.filter(|_| !system::skip::skips(automation, item, event))
+            else {
                 continue;
             };
             // Every Inbox refresh offers the recent items again.

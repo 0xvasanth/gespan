@@ -134,12 +134,7 @@ impl Inbox {
         };
         let body = self.review_body.read(cx).content.trim().to_string();
         let drafts = self.diff_view.read(cx).drafts().to_vec();
-        let words_needed = match verdict {
-            Verdict::Approve => false,
-            Verdict::RequestChanges => true,
-            Verdict::Comment => drafts.is_empty(),
-        };
-        if body.is_empty() && words_needed {
+        if body.is_empty() && needs_words(verdict, drafts.len()) {
             self.review.error = Some(
                 if verdict == Verdict::Comment {
                     "Add a comment on a line, or a summary, to comment."
@@ -324,6 +319,21 @@ impl Inbox {
         }
     }
 
+    /// An inline verdict on the bar: sent straight away when it needs no
+    /// summary and none is written. Otherwise the panel opens with it
+    /// chosen, to say what is needed or to show the summary that would go
+    /// with it (the closed bar never shows a summary kept from Cancel).
+    pub(super) fn quick_review(&mut self, verdict: Verdict, cx: &mut Context<Self>) {
+        let written = !self.review_body.read(cx).content.trim().is_empty();
+        let drafted = self.diff_view.read(cx).drafts().len();
+        if !written && !needs_words(verdict, drafted) {
+            self.submit_review(verdict, cx);
+        } else {
+            self.review.verdict = Some(verdict);
+            self.open_submit(cx);
+        }
+    }
+
     /// "Submit review": opens the panel with the summary and the verdict.
     pub(super) fn open_submit(&mut self, cx: &mut Context<Self>) {
         self.review.composing = true;
@@ -341,8 +351,8 @@ impl Inbox {
         cx.notify();
     }
 
-    /// The review bar: what is drafted and "Submit review". The panel it
-    /// opens takes an optional summary (with its tone and Polish), the
+    /// The review bar: what is drafted, "Summary" and the verdicts. The panel
+    /// "Summary" opens takes an optional summary (with its tone and Polish), the
     /// verdict, and sends it all with the line comments.
     #[expect(clippy::too_many_lines, reason = "older than the limit")]
     pub(super) fn review_bar_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -383,47 +393,7 @@ impl Inbox {
             })
         };
         if !review.composing {
-            return Some(
-                glass::card_strong()
-                    .debug_selector(|| "git-review-bar".into())
-                    .flex_shrink_0()
-                    .mx(px(28.))
-                    .mt(px(10.))
-                    .mb(px(18.))
-                    .px(px(14.))
-                    .py(px(8.))
-                    .rounded(px(12.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .debug_selector(|| "git-review-drafted".into())
-                            .flex_none()
-                            .text_size(px(12.5))
-                            .text_color(content(if count > 0 { 0.9 } else { 0.55 }))
-                            .child(drafted),
-                    )
-                    .child(div().flex_1().min_w_0().children(status_line(status)))
-                    .child(
-                        glass::button(
-                            "git-review-open",
-                            "Submit review",
-                            if count > 0 {
-                                glass::Button::Primary
-                            } else {
-                                glass::Button::Glass
-                            },
-                        )
-                        .debug_selector(|| "git-review-open".into())
-                        .role(Role::Button)
-                        .aria_label("Submit review")
-                        .h(px(30.))
-                        .child(icon("chevron-up", 12.))
-                        .on_click(cx.listener(|this, _, _, cx| this.open_submit(cx))),
-                    )
-                    .into_any_element(),
-            );
+            return Some(self.closed_bar(mine, count, drafted, status_line(status), cx));
         }
 
         let has_text = !self.review_body.read(cx).content.trim().is_empty();
@@ -568,19 +538,14 @@ impl Inbox {
                 }))
         });
         let chosen = review.verdict.unwrap_or(Verdict::Comment);
-        let mut verdicts = vec![(
-            Verdict::Comment,
-            "Comment",
-            "Feedback without approving or blocking.",
-        )];
-        if !mine {
-            verdicts.push((Verdict::Approve, "Approve", "These changes can merge."));
-            verdicts.push((
-                Verdict::RequestChanges,
-                "Request changes",
-                "Must be addressed before merging.",
-            ));
-        }
+        let verdicts = inline_verdicts(mine).iter().map(|&verdict| {
+            let hint = match verdict {
+                Verdict::Comment => "Feedback without approving or blocking.",
+                Verdict::RequestChanges => "Must be addressed before merging.",
+                Verdict::Approve => "These changes can merge.",
+            };
+            (verdict, inline_verdict(verdict).1, hint)
+        });
         let verdict_rows = div()
             .id("git-review-verdicts")
             .role(Role::RadioGroup)
@@ -588,7 +553,7 @@ impl Inbox {
             .flex()
             .flex_col()
             .gap(px(2.))
-            .children(verdicts.into_iter().map(|(verdict, label, hint)| {
+            .children(verdicts.map(|(verdict, label, hint)| {
                 let on = verdict == chosen;
                 let id = match verdict {
                     Verdict::Comment => "git-review-verdict-comment",
@@ -758,6 +723,107 @@ impl Inbox {
                 .into_any_element(),
         )
     }
+    /// The bar while the panel is closed: what is drafted, then "Summary"
+    /// to write one, and the verdicts inline (Comment only on your own).
+    fn closed_bar(
+        &self,
+        mine: bool,
+        count: usize,
+        drafted: String,
+        status: Option<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let sending = self.review.submitting;
+        let verdicts = inline_verdicts(mine).iter().map(|&verdict| {
+            let (id, label, weight) = inline_verdict(verdict);
+            let button = glass::button(id, label, weight)
+                .debug_selector(move || id.into())
+                .role(Role::Button)
+                .aria_label(label)
+                .h(px(30.))
+                .when(verdict == Verdict::RequestChanges, |b| {
+                    b.text_color(rgb(0xfda4af))
+                })
+                .when(verdict == Verdict::Approve, |b| b.child(icon("check", 13.)));
+            if sending.is_some() {
+                button.opacity(if sending == Some(verdict) { 0.7 } else { 0.4 })
+            } else {
+                button.on_click(cx.listener(move |this, _, _, cx| this.quick_review(verdict, cx)))
+            }
+        });
+        glass::card_strong()
+            .debug_selector(|| "git-review-bar".into())
+            .flex_shrink_0()
+            .mx(px(28.))
+            .mt(px(10.))
+            .mb(px(18.))
+            .px(px(14.))
+            .py(px(8.))
+            .rounded(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .debug_selector(|| "git-review-drafted".into())
+                    .flex_none()
+                    .text_size(px(12.5))
+                    .text_color(content(if count > 0 { 0.9 } else { 0.55 }))
+                    .child(drafted),
+            )
+            .child(div().flex_1().min_w_0().children(status))
+            .child(
+                glass::button("git-review-open", "Summary", glass::Button::Ghost)
+                    .debug_selector(|| "git-review-open".into())
+                    .role(Role::Button)
+                    .aria_label("Write a summary")
+                    .h(px(30.))
+                    .child(icon("chevron-up", 12.))
+                    .on_click(cx.listener(|this, _, _, cx| this.open_submit(cx))),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "git-review-verdicts-inline".into())
+                    .flex()
+                    .gap(px(8.))
+                    .children(verdicts),
+            )
+            .into_any_element()
+    }
+}
+
+/// Whether `verdict` needs a summary to be sent: requesting changes always
+/// says what, and a comment needs words when no line carries one.
+fn needs_words(verdict: Verdict, drafted: usize) -> bool {
+    match verdict {
+        Verdict::Approve => false,
+        Verdict::RequestChanges => true,
+        Verdict::Comment => drafted == 0,
+    }
+}
+
+/// The verdicts a review can carry, in the board's order, on the bar and in
+/// the panel. Hosts don't let you approve or block your own pull request.
+pub(super) fn inline_verdicts(mine: bool) -> &'static [Verdict] {
+    if mine {
+        &[Verdict::Comment]
+    } else {
+        &[Verdict::Comment, Verdict::RequestChanges, Verdict::Approve]
+    }
+}
+
+/// An inline verdict's selector, words and weight: Approve is the main
+/// answer, Request changes a glass plate, Comment the quiet one.
+pub(super) fn inline_verdict(verdict: Verdict) -> (&'static str, &'static str, glass::Button) {
+    match verdict {
+        Verdict::Comment => ("git-review-comment", "Comment", glass::Button::Ghost),
+        Verdict::RequestChanges => (
+            "git-review-request-changes",
+            "Request changes",
+            glass::Button::Glass,
+        ),
+        Verdict::Approve => ("git-review-approve", "Approve", glass::Button::Primary),
+    }
 }
 
 /// "acme/web#562 "Title" (https://…)": which pull request a comment is on.
@@ -784,3 +850,6 @@ fn polish_turn(
     };
     crate::changes::text_prompt(kind, binary, cwd, prompt, cancel)
 }
+
+#[cfg(test)]
+mod tests;

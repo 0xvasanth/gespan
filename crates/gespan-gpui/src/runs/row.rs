@@ -94,6 +94,16 @@ impl RunRow {
         }
     }
 
+    /// The short line a compact row ends with: what fired it, then how
+    /// long it took or, unfinished, when it started.
+    pub(crate) fn brief(&self) -> String {
+        let when = self
+            .duration
+            .clone()
+            .unwrap_or_else(|| clock(self.created_at));
+        format!("{} · {when}", self.trigger)
+    }
+
     /// Whether the search text appears, ignoring case, in what the row
     /// shows: its trigger, item, automation, project or error.
     pub(crate) fn matches(&self, query: &str) -> bool {
@@ -402,6 +412,53 @@ pub(crate) fn run_row(
                         .debug_selector(move || open_id.clone())
                         .role(Role::Button),
                 ),
+        )
+}
+
+/// A run in a short list, as the Code review page lists its latest: the
+/// status chip (a running run's time so far), what it was about, then
+/// [`RunRow::brief`]. Pressing it opens its thread, when it has one.
+pub(crate) fn compact_row(
+    row: &RunRow,
+    first: bool,
+    on_open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<gpui::Div> {
+    let (trigger, subject) = row.title();
+    let id = row.id.clone();
+    div()
+        .id(SharedString::from(format!("runs-compact-{id}")))
+        .debug_selector(move || format!("runs-compact-{id}"))
+        .role(Role::ListItem)
+        .aria_label(format!("{trigger} · {subject}, {}", row.chip()))
+        .px(px(14.))
+        .py(px(9.))
+        .when(!first, |d| d.border_t_1().border_color(glass::hairline()))
+        .when(row.can_open(), |d| {
+            d.cursor_pointer()
+                .hover(|s| s.bg(glass::hover_fill()))
+                .on_click(on_open)
+        })
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .text_size(px(12.5))
+        .child(div().flex_none().child(glass::status(
+            row.chip(),
+            glass::Tone::of_status(row.status),
+        )))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(content(1.))
+                .child(subject),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_color(content(0.55))
+                .child(row.brief()),
         )
 }
 

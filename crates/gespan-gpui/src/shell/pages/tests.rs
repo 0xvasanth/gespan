@@ -467,3 +467,42 @@ fn the_list_card_clears_the_floating_navigation_in_both_layouts(cx: &mut TestApp
         );
     }
 }
+
+/// The list's card holds the window's corner, so the page head beside it
+/// leaves no room for the navigation: its glyph starts at the head's own
+/// lead. A page without a list still starts after the navigation.
+#[gpui::test]
+fn beside_a_list_card_the_page_head_leaves_no_room_for_the_navigation(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, _) = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    for boxy in [false, true] {
+        for (view, beside_card) in [(AppView::Inbox, true), (AppView::Notes, false)] {
+            open(window, view, Route::TitleTab, visual);
+            let lead = window
+                .update(visual, |shell, _, cx| {
+                    shell.workspace.new_layout_boxy = boxy;
+                    shell.workspace.sidebar_visible = false;
+                    shell.sidebar_fraction = 0.;
+                    shell.layout_changed(cx);
+                    shell.page_head_lead(cx)
+                })
+                .unwrap();
+            visual.run_until_parked();
+            visual.refresh().unwrap();
+            let head = visual.debug_bounds("page-head").unwrap();
+            let glyph = visual.debug_bounds("page-head-glyph").unwrap();
+            let forward = visual.debug_bounds("visit-forward").unwrap();
+            if beside_card {
+                assert_eq!(lead, 0., "boxy {boxy}");
+                assert!(
+                    glyph.left() - head.left() <= px(20.),
+                    "boxy {boxy}: {glyph:?} in {head:?}"
+                );
+            } else {
+                assert!(lead > 0., "boxy {boxy}");
+                assert!(glyph.left() >= forward.right(), "boxy {boxy}: {glyph:?}");
+            }
+        }
+    }
+}

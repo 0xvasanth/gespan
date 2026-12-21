@@ -523,6 +523,7 @@ mod tests {
             system: Some(system::SystemRole::CodeReview {
                 repo: "github:acme/app".into(),
                 learns: false,
+                skip_drafts_and_bots: true,
             }),
             enabled: false,
             ..learning
