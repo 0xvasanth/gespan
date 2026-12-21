@@ -1,5 +1,4 @@
-//! Native counterpart of AutomationsView: persisted list, example gallery,
-//! trigger editor and run history. All scheduling lives in gespan-core.
+//! Saved automations, gallery, editor and runs; scheduling lives in gespan-core.
 use crate::{
     glass,
     input::{self, Input},
@@ -42,6 +41,7 @@ mod review_setup;
 mod review_setup_tests;
 #[cfg(test)]
 mod side_tests;
+mod system_settings;
 mod trigger_menu;
 
 /// Event providers and schedules are separate from agent harness branding.

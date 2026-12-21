@@ -1757,7 +1757,7 @@ fn a_gallery_card_opens_on_a_click_but_a_drag_across_it_selects(cx: &mut TestApp
 }
 
 /// A repo's system code review, made the way Settings › Git makes it.
-fn save_code_review(page: &Page, repo: &str, cwd: &str) -> Automation {
+pub(super) fn save_code_review(page: &Page, repo: &str, cwd: &str) -> Automation {
     use gespan_core::automations::{review_setup::WhichPrs, system::ReviewSettings};
     page.service
         .lock()
