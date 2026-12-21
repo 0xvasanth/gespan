@@ -34,12 +34,16 @@ use std::{
 };
 
 mod by_project;
+mod figures;
 mod model;
 mod panels;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use by_project::{groups, pilot_line};
+use figures::*;
+pub(crate) use figures::{AutomationFacts, RunOwner};
 pub(crate) use model::*;
-pub(crate) use panels::provider_color;
 use panels::*;
 
 const DAY_MS: i64 = 86_400_000;
@@ -160,6 +164,8 @@ pub(crate) enum Event {
     Open(Page),
     /// Open the agent's chat, or its Pilot.
     OpenAgent(i64),
+    /// Set up a Pilot for the project at this path, in the Pilot's Setup.
+    SetUpPilot(String),
     /// The page is on screen and wants the shell's latest snapshot.
     Refresh,
 }
@@ -170,8 +176,9 @@ pub(crate) struct Home {
     data: Data,
     service: Option<Arc<Mutex<Service>>>,
     runs: Vec<AutomationRun>,
-    /// Automation names by id, for the timeline.
-    names: HashMap<String, String>,
+    /// What Home knows of each automation, by id: its name for the
+    /// timeline, its owner for the project rows.
+    automations: HashMap<String, AutomationFacts>,
     generation: u64,
     ticker: Option<Task<()>>,
     /// The content's width at the last paint, for [`layout`].
@@ -194,7 +201,7 @@ impl Home {
             data: Data::default(),
             service: None,
             runs: Vec::new(),
-            names: HashMap::new(),
+            automations: HashMap::new(),
             generation: 0,
             ticker: None,
             width: Rc::new(Cell::new(0.)),
@@ -234,15 +241,16 @@ impl Home {
         }
     }
 
-    /// The run records and automation names, as Runs reads them.
+    /// The run records, as Runs reads them, and what Home knows of each
+    /// automation.
     pub(crate) fn set_runs(
         &mut self,
         runs: Vec<AutomationRun>,
-        names: HashMap<String, String>,
+        automations: HashMap<String, AutomationFacts>,
         cx: &mut Context<Self>,
     ) {
         self.runs = runs;
-        self.names = names;
+        self.automations = automations;
         cx.notify();
     }
 
@@ -257,12 +265,12 @@ impl Home {
                 .lock()
                 .map_err(|_| "Automations are unavailable".to_string())?;
             let runs = service.recent_runs(RUN_LIMIT)?;
-            let names = service
+            let automations = service
                 .list()?
                 .into_iter()
-                .map(|automation| (automation.id, automation.name))
+                .map(|automation| (automation.id.clone(), AutomationFacts::of(automation)))
                 .collect();
-            Ok::<_, String>((runs, names))
+            Ok::<_, String>((runs, automations))
         });
         cx.spawn(async move |this, cx| {
             let result = work.await;
@@ -271,7 +279,7 @@ impl Home {
                     return;
                 }
                 match result {
-                    Ok((runs, names)) => this.set_runs(runs, names, cx),
+                    Ok((runs, automations)) => this.set_runs(runs, automations, cx),
                     Err(error) => tracing::warn!(%error, "Home could not read runs"),
                 }
             });

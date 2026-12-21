@@ -478,3 +478,218 @@ fn home_caps_its_width_on_a_big_screen_and_stacks_on_a_narrow_one(cx: &mut TestA
         bounds(visual, "home-tile-inbox").top()
     );
 }
+
+/// Puts a Pilot named `name` on the roster, working on `project`.
+fn add_pilot(
+    window: WindowHandle<Shell>,
+    visual: &mut VisualTestContext,
+    project: &str,
+    name: &str,
+) -> (String, String) {
+    window
+        .update(visual, |shell, _, cx| {
+            shell.pilot_manager().update(cx, |pilots, cx| {
+                let id = pilots.roster.create(vec![project.to_owned()]).id.clone();
+                let pilot = pilots.roster.get_mut(&id).unwrap();
+                pilot.name = name.to_owned();
+                let label = pilot.label();
+                cx.notify();
+                (id, label)
+            })
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn a_rostered_pilot_heads_its_project_and_a_project_without_one_can_set_one_up(
+    cx: &mut TestAppContext,
+) {
+    let window = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    let (pilot, label) = add_pilot(window, visual, "/work/gespan", "Release");
+    let chat = window
+        .read_with(visual, |shell, _| shell.workspace.active.expect("a chat"))
+        .unwrap();
+    window
+        .update(visual, |shell, _, cx| {
+            shell.sessions[&chat].update(cx, |view, cx| {
+                view.busy = true;
+                cx.emit(SessionChanged);
+            })
+        })
+        .unwrap();
+    open_home(window, visual);
+    let data = window
+        .read_with(visual, |shell, cx| shell.home_data(cx))
+        .unwrap();
+    assert!(data.pilots_on);
+    let (groups, _) = crate::home::groups(&data);
+    let gespan = groups
+        .iter()
+        .find(|g| g.project.label == "gespan")
+        .expect("gespan's row");
+    assert_eq!(gespan.project.pilots, [(pilot, label.clone())]);
+    assert_eq!(
+        gespan.working.iter().map(|w| w.id).collect::<Vec<_>>(),
+        [chat]
+    );
+    // The chat is the user's own, not the Pilot's: the Pilot is idle.
+    assert_eq!(crate::home::pilot_line(gespan), format!("{label} · idle"));
+    let other = groups
+        .iter()
+        .find(|g| g.project.label == "another-project")
+        .expect("the other project's row");
+    assert_eq!(crate::home::pilot_line(other), "No Pilot");
+    assert!(drawn(visual, "home-pilot-setup-another-project"));
+    assert!(!drawn(visual, "home-pilot-setup-gespan"), "it has a Pilot");
+
+    // A chat in a folder no project holds gets a row, but no Pilot to set up.
+    let stray = other_session(window, visual);
+    window
+        .update(visual, |shell, _, cx| {
+            shell.sessions[&stray].update(cx, |view, cx| {
+                view.summary.cwd = "/elsewhere/scratch".into();
+                view.busy = true;
+                cx.emit(SessionChanged);
+            })
+        })
+        .unwrap();
+    open_home(window, visual);
+    assert!(drawn(visual, "home-project-scratch"));
+    assert!(!drawn(visual, "home-pilot-setup-scratch"));
+
+    // With Pilots turned off there is nothing to set up.
+    window
+        .update(visual, |shell, _, cx| {
+            shell.workspace.preferences.pilots = false;
+            shell.refresh_home(cx);
+        })
+        .unwrap();
+    visual.run_until_parked();
+    visual.refresh().unwrap();
+    assert!(!drawn(visual, "home-pilot-setup-another-project"));
+}
+
+#[gpui::test]
+fn set_one_up_opens_a_new_pilot_for_that_project_on_its_setup(cx: &mut TestAppContext) {
+    let window = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    open_home(window, visual);
+    click(visual, "home-pilot-setup-another-project");
+    let (works_on, setup, page) = window
+        .read_with(visual, |shell, cx| {
+            let pilots = shell.pilot_manager().read(cx);
+            let works_on: Vec<bool> = pilots
+                .roster
+                .listed()
+                .map(|pilot| pilot.works_on("/work/another-project"))
+                .collect();
+            (works_on, shell.pilot_setup_open(cx), shell.active_app_view)
+        })
+        .unwrap();
+    assert_eq!(works_on, [true], "one new Pilot, on that project");
+    assert!(setup, "it opens on its Setup");
+    assert_eq!(page, None, "and leaves Home");
+}
+
+#[gpui::test]
+fn each_project_row_carries_its_own_pull_request_and_run_figures(cx: &mut TestAppContext) {
+    let window = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    open_home(window, visual);
+    let home = home(window, visual);
+    let today = crate::home::day_start(gespan_core::time::now_ms() as i64, 0);
+    let mut data = window
+        .read_with(visual, |shell, cx| shell.home_data(cx))
+        .unwrap();
+    let key = gespan_core::files::path_key;
+    data.inbox = Some(crate::home::InboxCounts {
+        projects: [
+            (
+                key("/work/gespan"),
+                crate::home::PrTally {
+                    open: 4,
+                    failing: 1,
+                },
+            ),
+            (
+                key("/work/another-project"),
+                crate::home::PrTally::default(),
+            ),
+        ]
+        .into(),
+        ..Default::default()
+    });
+    home.update(visual, |home, cx| {
+        // Runs from a worktree of gespan count for gespan.
+        let nightly = crate::home::AutomationFacts {
+            name: "Nightly".into(),
+            owner: crate::home::RunOwner::Folder("/work/gespan/.worktrees/a".into()),
+        };
+        home.set_runs(
+            vec![
+                run("a", "succeeded", today + 1),
+                run("b", "failed", today + 2),
+            ],
+            [("auto".to_owned(), nightly)].into(),
+            cx,
+        );
+        home.set_data(data, cx);
+    });
+    visual.run_until_parked();
+    visual.refresh().unwrap();
+    assert!(drawn(visual, "home-project-prs-gespan"));
+    assert!(drawn(visual, "home-project-runs-gespan"));
+    assert!(
+        drawn(visual, "home-project-prs-another-project"),
+        "followed: 0 PRs"
+    );
+    assert!(
+        !drawn(visual, "home-project-runs-another-project"),
+        "no runs, no figure"
+    );
+}
+
+/// Tasks' rows share the rail's project colours: each snapshot carries the
+/// colours as they are now, so a recolour or a newly opened project shows
+/// on the next refresh.
+#[gpui::test]
+fn task_rows_follow_a_recolour_and_a_newly_opened_project(cx: &mut TestAppContext) {
+    use gespan_core::project_appearance::ProjectAppearance;
+    let window = setup(cx);
+    let visual = &mut VisualTestContext::from_window(window.into(), cx);
+    let recolour = |visual: &mut VisualTestContext, path: &str, color: u32| {
+        window
+            .update(visual, |shell, _, cx| {
+                if !shell.workspace.projects.iter().any(|p| p == path) {
+                    shell.workspace.projects.push(path.into());
+                }
+                let saved = ProjectAppearance {
+                    color: Some(color),
+                    ..Default::default()
+                };
+                shell
+                    .workspace
+                    .project_appearance
+                    .insert(path.into(), saved);
+                shell.set_my_tasks(Vec::new(), cx);
+            })
+            .unwrap();
+    };
+    let color = |visual: &mut VisualTestContext, project: &str| {
+        window
+            .read_with(visual, |shell, cx| {
+                let view = shell.my_tasks.as_ref().expect("the Tasks page");
+                view.read(cx).project_color(project)
+            })
+            .unwrap()
+    };
+    let worktree = "/work/colours/.worktrees/fix";
+    recolour(visual, "/work/colours", 0x123456);
+    assert_eq!(color(visual, worktree), Some(0x123456));
+    assert_eq!(color(visual, "/work/fresh"), None, "not open yet");
+    recolour(visual, "/work/colours", 0x654321);
+    recolour(visual, "/work/fresh", 0x0f0f0f);
+    assert_eq!(color(visual, worktree), Some(0x654321), "the new colour");
+    assert_eq!(color(visual, "/work/fresh"), Some(0x0f0f0f));
+}

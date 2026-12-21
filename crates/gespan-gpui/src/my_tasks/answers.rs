@@ -299,7 +299,17 @@ pub(super) fn answer_row(answer: &Answer) -> Stateful<Div> {
 }
 
 impl MyTasks {
-    /// Sends a picked answer as the shell's event.
+    /// Sends an answer to the shell, by key or click alike: the one way any
+    /// card's answer leaves the page. Nothing while the queue just moved the
+    /// card (see [`arming::Selection`]), so a press or double-click meant for
+    /// the last task can't answer one nobody has seen.
+    pub(super) fn send_answer(&mut self, event: Event, cx: &mut Context<Self>) {
+        if !self.selected.arming(cx.background_executor().now()) {
+            cx.emit(event);
+        }
+    }
+
+    /// Sends a picked numbered answer through [`Self::send_answer`].
     pub(super) fn reply(&mut self, reply: Reply, cx: &mut Context<Self>) {
         let event = match reply {
             Reply::Decide {
@@ -319,13 +329,14 @@ impl MyTasks {
             Reply::Draft { run, submit } => Event::DraftDecide { run, submit },
             Reply::Choose { key, pilot, text } => Event::Choose { key, pilot, text },
         };
-        cx.emit(event);
+        self.send_answer(event, cx);
     }
 
     /// J and K step through the waiting tasks, a digit picks that answer,
     /// and Enter allows the selected tool request once, as its chip says.
     /// Only while the page itself has focus: typing in the search or a note
-    /// stays typing.
+    /// stays typing. Answers go through [`Self::reply`], which waits out
+    /// [`arming::ARMING`] after the queue moved the card.
     pub(super) fn key_down(
         &mut self,
         event: &gpui::KeyDownEvent,

@@ -40,13 +40,13 @@ fn closest(projects: &[Project], candidates: &[usize], path: &str) -> Option<usi
 }
 
 /// The listed project a folder belongs to: the most specific one holding it.
-fn holder(projects: &[Project], path: &str) -> Option<usize> {
+pub(super) fn holder(projects: &[Project], path: &str) -> Option<usize> {
     let all: Vec<usize> = (0..projects.len()).collect();
     closest(projects, &all, path)
 }
 
 /// The projects a Pilot works on, by index.
-fn pilot_projects(projects: &[Project], pilot: &str) -> Vec<usize> {
+pub(super) fn pilot_projects(projects: &[Project], pilot: &str) -> Vec<usize> {
     (0..projects.len())
         .filter(|&ix| projects[ix].pilots.iter().any(|(id, _)| id == pilot))
         .collect()
@@ -170,6 +170,19 @@ pub(crate) fn pilot_line(group: &Group) -> String {
 impl Home {
     pub(super) fn by_project_panel(&self, now: i64, cx: &mut Context<Self>) -> AnyElement {
         let (groups, total) = groups(&self.data);
+        let since = day_start(now, self.range.days() - 1);
+        let runs: HashMap<&str, RunCounts> = self
+            .data
+            .projects
+            .iter()
+            .map(|project| project.path.as_str())
+            .zip(project_runs(
+                &self.data.projects,
+                &self.runs,
+                &self.automations,
+                since,
+            ))
+            .collect();
         let agents = self.data.working.len();
         let busy = groups.iter().filter(|g| !g.working.is_empty()).count();
         glass::card()
@@ -199,12 +212,33 @@ impl Home {
                     "Agents show here, by project, while they run a turn.",
                 )))
             })
-            .children(groups.iter().map(|group| self.group(group, now, cx)))
+            .children(groups.iter().map(|group| {
+                let runs = runs.get(group.project.path.as_str()).copied();
+                self.group(group, runs, now, cx)
+            }))
             .into_any_element()
     }
 
-    pub(super) fn group(&self, group: &Group, now: i64, cx: &mut Context<Self>) -> AnyElement {
+    /// A project's head row and its live chats. `runs` is `None` for a
+    /// folder no listed project holds.
+    pub(super) fn group(
+        &self,
+        group: &Group,
+        runs: Option<RunCounts>,
+        now: i64,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let project = &group.project;
+        let label = &project.label;
+        let prs = self.data.inbox.as_ref().and_then(|inbox| {
+            let key = gespan_core::files::path_key(&project.path);
+            inbox.projects.get(&key).copied()
+        });
+        let figures = [
+            pr_figure(prs).map(|f| figure(f, format!("home-project-prs-{label}"))),
+            runs.and_then(run_figure)
+                .map(|f| figure(f, format!("home-project-runs-{label}"))),
+        ];
         let color: Hsla = project
             .color
             .map_or_else(|| content(0.5), |c| gpui::rgb(c).into());
@@ -235,14 +269,15 @@ impl Home {
                         &crate::pickers::project_place(&project.path),
                         format!("home-project-machine-{}", project.label),
                     ))
-                    .child(note(pilot_line(group)).min_w_0().truncate().ml(px(6.)))
-                    .when(!group.working.is_empty(), |d| {
-                        d.child(
-                            note(format!("{} working", group.working.len()))
-                                .flex_none()
-                                .ml_auto(),
-                        )
-                    }),
+                    .child(self.pilot_cell(group, cx))
+                    .child(
+                        div()
+                            .flex_none()
+                            .ml_auto()
+                            .flex()
+                            .gap(px(14.))
+                            .children(figures.into_iter().flatten()),
+                    ),
             )
             .children(
                 group
@@ -251,6 +286,35 @@ impl Home {
                     .map(|agent| self.live_chat(agent, now, cx)),
             )
             .into_any_element()
+    }
+
+    /// The Pilot line; a listed project without a Pilot offers to set one
+    /// up while Pilots are on.
+    fn pilot_cell(&self, group: &Group, cx: &mut Context<Self>) -> gpui::Div {
+        let listed = self
+            .data
+            .projects
+            .iter()
+            .any(|p| p.path == group.project.path);
+        let line = note(pilot_line(group)).min_w_0().truncate();
+        let cell = div().min_w_0().flex().items_center().gap(px(5.)).ml(px(6.));
+        if !(listed && self.data.pilots_on && group.project.pilots.is_empty()) {
+            return cell.child(line);
+        }
+        let path = group.project.path.clone();
+        let id = format!("home-pilot-setup-{}", group.project.label);
+        cell.child(line).child(note("·")).child(
+            note("Set one up")
+                .id(SharedString::from(id.clone()))
+                .debug_selector(move || id.clone())
+                .role(Role::Link)
+                .aria_label("Set up a Pilot")
+                .flex_none()
+                .cursor_pointer()
+                .text_color(content(0.8))
+                .hover(|s| s.text_color(content(1.)))
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Event::SetUpPilot(path.clone())))),
+        )
     }
 
     pub(super) fn live_chat(

@@ -5,7 +5,7 @@ use gpui::{TestAppContext, VisualTestContext, WindowHandle, px, size};
 
 const MINUTE: u64 = 60_000;
 /// The clock the page is given; tasks are dated back from it.
-const NOW: u64 = 1_000 * MINUTE;
+pub(super) const NOW: u64 = 1_000 * MINUTE;
 
 pub(super) fn task(key: &str, kind: Kind, project: &str, waited_min: u64) -> TaskItem {
     TaskItem {
@@ -44,6 +44,8 @@ pub(super) fn show(
     window
         .update(visual, |view, _, cx| view.set_tasks(tasks, NOW, cx))
         .unwrap();
+    // As a user who has read them: answers are not held back.
+    visual.executor().advance_clock(ARMING);
     visual.run_until_parked();
     visual.refresh().unwrap();
 }
@@ -942,4 +944,30 @@ fn the_pane_text_selects_and_copies_while_rows_still_select_on_click(cx: &mut Te
     );
     click(cx, "my-tasks-row-b");
     assert_eq!(selected(window, cx).as_deref(), Some("b"));
+}
+
+#[gpui::test]
+fn a_row_wears_the_colour_of_the_closest_open_project(cx: &mut TestAppContext) {
+    let (window, mut visual) = page(cx);
+    window
+        .update(&mut visual, |view, _, cx| {
+            let colors = vec![("/w".into(), 0x111111), ("/w/gespan".into(), 0x459cf7)];
+            view.set_project_colors(colors, cx);
+        })
+        .unwrap();
+    let color = |project: &str| {
+        window
+            .read_with(&visual, |view, _| view.project_color(project))
+            .unwrap()
+    };
+    assert_eq!(
+        color("/w/gespan/.worktrees/home"),
+        Some(0x459cf7),
+        "a worktree"
+    );
+    assert_eq!(color("/w/notes"), Some(0x111111));
+    assert_eq!(color("/w/gespan-lane-a"), Some(0x111111), "not a sibling's");
+    for none in ["/tmp/scratch", past::PREFERENCES, "repo:github:acme/app"] {
+        assert_eq!(color(none), None, "{none} is no open project");
+    }
 }

@@ -378,8 +378,7 @@ fn a_waiting_flow_run_is_a_task_even_with_flows_hidden(cx: &mut TestAppContext) 
         .unwrap();
 }
 
-/// Opens My tasks on the other session's requests, with a control channel the
-/// test reads.
+/// Opens My tasks on the other session's requests, with a control channel to read.
 fn waiting_page(
     window: WindowHandle<Shell>,
     visual: &mut VisualTestContext,
@@ -394,7 +393,7 @@ fn waiting_page(
                 view.set_approvals_for_test(approvals);
             });
             shell.open_my_tasks(window, cx);
-            shell.refresh_my_tasks(cx);
+            shell.refresh_my_tasks_seen(cx);
         })
         .unwrap();
     visual.run_until_parked();
@@ -430,7 +429,7 @@ fn allow_once_decides_that_exact_request_and_moves_to_the_next(cx: &mut TestAppC
     assert_eq!(sent.id, "a1");
     assert!(matches!(sent.decision, gespan_core::agent::Decision::Allow));
     window
-        .update(visual, |shell, _, cx| shell.refresh_my_tasks(cx))
+        .update(visual, |shell, _, cx| shell.refresh_my_tasks_seen(cx))
         .unwrap();
     assert_eq!(
         selected_key(window, visual),
@@ -1638,8 +1637,7 @@ fn an_edit_started_before_the_agent_revised_is_refused(cx: &mut TestAppContext) 
     task_by_key(window, visual, &key).expect("the proposal is a task");
     open_task(window, visual, &key);
     click(visual, "my-tasks-review-edit");
-    // The agent rewrites its proposal, and the card refreshes under the
-    // user's open edit.
+    // The agent rewrites its proposal; the card refreshes under the open edit.
     with_log(|log| {
         log.revise_pending(
             entry.id,

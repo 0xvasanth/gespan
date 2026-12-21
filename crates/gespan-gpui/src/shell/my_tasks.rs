@@ -40,9 +40,31 @@ impl Shell {
         let before = self.my_task_count(cx);
         let view = self.ensure_my_tasks(cx);
         let now = gespan_core::time::now_ms();
-        view.update(cx, |view, cx| view.set_tasks(tasks, now, cx));
+        // With every snapshot, so a project opened or recoloured meanwhile
+        // shows on the rows.
+        let colors = self
+            .workspace
+            .projects
+            .iter()
+            .map(|path| (path.clone(), self.appearance(path).color(path)))
+            .collect();
+        view.update(cx, |view, cx| {
+            view.set_project_colors(colors, cx);
+            view.set_tasks(tasks, now, cx);
+        });
         if self.my_task_count(cx) != before {
             self.notify_navigation(cx);
+        }
+    }
+
+    /// [`Self::refresh_my_tasks`], as a user who has read the tasks: the
+    /// card's [`crate::my_tasks::ARMING`] wait is over, so tests that are not
+    /// about it can answer at once.
+    #[cfg(test)]
+    pub(crate) fn refresh_my_tasks_seen(&mut self, cx: &mut Context<Self>) {
+        self.refresh_my_tasks(cx);
+        if let Some(view) = &self.my_tasks {
+            view.update(cx, |view, _| view.tasks_seen());
         }
     }
 

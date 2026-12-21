@@ -108,6 +108,7 @@ impl Shell {
             working,
             inbox,
             projects: self.home_projects(cx),
+            pilots_on: self.workspace.preferences.pilots && self.pilots.is_some(),
         }
     }
 
@@ -121,7 +122,7 @@ impl Shell {
             .map(|path| home::Project {
                 path: path.clone(),
                 label: self.project_label(path),
-                color: self.appearance(path).color,
+                color: Some(self.appearance(path).color(path)),
                 pilots: pilots.map_or_else(Vec::new, |pilots| {
                     pilots
                         .roster
@@ -148,6 +149,15 @@ impl Shell {
                 }
             }
             home::Event::Open(page) => self.open_home_page(*page, window, cx),
+            home::Event::SetUpPilot(project) => {
+                // The Pilots page's own create: it opens the new Pilot on
+                // its Setup, which leaves Home.
+                if let Some(pilots) = self.pilots.clone() {
+                    pilots.update(cx, |pilots, cx| {
+                        pilots.create(vec![project.clone()], window, cx)
+                    });
+                }
+            }
             home::Event::OpenAgent(id) => {
                 if let Some(agent) = self.open_agents(cx).into_iter().find(|a| a.id == *id) {
                     self.open_agent(&agent, window, cx);

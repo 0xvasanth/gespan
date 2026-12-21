@@ -7022,7 +7022,7 @@ fn choosing_a_pilot_option_on_my_tasks_sends_it_to_the_pilot(cx: &mut TestAppCon
                 .unwrap();
             });
             shell.open_my_tasks(window, cx);
-            shell.refresh_my_tasks(cx);
+            shell.refresh_my_tasks_seen(cx);
         })
         .unwrap();
     visual.run_until_parked();
@@ -7065,7 +7065,7 @@ fn a_pilot_choice_is_sent_once_however_often_it_is_clicked(cx: &mut TestAppConte
                 .unwrap();
             });
             shell.open_my_tasks(window, cx);
-            shell.refresh_my_tasks(cx);
+            shell.refresh_my_tasks_seen(cx);
         })
         .unwrap();
     visual.run_until_parked();

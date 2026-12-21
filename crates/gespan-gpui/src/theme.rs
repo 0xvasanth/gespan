@@ -508,6 +508,12 @@ pub(crate) fn provider_tile(provider: &str) -> Option<(Hsla, Hsla)> {
     };
     Some((rgb(top).into(), rgb(bottom).into()))
 }
+/// A provider's swatch: its brand fill, else ink (a near-black brand tile
+/// would vanish on a dark bar track).
+pub(crate) fn provider_color(provider: &str) -> Hsla {
+    let tile = provider_tile(provider).filter(|(top, _)| top.l > 0.3);
+    tile.map_or_else(|| content(0.9), |(top, _)| top)
+}
 
 /// The provider's mark in white, to sit on its [`provider_tile`] colour.
 /// A multicolour logo sits on a neutral tile in that tile's ink.
@@ -737,7 +743,7 @@ pub(crate) fn diff_background(add: bool, gutter: bool) -> Hsla {
 mod composer_tests {
     use super::*;
 
-    struct Restore(Option<Tokens>);
+    pub(super) struct Restore(pub(super) Option<Tokens>);
     impl Drop for Restore {
         fn drop(&mut self) {
             TOKENS.with(|tokens| *tokens.borrow_mut() = self.0);
@@ -1011,14 +1017,8 @@ mod composer_tests {
 
 #[cfg(test)]
 mod nav_tint_tests {
+    use super::composer_tests::Restore;
     use super::*;
-
-    struct Restore(Option<Tokens>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            TOKENS.with(|tokens| *tokens.borrow_mut() = self.0);
-        }
-    }
 
     fn with_theme(theme: &str) {
         let preferences = crate::settings::Preferences {
