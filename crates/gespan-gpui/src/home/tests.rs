@@ -1,5 +1,5 @@
 //! Home's own rules: the greeting, the summary sentence, what each range
-//! counts, the chart's days and the timeline, from plain records.
+//! counts, the tile lines, the project groups and the timeline, from plain records.
 use super::*;
 
 const HOUR: i64 = 3_600_000;
@@ -35,17 +35,7 @@ fn waiting(key: &str, kind: Kind, since_ms: u64) -> Waiting {
         since_ms,
         source: Source::Session(1),
         allow: None,
-    }
-}
-
-fn working(id: i64, origin: &str, project: &str) -> Working {
-    Working {
-        id,
-        title: format!("Agent {id}"),
-        provider: "claude".into(),
-        origin: origin.into(),
-        project: project.into(),
-        started_at: None,
+        pilot: None,
     }
 }
 
@@ -164,57 +154,6 @@ fn each_range_counts_only_the_runs_it_covers() {
 }
 
 #[test]
-fn the_pass_rate_is_over_finished_runs_and_rounds() {
-    let rate = |succeeded, failed| {
-        RunCounts {
-            total: succeeded + failed,
-            succeeded,
-            failed,
-        }
-        .pass_rate()
-    };
-    assert_eq!(rate(12, 1), Some(92), "the mock's 92%");
-    assert_eq!(rate(0, 0), None, "nothing finished has no rate");
-    assert_eq!(rate(1, 0), Some(100));
-    assert_eq!(rate(0, 3), Some(0));
-    assert_eq!(rate(2, 1), Some(67));
-}
-
-#[test]
-fn the_seven_day_bars_are_built_from_the_run_records() {
-    let now = noon();
-    let starts: Vec<i64> = (0..7).rev().map(|ago| day_start(now, ago)).collect();
-    let runs = vec![
-        run("today-ok", "succeeded", now - HOUR),
-        run("today-ok-2", "succeeded", now - 2 * HOUR),
-        run("today-bad", "failed", now - 3 * HOUR),
-        // Still running or cancelled: in neither stack.
-        run("today-live", "running", now - HOUR),
-        run("today-cancel", "cancelled", now - HOUR),
-        run("mon-ok", "succeeded", day_start(now, 3) + HOUR),
-        run("oldest-bad", "failed", day_start(now, 6)),
-        // Before the chart's first day.
-        run("too-old", "succeeded", day_start(now, 7) + HOUR),
-    ];
-    let bars = day_bars(&runs, &starts);
-    assert_eq!(bars.len(), 7);
-    assert_eq!(bars.iter().map(|b| b.start).collect::<Vec<_>>(), starts);
-    let tally: Vec<(usize, usize)> = bars.iter().map(|b| (b.succeeded, b.failed)).collect();
-    assert_eq!(
-        tally,
-        vec![(0, 1), (0, 0), (0, 0), (1, 0), (0, 0), (0, 0), (2, 1)],
-        "oldest first, today last"
-    );
-}
-
-#[test]
-fn the_chart_spans_a_week_unless_the_range_is_a_month() {
-    assert_eq!(Range::Today.chart_days(), 7);
-    assert_eq!(Range::Week.chart_days(), 7);
-    assert_eq!(Range::Month.chart_days(), 30);
-}
-
-#[test]
 fn tile_lines_break_down_tasks_agents_and_the_inbox() {
     let tasks = [
         waiting("a", Kind::Approval, 0),
@@ -233,18 +172,6 @@ fn tile_lines_break_down_tasks_agents_and_the_inbox() {
         kinds_line(&with_decisions),
         "1 approval · 2 decisions to review"
     );
-
-    let agents = [
-        working(1, "Codex", "/a"),
-        working(2, "Claude Code", "/a"),
-        working(3, "Claude Code", "/b"),
-        working(4, "ReleasePilot", "/c"),
-    ];
-    assert_eq!(
-        origins_line(&agents),
-        "2 Claude Code · 1 Codex · 1 ReleasePilot"
-    );
-    assert_eq!(origins_line(&[]), "No agents running");
 
     let inbox = |review, blocked, total| InboxCounts {
         total,
@@ -382,46 +309,29 @@ fn only_a_short_lone_command_can_be_allowed_from_home() {
 fn layout_follows_the_content_width() {
     let wide = Layout {
         columns: true,
-        tiles_per_row: 4,
+        tiles_per_row: 2,
     };
+    // In two columns the tiles sit two by two in the right one.
     assert_eq!(layout(0.), wide, "unmeasured lays out wide");
     assert_eq!(layout(MAX_WIDTH), wide);
     assert_eq!(layout(COLUMNS_FROM), wide);
-    assert_eq!(
-        layout(COLUMNS_FROM - 1.),
-        Layout {
-            columns: false,
-            tiles_per_row: 4
-        }
-    );
-    assert_eq!(
-        layout(FOUR_TILES_FROM),
-        Layout {
-            columns: false,
-            tiles_per_row: 4
-        }
-    );
-    assert_eq!(
-        layout(FOUR_TILES_FROM - 1.),
-        Layout {
-            columns: false,
-            tiles_per_row: 2
-        }
-    );
-    assert_eq!(
-        layout(ONE_TILE_BELOW),
-        Layout {
-            columns: false,
-            tiles_per_row: 2
-        }
-    );
-    assert_eq!(
-        layout(ONE_TILE_BELOW - 1.),
-        Layout {
-            columns: false,
-            tiles_per_row: 1
-        }
-    );
+    let stacked = |tiles_per_row| Layout {
+        columns: false,
+        tiles_per_row,
+    };
+    // Stacked, the tiles take the full width again.
+    assert_eq!(layout(COLUMNS_FROM - 1.), stacked(4));
+    assert_eq!(layout(FOUR_TILES_FROM), stacked(4));
+    assert_eq!(layout(FOUR_TILES_FROM - 1.), stacked(2));
+    assert_eq!(layout(ONE_TILE_BELOW), stacked(2));
+    assert_eq!(layout(ONE_TILE_BELOW - 1.), stacked(1));
+}
+
+#[test]
+fn the_runs_tile_names_its_range() {
+    assert_eq!(Range::Today.runs_label(), "Runs today");
+    assert_eq!(Range::Week.runs_label(), "Runs, 7 days");
+    assert_eq!(Range::Month.runs_label(), "Runs, 30 days");
 }
 
 /// Whether Home's clock is ticking, for the shell's page tests.
