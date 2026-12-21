@@ -437,7 +437,7 @@ fn edit_notice_key(path: &Path) -> String {
 
 pub(crate) fn edit_notice_text(path: &Path) -> String {
     format!(
-        "Gespan replaced your edit inside its section of {}. Edit decisions in My tasks instead.",
+        "Gespan replaced your edit inside its section of {}. Edit decisions in Tasks instead.",
         path.display()
     )
 }
@@ -941,7 +941,7 @@ mod tests {
         assert_eq!(
             first,
             [format!(
-                "Gespan replaced your edit inside its section of {}. Edit decisions in My tasks instead.",
+                "Gespan replaced your edit inside its section of {}. Edit decisions in Tasks instead.",
                 claude.display()
             )]
         );

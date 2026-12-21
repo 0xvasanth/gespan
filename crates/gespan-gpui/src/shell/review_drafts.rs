@@ -141,7 +141,7 @@ impl Shell {
                     draft: draft.clone(),
                 })
                 .map_err(|error| {
-                    format!("its draft is on the pull request, waiting in My tasks: {error}")
+                    format!("its draft is on the pull request, waiting in Tasks: {error}")
                 })?;
             }
             if submit {
